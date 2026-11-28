@@ -24,6 +24,9 @@ Options:
                         fix, feat, chore, docs, test, refactor) at <ref>;
                         required when <ref> is main or origin/main
   --detach              check out <ref> detached
+  --install-prefix DIR  CMake install prefix for the worktree (default: $COA_TEST_SERVER,
+                        else ~/coa-test-server, when that directory exists; otherwise the
+                        source build's prefix is kept)
   --settings-from FILE  write <worktree>/conf/verify-all.json from FILE with the
                         build directory rewritten to the worktree's
   --allow-stale         continue when the source build has pending compiles
@@ -48,6 +51,8 @@ target="worldserver"
 new_branch=""
 detach=0
 settings_from=""
+install_prefix=""
+install_prefix_given=0
 allow_stale=0
 ignore_running=0
 positional=()
@@ -60,6 +65,7 @@ while [ $# -gt 0 ]; do
         --branch) new_branch="$2"; shift 2 ;;
         --detach) detach=1; shift ;;
         --settings-from) settings_from="$2"; shift 2 ;;
+        --install-prefix) install_prefix="$2"; install_prefix_given=1; shift 2 ;;
         --allow-stale) allow_stale=1; shift ;;
         --ignore-running) ignore_running=1; shift ;;
         -h|--help) usage; exit 0 ;;
@@ -207,9 +213,22 @@ step "rewriting $source_dir to $worktree in the build directory"
     --exclude='.ninja_deps' --exclude='.ninja_log' -- "$source_dir" . || true) > "$work/textfiles.txt"
 seed relocate "$source_dir" "$worktree" "$build" "$work/textfiles.txt"
 
+if [ "$install_prefix_given" -eq 0 ]; then
+    test_server="${COA_TEST_SERVER:-$HOME/coa-test-server}"
+    [ -d "$test_server" ] && install_prefix=$(cd "$test_server" && pwd -P)
+fi
+prefix_args=()
+[ -n "$install_prefix" ] && install_prefix=$(realpath -m -- "$install_prefix")
+if [ -n "$install_prefix" ]; then
+    prefix_args=("-DCMAKE_INSTALL_PREFIX=$install_prefix")
+else
+    install_prefix=$(sed -n 's/^CMAKE_INSTALL_PREFIX:[A-Z]*=//p' "$build/CMakeCache.txt")
+    echo "warning: worktree installs to $install_prefix (inherited from the source build)" >&2
+fi
+
 step "reconfiguring $build"
 touch "$work/before-cmake"
-cmake -S "$worktree" -B "$build" > "$work/cmake.log" 2>&1 || { cat "$work/cmake.log" >&2; die "cmake failed"; }
+cmake -S "$worktree" -B "$build" "${prefix_args[@]}" > "$work/cmake.log" 2>&1 || { cat "$work/cmake.log" >&2; die "cmake failed"; }
 regenerated=$(find "$build" -newer "$work/before-cmake" -type f \
     \( -name '*.c' -o -name '*.cpp' -o -name '*.cxx' -o -name '*.h' -o -name '*.hpp' -o -name '*.hxx' \) \
     | sed "s|^$build/||")
@@ -233,4 +252,5 @@ echo
 checked_out="$(git -C "$worktree" rev-parse --abbrev-ref HEAD) @ $(git -C "$worktree" rev-parse --short HEAD)"
 echo "worktree:      $worktree ($checked_out)"
 echo "compiles:      $count for $target (list: $plan, reasons: $build/seed-worktree-explain.txt)"
+echo "install prefix: $install_prefix"
 echo "build with:    ninja -C $build -j 2 $target"

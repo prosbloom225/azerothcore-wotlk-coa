@@ -264,9 +264,45 @@ class ScriptEndToEndTests(unittest.TestCase):
         return sorted((path.name, path.stat().st_mtime_ns, path.stat().st_size)
                       for path in self.build.iterdir() if path.is_file())
 
-    def run_script(self, *arguments):
+    def run_script(self, *arguments, test_server=None):
+        environment = dict(os.environ, COA_TEST_SERVER=str(test_server or self.root / 'no-test-server'))
         return subprocess.run(['bash', str(SCRIPT), '--source', str(self.main), '--ignore-running', *arguments],
-                              capture_output=True, text=True, cwd=self.main)
+                              capture_output=True, text=True, cwd=self.main, env=environment)
+
+    def cache_value(self, build, key):
+        for line in (build / 'CMakeCache.txt').read_text().splitlines():
+            if line.startswith(key + ':'):
+                return line.split('=', 1)[1]
+        return None
+
+    def test_install_prefix_points_the_worktree_at_the_test_server(self):
+        test_server = self.root / 'test-server'
+        test_server.mkdir()
+        source_prefix = self.cache_value(self.build, 'CMAKE_INSTALL_PREFIX')
+        worktree = self.root / 'tmp' / 'coa-prefix'
+        result = self.run_script('feat/seed-change', str(worktree), test_server=test_server)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(self.cache_value(worktree / 'build-main', 'CMAKE_INSTALL_PREFIX'), str(test_server))
+        self.assertEqual(self.cache_value(self.build, 'CMAKE_INSTALL_PREFIX'), source_prefix)
+        self.assertIn(f'install prefix: {test_server}', result.stdout)
+
+    def test_an_explicit_install_prefix_wins_over_the_test_server(self):
+        chosen = self.root / 'chosen'
+        test_server = self.root / 'test-server'
+        test_server.mkdir()
+        worktree = self.root / 'tmp' / 'coa-chosen'
+        result = self.run_script('--install-prefix', str(chosen), 'feat/seed-change', str(worktree),
+                                 test_server=test_server)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(self.cache_value(worktree / 'build-main', 'CMAKE_INSTALL_PREFIX'), str(chosen))
+
+    def test_without_a_test_server_the_source_prefix_is_kept_with_a_warning(self):
+        source_prefix = self.cache_value(self.build, 'CMAKE_INSTALL_PREFIX')
+        worktree = self.root / 'tmp' / 'coa-no-server'
+        result = self.run_script('feat/seed-change', str(worktree))
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(self.cache_value(worktree / 'build-main', 'CMAKE_INSTALL_PREFIX'), source_prefix)
+        self.assertIn(f'worktree installs to {source_prefix}', result.stderr)
 
     def test_seeded_worktree_plans_only_the_branch_changes_and_leaves_the_source_build_alone(self):
         before = self.snapshot()

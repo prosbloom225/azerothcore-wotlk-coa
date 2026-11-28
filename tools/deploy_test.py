@@ -1,3 +1,4 @@
+import mmap
 import os
 from pathlib import Path
 import re
@@ -95,6 +96,16 @@ def running(binary):
     sys.exit(1 if found else 0)
 
 
+def check_conf_dir(built, test_server):
+    expected = os.path.join(os.path.realpath(test_server), 'etc')
+    with open(built, 'rb') as handle, mmap.mmap(handle.fileno(), 0, access=mmap.ACCESS_READ) as data:
+        found = data.find(expected.encode() + b'\0') >= 0
+    if not found:
+        fail(f'{built} does not default to the configuration directory {expected}; a build seeded from another '
+             f'checkout can keep its old _CONF_DIR. Rebuild with: rm <build>/src/common/CMakeFiles/common.dir/'
+             f'Configuration/Config.cpp.o and deploy again')
+
+
 def install(built, target):
     target_path = Path(target)
     staged = target_path.with_name(target_path.name + '.new')
@@ -108,6 +119,7 @@ COMMANDS = {
     'check-config': check_config,
     'set-source': set_source,
     'running': running,
+    'check-conf-dir': check_conf_dir,
     'install': install,
 }
 

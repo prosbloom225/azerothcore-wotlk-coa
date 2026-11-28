@@ -115,6 +115,9 @@ built=$(ninja -C "$build" -t query worldserver | awk '/input: phony/{getline; pr
 built="$build/${built:-worldserver}"
 [ -x "$built" ] || die "built worldserver not found at $built"
 
+step "checking that $built reads its default configuration from $test_server/etc"
+helper check-conf-dir "$built" "$test_server"
+
 check_not_running
 
 step "pointing the test server at $worktree"

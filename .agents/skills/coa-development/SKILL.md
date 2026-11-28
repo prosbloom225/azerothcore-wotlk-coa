@@ -66,6 +66,28 @@ tools/seed-worktree.sh --help
   that amounts to a full rebuild before building.
 - If the script fails partway, report the step and its output. Remove the partial worktree
   only with the user's approval.
+- The worktree installs to the test server (`$COA_TEST_SERVER`, else `~/coa-test-server`)
+  when it exists, so its worldserver reads the test server's configs and an install from the
+  worktree cannot reach production. Without a test server the script warns that the worktree
+  keeps the main build's install prefix; do not run `ninja install` in such a worktree.
+
+## Deploy to the test server
+
+For manual client testing, `tools/deploy-test.sh` (run inside the worktree) builds the
+worktree's worldserver, points `SourceDirectory` in the test server's `etc/worldserver.conf`
+at the worktree and installs the binary as `bin/worldserver`, keeping `bin/worldserver.prev`.
+The user starts MySQL and the servers and logs in with the client; merging and production
+deployment stay with the user.
+
+- It builds, so the rules in "Before starting a build" apply: run it without `--yes` or show
+  the user its plan first, and run it only when the user asks for a deployment.
+- Never start the test MySQL, worldserver or authserver; the script prints the commands for
+  the user. Starting the worldserver applies the worktree's pending SQL to the test
+  databases permanently.
+- It refuses while the test worldserver runs, while another build runs, when the build does
+  not install to the test server, or when the test config's world or characters database is
+  not on the test MySQL port. Report the refusal; do not work around it.
+- It leaves the automated gameplay setup (`verify*.json`, `etc/modules/`) and `manual/` alone.
 
 ## Before starting a build
 

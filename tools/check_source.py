@@ -46,6 +46,10 @@ SUITES = {
                   'src/genrev/CMakeLists.txt'],
         'commands': [['tools/test_seed_worktree.py']],
     },
+    'deploy-test': {
+        'paths': ['tools/deploy-test.sh', 'tools/deploy_test.py', 'tools/test_deploy_test.py'],
+        'commands': [['tools/test_deploy_test.py']],
+    },
     'molten-core-sql': {
         'paths': ['data/sql/updates/pending_db_world/*molten_core*.sql'],
         'commands': [['tools/test_molten_core_smart_scripts_base_entry.py'],

@@ -21,7 +21,8 @@ Options:
 
 The build must install to the test server (tools/seed-worktree.sh sets that up).
 The test server's etc/worldserver.conf must keep its world and characters
-databases on the MySQL port in bin/start-mysql.
+databases on the MySQL port in bin/start-mysql and leave login database
+updates off in Updates.EnableDatabases.
 EOF
 }
 
@@ -69,10 +70,15 @@ if [ "$(realpath -m -- "$prefix")" != "$test_server" ]; then
         "tools/seed-worktree.sh or reconfigure it with -DCMAKE_INSTALL_PREFIX=$test_server"
 fi
 
+check_not_running() {
+    local pids
+    if ! pids=$(helper running "$deployed"); then
+        die "the test worldserver is running (pid $(echo $pids | tr ' ' ',')); stop it before deploying"
+    fi
+}
+
 step "checking that no worldserver runs from $deployed"
-if [ -e "$deployed" ] && ! pids=$(helper running "$deployed"); then
-    die "the test worldserver is running (pid $(echo $pids | tr ' ' ',')); stop it before deploying"
-fi
+check_not_running
 
 running=$( (pgrep -a -x 'ninja|cc1plus|cc1|make'; pgrep -af 'cmake --build') || true)
 if [ -n "$running" ]; then
@@ -108,6 +114,8 @@ ninja -C "$build" -j "$jobs" worldserver
 built=$(ninja -C "$build" -t query worldserver | awk '/input: phony/{getline; print $1; exit}')
 built="$build/${built:-worldserver}"
 [ -x "$built" ] || die "built worldserver not found at $built"
+
+check_not_running
 
 step "pointing the test server at $worktree"
 helper set-source "$config" "$worktree"

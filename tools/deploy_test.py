@@ -6,6 +6,8 @@ import sys
 
 DATABASE_KEYS = ('WorldDatabaseInfo', 'CharacterDatabaseInfo')
 SOURCE_KEY = 'SourceDirectory'
+UPDATES_KEY = 'Updates.EnableDatabases'
+LOGIN_DATABASE_BIT = 1
 
 
 def setting_pattern(key):
@@ -26,18 +28,33 @@ def fail(message):
     sys.exit(1)
 
 
-def check_config(config, start_mysql):
-    port = re.search(r'--port=(\d+)', Path(start_mysql).read_text())
-    if not port:
+def private_mysql_port(start_mysql):
+    ports = set()
+    for line in Path(start_mysql).read_text().splitlines():
+        if not line.lstrip().startswith('#'):
+            ports.update(re.findall(r'--port=(\d+)', line))
+    if not ports:
         fail(f'{start_mysql} has no --port=; cannot tell which MySQL is the test server')
+    if len(ports) > 1:
+        fail(f'{start_mysql} has conflicting --port= values {sorted(ports)}')
+    return ports.pop()
+
+
+def check_config(config, start_mysql):
+    port = private_mysql_port(start_mysql)
     text = Path(config).read_text()
     for key in DATABASE_KEYS:
         value = setting(text, key)
         if value is None:
             fail(f'{config} has no {key}')
         fields = value.split(';')
-        if len(fields) < 2 or fields[1] != port.group(1):
-            fail(f'{key} in {config} is {value!r}, not on the test MySQL port {port.group(1)}')
+        if len(fields) < 2 or fields[1] != port:
+            fail(f'{key} in {config} is {value!r}, not on the test MySQL port {port}')
+    updates = setting(text, UPDATES_KEY)
+    if updates is None:
+        fail(f'{config} has no {UPDATES_KEY}; its default 7 would apply pending SQL to the login database')
+    if not updates.strip().isdigit() or int(updates) & LOGIN_DATABASE_BIT:
+        fail(f'{UPDATES_KEY} in {config} is {updates!r}; it must leave login database updates off (bit 1)')
 
 
 def set_source(config, worktree):

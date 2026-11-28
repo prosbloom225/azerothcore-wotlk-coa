@@ -16,6 +16,8 @@ SourceDirectory = "/old/worktree"
 LoginDatabaseInfo     = "127.0.0.1;3306;acore;acore;acore_auth"
 WorldDatabaseInfo = "127.0.0.1;58709;root;;acore_world"
 CharacterDatabaseInfo = "127.0.0.1;58709;root;;acore_characters"
+#        Default:     7 - (All enabled)
+Updates.EnableDatabases = 6
 '''
 START_MYSQL = 'nohup /usr/sbin/mysqld --no-defaults --port=58709 --bind-address=127.0.0.1 &\n'
 
@@ -57,6 +59,31 @@ class CheckConfigTests(HelperCase):
         result = helper('check-config', self.config, self.start_mysql)
         self.assertEqual(result.returncode, 1)
         self.assertIn('WorldDatabaseInfo', result.stderr)
+
+    def test_login_database_updates_are_refused(self):
+        self.config.write_text(CONFIG.replace('Updates.EnableDatabases = 6', 'Updates.EnableDatabases = 7'))
+        result = helper('check-config', self.config, self.start_mysql)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn('Updates.EnableDatabases', result.stderr)
+
+    def test_a_missing_update_setting_is_refused_because_its_default_updates_the_login_database(self):
+        self.config.write_text(CONFIG.replace('Updates.EnableDatabases = 6\n', ''))
+        result = helper('check-config', self.config, self.start_mysql)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn('Updates.EnableDatabases', result.stderr)
+
+    def test_a_commented_port_in_the_start_script_is_ignored(self):
+        self.start_mysql.write_text('# --port=3306\n' + START_MYSQL)
+        self.config.write_text(CONFIG.replace('58709', '3306'))
+        result = helper('check-config', self.config, self.start_mysql)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn('58709', result.stderr)
+
+    def test_a_start_script_with_conflicting_ports_is_refused(self):
+        self.start_mysql.write_text(START_MYSQL + 'mysqld --port=3306 &\n')
+        result = helper('check-config', self.config, self.start_mysql)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn('--port=', result.stderr)
 
     def test_a_start_script_without_a_port_is_refused(self):
         self.start_mysql.write_text('nohup /usr/sbin/mysqld --no-defaults &\n')
@@ -256,6 +283,20 @@ class DeployScriptTests(unittest.TestCase):
         self.assertEqual(result.returncode, 1)
         self.assertIn(str(process.pid), result.stderr)
         self.assertIn('running', result.stderr)
+
+    def test_a_server_started_during_the_build_is_refused_before_deploying(self):
+        shutil.copy2(shutil.which('sleep'), self.deployed)
+        (self.worktree / 'CMakeLists.txt').write_text(
+            'cmake_minimum_required(VERSION 3.16)\nproject(deploy CXX)\n'
+            'add_executable(worldserver src/main.cpp src/a.cpp)\n'
+            f'add_custom_command(TARGET worldserver POST_BUILD COMMAND sh -c "{self.deployed} 30 >/dev/null 2>&1 &" VERBATIM)\n')
+        self.configure(self.test_server)
+        self.addCleanup(subprocess.run, ['pkill', '-f', f'^{self.deployed} 30$'])
+        result = self.deploy('--yes')
+        self.assertEqual(result.returncode, 1)
+        self.assertIn('running', result.stderr)
+        self.assertEqual(self.config.read_text(), CONFIG)
+        self.assertEqual(self.deployed.read_bytes(), Path(shutil.which('sleep')).read_bytes())
 
     def test_a_config_pointing_at_another_database_is_refused(self):
         self.config.write_text(CONFIG.replace('127.0.0.1;58709;root;;acore_world', '127.0.0.1;3306;acore;acore;w'))

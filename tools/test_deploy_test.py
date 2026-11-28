@@ -175,5 +175,95 @@ class InstallTests(unittest.TestCase):
         self.assertFalse(self.target.with_name('worldserver.prev').exists())
 
 
+
+def git(*arguments, cwd):
+    subprocess.run(['git', *arguments], cwd=cwd, check=True, capture_output=True)
+
+
+@unittest.skipUnless(shutil.which('ninja') and shutil.which('git') and shutil.which('cmake') and shutil.which('c++'),
+                     'needs ninja, git, cmake and a C++ compiler')
+class DeployScriptTests(unittest.TestCase):
+    def setUp(self):
+        self.root = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.root)
+        self.test_server = self.root / 'test-server'
+        (self.test_server / 'bin').mkdir(parents=True)
+        (self.test_server / 'etc').mkdir()
+        self.config = self.test_server / 'etc' / 'worldserver.conf'
+        self.config.write_text(CONFIG)
+        (self.test_server / 'bin' / 'start-mysql').write_text(START_MYSQL)
+        self.deployed = self.test_server / 'bin' / 'worldserver'
+        self.deployed.write_text('old binary\n')
+        self.deployed.chmod(0o755)
+        self.worktree = self.root / 'worktree'
+        (self.worktree / 'src').mkdir(parents=True)
+        (self.worktree / 'CMakeLists.txt').write_text(
+            'cmake_minimum_required(VERSION 3.16)\nproject(deploy CXX)\n'
+            'add_executable(worldserver src/main.cpp src/a.cpp)\n')
+        (self.worktree / 'src' / 'main.cpp').write_text('int a();\nint main() { return a(); }\n')
+        (self.worktree / 'src' / 'a.cpp').write_text('int a() { return 0; }\n')
+        (self.worktree / '.gitignore').write_text('/build-main/\n')
+        git('init', '-q', '-b', 'main', cwd=self.worktree)
+        git('add', '.', cwd=self.worktree)
+        git('-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '-m', 'sources', cwd=self.worktree)
+        self.build = self.worktree / 'build-main'
+        self.configure(self.test_server)
+        subprocess.run(['ninja', '-C', str(self.build)], check=True, capture_output=True)
+        (self.worktree / 'src' / 'a.cpp').write_text('int a() { return 1 - 1; }\n')
+
+    def configure(self, prefix):
+        subprocess.run(['cmake', '-S', str(self.worktree), '-B', str(self.build), '-G', 'Ninja',
+                        f'-DCMAKE_INSTALL_PREFIX={prefix}'], check=True, capture_output=True)
+
+    def deploy(self, *arguments):
+        return subprocess.run(['bash', str(TOOLS / 'deploy-test.sh'), '--test-server', f'{self.test_server}/',
+                               '--ignore-running', *arguments],
+                              capture_output=True, text=True, cwd=self.worktree / 'src', stdin=subprocess.DEVNULL)
+
+    def test_a_confirmed_deploy_builds_points_the_config_and_installs_the_binary(self):
+        result = self.deploy('--yes')
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn('compiles:      1', result.stdout)
+        self.assertIn(f'SourceDirectory = "{self.worktree}"', self.config.read_text())
+        self.assertEqual(self.deployed.read_bytes(), (self.build / 'worldserver').read_bytes())
+        self.assertEqual((self.test_server / 'bin' / 'worldserver.prev').read_text(), 'old binary\n')
+        self.assertIn(f'{self.test_server}/bin/start-mysql', result.stdout)
+        self.assertIn('pending SQL', result.stdout)
+
+    def test_without_a_terminal_or_yes_nothing_is_built_or_changed(self):
+        result = self.deploy()
+        self.assertEqual(result.returncode, 1)
+        self.assertIn('--yes', result.stderr)
+        self.assertEqual(self.config.read_text(), CONFIG)
+        self.assertEqual(self.deployed.read_text(), 'old binary\n')
+        self.assertIn('older than', subprocess.run(['ninja', '-C', str(self.build), '-n', '-d', 'explain'],
+                                                   capture_output=True, text=True).stderr)
+
+    def test_a_build_that_installs_elsewhere_is_refused(self):
+        self.configure(self.root / 'production')
+        result = self.deploy('--yes')
+        self.assertEqual(result.returncode, 1)
+        self.assertIn('not the test server', result.stderr)
+        self.assertEqual(self.deployed.read_text(), 'old binary\n')
+
+    def test_a_running_test_worldserver_is_refused(self):
+        shutil.copy2(shutil.which('sleep'), self.deployed)
+        process = subprocess.Popen([str(self.deployed), '30'])
+        self.addCleanup(process.wait)
+        self.addCleanup(process.kill)
+        time.sleep(0.2)
+        result = self.deploy('--yes')
+        self.assertEqual(result.returncode, 1)
+        self.assertIn(str(process.pid), result.stderr)
+        self.assertIn('running', result.stderr)
+
+    def test_a_config_pointing_at_another_database_is_refused(self):
+        self.config.write_text(CONFIG.replace('127.0.0.1;58709;root;;acore_world', '127.0.0.1;3306;acore;acore;w'))
+        result = self.deploy('--yes')
+        self.assertEqual(result.returncode, 1)
+        self.assertIn('WorldDatabaseInfo', result.stderr)
+        self.assertEqual(self.deployed.read_text(), 'old binary\n')
+
+
 if __name__ == '__main__':
     unittest.main()

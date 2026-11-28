@@ -9,6 +9,14 @@ import unittest
 
 TOOLS = Path(__file__).resolve().parent
 HELPER = TOOLS / 'deploy_test.py'
+COMPILER = shutil.which('cc') or shutil.which('c++')
+SERVER_SOURCE = '#include <stdlib.h>\n#include <unistd.h>\n' \
+    'int main(int argc, char** argv) { sleep(argc > 1 ? atoi(argv[1]) : 30); return 0; }\n'
+
+
+def make_server_binary(path):
+    subprocess.run([COMPILER, '-x', 'c', '-', '-o', str(path)], input=SERVER_SOURCE, text=True, check=True,
+                   capture_output=True)
 
 CONFIG = '''#    SourceDirectory
 #        Default:     ""
@@ -130,13 +138,14 @@ class SetSourceTests(HelperCase):
         self.assertIn(f'SourceDirectory = "{worktree}"\n', self.config.read_text())
 
 
+@unittest.skipUnless(COMPILER, 'needs a C compiler')
 class RunningTests(unittest.TestCase):
     def setUp(self):
         self.root = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, self.root)
         self.binary = self.root / 'bin' / 'worldserver'
         self.binary.parent.mkdir()
-        shutil.copy2(shutil.which('sleep'), self.binary)
+        make_server_binary(self.binary)
 
     def start(self, path):
         process = subprocess.Popen([str(path), '30'])
@@ -274,7 +283,7 @@ class DeployScriptTests(unittest.TestCase):
         self.assertEqual(self.deployed.read_text(), 'old binary\n')
 
     def test_a_running_test_worldserver_is_refused(self):
-        shutil.copy2(shutil.which('sleep'), self.deployed)
+        make_server_binary(self.deployed)
         process = subprocess.Popen([str(self.deployed), '30'])
         self.addCleanup(process.wait)
         self.addCleanup(process.kill)
@@ -285,18 +294,20 @@ class DeployScriptTests(unittest.TestCase):
         self.assertIn('running', result.stderr)
 
     def test_a_server_started_during_the_build_is_refused_before_deploying(self):
-        shutil.copy2(shutil.which('sleep'), self.deployed)
+        make_server_binary(self.deployed)
+        shutil.copy2(self.deployed, self.root / 'server')
         (self.worktree / 'CMakeLists.txt').write_text(
             'cmake_minimum_required(VERSION 3.16)\nproject(deploy CXX)\n'
             'add_executable(worldserver src/main.cpp src/a.cpp)\n'
-            f'add_custom_command(TARGET worldserver POST_BUILD COMMAND sh -c "{self.deployed} 30 >/dev/null 2>&1 &" VERBATIM)\n')
+            'add_custom_command(TARGET worldserver POST_BUILD\n'
+            f'  COMMAND sh -c "{self.deployed} 30 >/dev/null 2>&1 &" VERBATIM)\n')
         self.configure(self.test_server)
         self.addCleanup(subprocess.run, ['pkill', '-f', f'^{self.deployed} 30$'])
         result = self.deploy('--yes')
         self.assertEqual(result.returncode, 1)
         self.assertIn('running', result.stderr)
         self.assertEqual(self.config.read_text(), CONFIG)
-        self.assertEqual(self.deployed.read_bytes(), Path(shutil.which('sleep')).read_bytes())
+        self.assertEqual(self.deployed.read_bytes(), self.root.joinpath('server').read_bytes())
 
     def test_a_config_pointing_at_another_database_is_refused(self):
         self.config.write_text(CONFIG.replace('127.0.0.1;58709;root;;acore_world', '127.0.0.1;3306;acore;acore;w'))

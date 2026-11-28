@@ -16,6 +16,19 @@ TOOLS = Path(__file__).resolve().parent
 SCRIPT = TOOLS / 'seed-worktree.sh'
 HAVE_NINJA = shutil.which('ninja') is not None
 HAVE_GIT = shutil.which('git') is not None
+SUPPORTED_NINJA_LOGS = ('# ninja log v5', '# ninja log v6')
+
+
+def ninja_log_header():
+    if not HAVE_NINJA:
+        return None
+    with tempfile.TemporaryDirectory() as root:
+        Path(root, 'build.ninja').write_text('rule touch\n  command = touch $out\nbuild out: touch\n')
+        subprocess.run(['ninja', '-C', root], check=True, capture_output=True)
+        return Path(root, '.ninja_log').read_text().splitlines()[0]
+
+
+NINJA_LOG_SUPPORTED = ninja_log_header() in SUPPORTED_NINJA_LOGS
 
 
 def deps_file(paths, deps):
@@ -134,7 +147,7 @@ class RelocateTests(unittest.TestCase):
                 'worldserver_config': '/srv/etc/worldserver.conf', 'jobs': 2})
 
 
-@unittest.skipUnless(HAVE_NINJA and HAVE_GIT, 'needs ninja and git')
+@unittest.skipUnless(NINJA_LOG_SUPPORTED and HAVE_GIT, 'needs git and ninja writing log format v5 or v6')
 class SeededBuildTests(unittest.TestCase):
     def setUp(self):
         self.root = Path(tempfile.mkdtemp())
@@ -224,8 +237,8 @@ class SeededBuildTests(unittest.TestCase):
         self.assertEqual((self.worktree / 'src' / 'b.c').stat().st_mtime_ns, before_dirty)
 
 
-@unittest.skipUnless(HAVE_NINJA and HAVE_GIT and shutil.which('cmake') and shutil.which('c++'),
-                     'needs ninja, git, cmake and a C++ compiler')
+@unittest.skipUnless(NINJA_LOG_SUPPORTED and HAVE_GIT and shutil.which('cmake') and shutil.which('c++'),
+                     'needs git, cmake, a C++ compiler and ninja writing log format v5 or v6')
 class ScriptEndToEndTests(unittest.TestCase):
     def setUp(self):
         self.root = Path(tempfile.mkdtemp())
@@ -363,6 +376,19 @@ class ScriptArgumentTests(unittest.TestCase):
         result = self.run_script('--branch', 'feat/pet-breeds', 'origin/main')
         self.assertEqual(result.returncode, 1)
         self.assertIn('is not a Ninja build directory', result.stderr)
+
+    def test_an_unsupported_ninja_log_format_is_refused(self):
+        with tempfile.TemporaryDirectory() as root:
+            git('init', '-q', cwd=root)
+            build = Path(root, 'build-main')
+            build.mkdir()
+            Path(build, 'build.ninja').write_text('')
+            Path(build, '.ninja_deps').write_bytes(b'# ninjadeps\n')
+            Path(build, '.ninja_log').write_text('# ninja log v7\n')
+            result = subprocess.run(['bash', str(SCRIPT), '--source', root, '--branch', 'feat/x', 'origin/main',
+                                     os.path.join(root, 'never-created')], capture_output=True, text=True, cwd=root)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn('unsupported Ninja log format: # ninja log v7', result.stderr)
 
     def test_help_lists_the_branch_requirement(self):
         result = subprocess.run(['bash', str(SCRIPT), '--help'], capture_output=True, text=True)

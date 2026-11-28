@@ -169,16 +169,18 @@ class SeededBuildTests(unittest.TestCase):
         self.worktree = self.root / 'tmp' / 'coa-worktree'
         git('worktree', 'add', '-q', '--detach', str(self.worktree), 'HEAD', cwd=self.main)
 
-    def write_manifest(self, checkout, build):
+    def write_manifest(self, checkout, build, flags=None):
         lines = ['rule cc',
-                 '  command = sh -c \'cat $in > $out && printf "%s: %s %s\\n" $out $in $hdr > $out.d\'',
+                 '  command = sh -c \'cat $in > $out && printf "%s: %s %s\\n" $out $in $hdr > $out.d\' $flags',
                  '  description = compile $out', '  depfile = $out.d', '  deps = gcc']
         for name in ('a', 'b'):
             lines += [f'build {name}.o: cc {checkout}/src/{name}.c', f'  hdr = {checkout}/src/{name}.h']
+            if flags and name in flags:
+                lines.append(f'  flags = {flags[name]}')
         lines += ['build all: phony a.o b.o', '']
         (build / 'build.ninja').write_text('\n'.join(lines))
 
-    def seed(self, rehash=True):
+    def seed(self, rehash=True, flags=None):
         build = self.worktree / 'build'
         shutil.copytree(self.main_build, build, symlinks=True)
         commands = self.root / 'old_commands.json'
@@ -191,6 +193,8 @@ class SeededBuildTests(unittest.TestCase):
             files = self.root / 'files.txt'
             files.write_text('build.ninja\n')
             seed_worktree.relocate(str(self.main), str(self.worktree), str(build), str(files))
+            if flags:
+                self.write_manifest(self.worktree, build, flags)
             if rehash:
                 seed_worktree.rehash(str(self.main), str(self.worktree), str(build), str(commands),
                                      str(original_log))
@@ -209,6 +213,10 @@ class SeededBuildTests(unittest.TestCase):
         os.utime(header, ns=(header.stat().st_atime_ns, header.stat().st_mtime_ns + 10_000_000_000))
         self.assertEqual(plan(build), ['[1/1] compile b.o'])
         self.assertEqual(plan(self.main_build), [])
+
+    def test_a_command_changed_beyond_the_checkout_path_recompiles_its_object(self):
+        build = self.seed(flags={'b': '-D_CONF_DIR=/test-server/etc'})
+        self.assertEqual(plan(build), ['[1/1] compile b.o'])
 
     def test_relocation_without_rehashing_rebuilds_everything(self):
         build = self.seed(rehash=False)
@@ -248,12 +256,14 @@ class ScriptEndToEndTests(unittest.TestCase):
             'CMakeLists.txt': 'cmake_minimum_required(VERSION 3.16)\nproject(seed CXX)\n'
                               'file(GLOB_RECURSE MODULE_SOURCES CONFIGURE_DEPENDS modules/*.cpp)\n'
                               'add_executable(worldserver src/main.cpp src/a.cpp src/b.cpp ${MODULE_SOURCES})\n'
+                              'set_source_files_properties(src/b.cpp PROPERTIES\n'
+                              '  COMPILE_DEFINITIONS "CONF_DIR=\\"${CMAKE_INSTALL_PREFIX}/etc\\"")\n'
                               'target_include_directories(worldserver PRIVATE src)\n',
             '.gitignore': '/build-main/\n/modules/mod-local/\n',
             'src/shared.h': 'int a();\nint b();\nint local();\n',
             'src/main.cpp': '#include "shared.h"\nint main() { return a() + b() + local(); }\n',
             'src/a.cpp': '#include "shared.h"\nint a() { return 0; }\n',
-            'src/b.cpp': '#include "shared.h"\nint b() { return 0; }\n',
+            'src/b.cpp': '#include "shared.h"\nchar const* conf_dir = CONF_DIR;\nint b() { return 0; }\n',
             'modules/mod-local/local.cpp': 'int local() { return 0; }\n',
         }
         for name, text in files.items():
@@ -298,6 +308,12 @@ class ScriptEndToEndTests(unittest.TestCase):
         self.assertEqual(self.cache_value(worktree / 'build-main', 'CMAKE_INSTALL_PREFIX'), str(test_server))
         self.assertEqual(self.cache_value(self.build, 'CMAKE_INSTALL_PREFIX'), source_prefix)
         self.assertIn(f'install prefix: {test_server}', result.stdout)
+        planned = (worktree / 'build-main' / 'seed-worktree-plan.txt').read_text().split()
+        self.assertEqual(sorted(planned), ['CMakeFiles/worldserver.dir/src/a.cpp.o',
+                                           'CMakeFiles/worldserver.dir/src/b.cpp.o'])
+        ninja(worktree / 'build-main', 'worldserver')
+        object_file = worktree / 'build-main' / 'CMakeFiles' / 'worldserver.dir' / 'src' / 'b.cpp.o'
+        self.assertIn(f'{test_server}/etc'.encode(), object_file.read_bytes())
 
     def test_an_explicit_install_prefix_wins_over_the_test_server(self):
         chosen = self.root / 'chosen'

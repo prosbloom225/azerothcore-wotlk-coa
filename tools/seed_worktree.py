@@ -177,6 +177,7 @@ def rehash(old, new, build_dir, commands_path, original_log):
     with open(original_log) as handle:
         lines = handle.read().split('\n')
     output = []
+    reconfigured = []
     updated = kept = 0
     for line in lines:
         if not line or line.startswith('#'):
@@ -186,10 +187,13 @@ def rehash(old, new, build_dir, commands_path, original_log):
         moved = pattern.sub(new, path)
         old_command = old_commands.get(path)
         new_command = new_commands.get(moved)
-        if old_command is not None and new_command is not None and hash_matches(old_command, recorded):
+        relocated = old_command is not None and new_command is not None and hash_matches(old_command, recorded)
+        if relocated and pattern.sub(new, old_command) == new_command:
             recorded = format(murmur64a(new_command.encode()), 'x')
             updated += 1
         else:
+            if relocated:
+                reconfigured.append(moved)
             kept += 1
         output.append('\t'.join([start, end, mtime, moved, recorded]))
     log_path = os.path.join(build_dir, '.ninja_log')
@@ -199,6 +203,8 @@ def rehash(old, new, build_dir, commands_path, original_log):
             out.write('\n'.join(output))
     keep_mtime(log_path, write)
     print(f'rehashed {updated} log entries, left {kept} unchanged')
+    for output_path in reconfigured:
+        print(f'  recompiles {output_path}: its command changed beyond the checkout path')
 
 
 def settings(source_file, old_build, new_build, out_path):

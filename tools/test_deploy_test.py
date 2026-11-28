@@ -183,6 +183,31 @@ class RunningTests(unittest.TestCase):
         self.assertIn(str(process.pid), result.stdout)
 
 
+class CheckConfDirTests(unittest.TestCase):
+    def setUp(self):
+        self.root = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.root)
+        self.test_server = self.root / 'test-server'
+        self.test_server.mkdir()
+        self.built = self.root / 'worldserver'
+
+    def test_a_binary_with_the_test_server_configuration_directory_passes(self):
+        self.built.write_bytes(b'\x7fELF\0' + f'{self.test_server}/etc'.encode() + b'\0rest')
+        result = helper('check-conf-dir', self.built, self.test_server)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_a_binary_with_the_production_configuration_directory_is_refused(self):
+        self.built.write_bytes(b'\x7fELF\0' + f'{self.root}/server/etc'.encode() + b'\0rest')
+        result = helper('check-conf-dir', self.built, self.test_server)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn(f'{self.test_server}/etc', result.stderr)
+
+    def test_a_longer_directory_with_the_same_prefix_is_refused(self):
+        self.built.write_bytes(b'\0' + f'{self.test_server}/etc/modules'.encode() + b'\0')
+        result = helper('check-conf-dir', self.built, self.test_server)
+        self.assertEqual(result.returncode, 1)
+
+
 class InstallTests(unittest.TestCase):
     def setUp(self):
         self.root = Path(tempfile.mkdtemp())
@@ -216,6 +241,12 @@ def git(*arguments, cwd):
     subprocess.run(['git', *arguments], cwd=cwd, check=True, capture_output=True)
 
 
+PROJECT = ('cmake_minimum_required(VERSION 3.16)\nproject(deploy CXX)\n'
+           'if(NOT CONF_DIR)\n  set(CONF_DIR "${CMAKE_INSTALL_PREFIX}/etc")\nendif()\n'
+           'add_executable(worldserver src/main.cpp src/a.cpp)\n'
+           'set_source_files_properties(src/main.cpp PROPERTIES COMPILE_DEFINITIONS "_CONF_DIR=\\"${CONF_DIR}\\"")\n')
+
+
 @unittest.skipUnless(shutil.which('ninja') and shutil.which('git') and shutil.which('cmake') and shutil.which('c++'),
                      'needs ninja, git, cmake and a C++ compiler')
 class DeployScriptTests(unittest.TestCase):
@@ -233,10 +264,10 @@ class DeployScriptTests(unittest.TestCase):
         self.deployed.chmod(0o755)
         self.worktree = self.root / 'worktree'
         (self.worktree / 'src').mkdir(parents=True)
-        (self.worktree / 'CMakeLists.txt').write_text(
-            'cmake_minimum_required(VERSION 3.16)\nproject(deploy CXX)\n'
-            'add_executable(worldserver src/main.cpp src/a.cpp)\n')
-        (self.worktree / 'src' / 'main.cpp').write_text('int a();\nint main() { return a(); }\n')
+        (self.worktree / 'CMakeLists.txt').write_text(PROJECT)
+        (self.worktree / 'src' / 'main.cpp').write_text(
+            '#include <cstdio>\nint a();\n'
+            'int main(int argc, char**) { return a() + (argc > 1 ? std::puts(_CONF_DIR) : 0); }\n')
         (self.worktree / 'src' / 'a.cpp').write_text('int a() { return 0; }\n')
         (self.worktree / '.gitignore').write_text('/build-main/\n')
         git('init', '-q', '-b', 'main', cwd=self.worktree)
@@ -247,9 +278,9 @@ class DeployScriptTests(unittest.TestCase):
         subprocess.run(['ninja', '-C', str(self.build)], check=True, capture_output=True)
         (self.worktree / 'src' / 'a.cpp').write_text('int a() { return 1 - 1; }\n')
 
-    def configure(self, prefix):
+    def configure(self, prefix, *arguments):
         subprocess.run(['cmake', '-S', str(self.worktree), '-B', str(self.build), '-G', 'Ninja',
-                        f'-DCMAKE_INSTALL_PREFIX={prefix}'], check=True, capture_output=True)
+                        f'-DCMAKE_INSTALL_PREFIX={prefix}', *arguments], check=True, capture_output=True)
 
     def deploy(self, *arguments):
         return subprocess.run(['bash', str(TOOLS / 'deploy-test.sh'), '--test-server', f'{self.test_server}/',
@@ -297,8 +328,7 @@ class DeployScriptTests(unittest.TestCase):
         make_server_binary(self.deployed)
         shutil.copy2(self.deployed, self.root / 'server')
         (self.worktree / 'CMakeLists.txt').write_text(
-            'cmake_minimum_required(VERSION 3.16)\nproject(deploy CXX)\n'
-            'add_executable(worldserver src/main.cpp src/a.cpp)\n'
+            PROJECT +
             'add_custom_command(TARGET worldserver POST_BUILD\n'
             f'  COMMAND sh -c "{self.deployed} 30 >/dev/null 2>&1 &" VERBATIM)\n')
         self.configure(self.test_server)
@@ -308,6 +338,15 @@ class DeployScriptTests(unittest.TestCase):
         self.assertIn('running', result.stderr)
         self.assertEqual(self.config.read_text(), CONFIG)
         self.assertEqual(self.deployed.read_bytes(), self.root.joinpath('server').read_bytes())
+
+    def test_a_binary_defaulting_to_another_configuration_directory_is_refused(self):
+        self.configure(self.test_server, f'-DCONF_DIR={self.root}/production/etc')
+        result = self.deploy('--yes')
+        self.assertEqual(result.returncode, 1)
+        self.assertIn(f'{self.test_server}/etc', result.stderr)
+        self.assertIn('Config.cpp.o', result.stderr)
+        self.assertEqual(self.config.read_text(), CONFIG)
+        self.assertEqual(self.deployed.read_text(), 'old binary\n')
 
     def test_a_config_pointing_at_another_database_is_refused(self):
         self.config.write_text(CONFIG.replace('127.0.0.1;58709;root;;acore_world', '127.0.0.1;3306;acore;acore;w'))

@@ -1,0 +1,126 @@
+{
+  "schema": 1,
+  "name": "Pet battles: a melee battle pet ally runs in when its owner fights from range",
+  "contract": [
+    "A level-60 mage owner with a summoned Timber Wolf (69, level 25 rare: Bite, Claw and Lacerate, all melee)",
+    "opens on a mob 20 yards away with Frostbolt. The wolf follows the mob into melee range, as a hunter pet",
+    "does, and its hits land only within melee reach: at least two hits from the wolf's creature (entry 69)",
+    "within 12 seconds prove it closed the distance."
+  ],
+  "timeout_ms": 120000,
+  "vanity_ownership": {
+    "unlock_all": false
+  },
+  "location": {
+    "map": 0,
+    "x": -8914.0,
+    "y": -133.0,
+    "z": 80.6
+  },
+  "players": [
+    {
+      "id": "gm",
+      "race": 1,
+      "class": 8,
+      "level": 60,
+      "security": 2
+    }
+  ],
+  "creatures": [
+    {
+      "id": "mob",
+      "owner": "gm",
+      "entry": 36,
+      "level": 60,
+      "health": 100000,
+      "distance": 20
+    }
+  ],
+  "steps": [
+    {
+      "action": "wait",
+      "ms": 1000
+    },
+    {
+      "action": "set_phase",
+      "label": "followers appear in the normal world phase; all phases keep the lane mob visible",
+      "actor": "gm",
+      "value": 2147483647
+    },
+    {
+      "action": "command",
+      "actor": "gm",
+      "command": ".petbattle grant 69 25 4"
+    },
+    {
+      "action": "wait",
+      "ms": 300
+    },
+    {
+      "action": "command",
+      "actor": "gm",
+      "command": ".petbattle send pbj|summon|69"
+    },
+    {
+      "action": "wait",
+      "ms": 3000
+    },
+    {
+      "action": "command",
+      "actor": "gm",
+      "command": ".petbattle follower"
+    },
+    {
+      "action": "wait",
+      "ms": 300
+    },
+    {
+      "action": "assert",
+      "label": "the wolf follows",
+      "actor": "gm",
+      "metric": "system_message_contains",
+      "text": "Follower: 69 out",
+      "equals": 1
+    },
+    {
+      "action": "learn",
+      "actor": "gm",
+      "spell": 116
+    },
+    {
+      "action": "cast",
+      "actor": "gm",
+      "spell": 116,
+      "target": "mob"
+    },
+    {
+      "action": "wait",
+      "ms": 12000
+    },
+    {
+      "action": "assert",
+      "label": "the owner fought from range",
+      "actor": "gm",
+      "metric": "distance",
+      "target": "mob",
+      "min": 15
+    },
+    {
+      "action": "assert",
+      "label": "the wolf ran in and hit the mob",
+      "actor": "gm",
+      "metric": "owned_creature_damage_count",
+      "entry": 69,
+      "min": 2
+    },
+    {
+      "action": "command",
+      "actor": "gm",
+      "command": ".petbattle send pbj|dismiss"
+    },
+    {
+      "action": "wait",
+      "ms": 500
+    }
+  ]
+}

@@ -22,6 +22,7 @@ workflow, gameplay scenarios, PR descriptions, the CoA Knowledge MCP and the opt
 - Raid conversions and rescaling → `.agents/skills/coa-raid-rescaling/SKILL.md`
 - Outdoor zone conversions and rescaling → `.agents/skills/coa-zone-rescaling/SKILL.md`
 - Five-player dungeon conversions by zone → `.agents/skills/coa-dungeon-rescale/SKILL.md`
+- Boss battle pets (a dungeon or raid boss as an uncapturable pet battle) → `.agents/skills/coa-pet-bosses/SKILL.md`
 
 ## Task references
 

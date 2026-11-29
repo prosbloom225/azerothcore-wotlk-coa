@@ -67,78 +67,78 @@
     {
       "action": "add_item",
       "actor": "gm",
-      "item": 12594
+      "item": 28075
     },
     {
       "action": "equip",
       "actor": "gm",
-      "item": 12594,
+      "item": 28075,
       "slot": 2
     },
     {
       "action": "add_item",
       "actor": "gm",
-      "item": 10384
+      "item": 19682
     },
     {
       "action": "equip",
       "actor": "gm",
-      "item": 10384,
+      "item": 19682,
       "slot": 4
     },
     {
       "action": "add_item",
       "actor": "gm",
-      "item": 20673
+      "item": 20664
     },
     {
       "action": "equip",
       "actor": "gm",
-      "item": 20673,
+      "item": 20664,
       "slot": 5
     },
     {
       "action": "add_item",
       "actor": "gm",
-      "item": 12599
+      "item": 19683
     },
     {
       "action": "equip",
       "actor": "gm",
-      "item": 12599,
+      "item": 19683,
       "slot": 6
     },
     {
       "action": "add_item",
       "actor": "gm",
-      "item": 18824
+      "item": 19684
     },
     {
       "action": "equip",
       "actor": "gm",
-      "item": 18824,
+      "item": 19684,
       "slot": 7
     },
     {
       "action": "add_item",
       "actor": "gm",
-      "item": 19578
+      "item": 12909
     },
     {
       "action": "equip",
       "actor": "gm",
-      "item": 19578,
+      "item": 12909,
       "slot": 8
     },
     {
       "action": "add_item",
       "actor": "gm",
-      "item": 19143
+      "item": 18823
     },
     {
       "action": "equip",
       "actor": "gm",
-      "item": 19143,
+      "item": 18823,
       "slot": 9
     },
     {

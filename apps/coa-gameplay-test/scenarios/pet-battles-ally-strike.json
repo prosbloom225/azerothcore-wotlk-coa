@@ -1,0 +1,113 @@
+{
+  "schema": 1,
+  "name": "Pet battles: a summoned battle pet attacks its level-60 owner's target",
+  "contract": [
+    "A level-60 owner with a summoned Vibrant Kelpfin (2193, level 25 rare) attacks a hostile mob. Once per",
+    "2-second round the pet uses Frog Kiss or Water Jet (visual spell 61685) on that mob, dealt as the owner's",
+    "damage and logged with the pet (stand-in 9850003) as the caster: at least two hits within 9 seconds."
+  ],
+  "timeout_ms": 120000,
+  "vanity_ownership": {
+    "unlock_all": false
+  },
+  "location": {
+    "map": 0,
+    "x": -8914.0,
+    "y": -133.0,
+    "z": 80.6
+  },
+  "players": [
+    {
+      "id": "gm",
+      "race": 1,
+      "class": 1,
+      "level": 60,
+      "security": 2
+    }
+  ],
+  "creatures": [
+    {
+      "id": "mob",
+      "owner": "gm",
+      "entry": 36,
+      "level": 60,
+      "health": 100000,
+      "distance": 3
+    }
+  ],
+  "steps": [
+    {
+      "action": "wait",
+      "ms": 1000
+    },
+    {
+      "action": "set_phase",
+      "label": "followers appear in the normal world phase; all phases keep the lane mob visible",
+      "actor": "gm",
+      "value": 2147483647
+    },
+    {
+      "action": "command",
+      "actor": "gm",
+      "command": ".petbattle grant 2193 25 4"
+    },
+    {
+      "action": "wait",
+      "ms": 300
+    },
+    {
+      "action": "command",
+      "actor": "gm",
+      "command": ".petbattle send pbj|summon|2193"
+    },
+    {
+      "action": "wait",
+      "ms": 3000
+    },
+    {
+      "action": "command",
+      "actor": "gm",
+      "command": ".petbattle follower"
+    },
+    {
+      "action": "wait",
+      "ms": 300
+    },
+    {
+      "action": "assert",
+      "label": "the Kelpfin follows",
+      "actor": "gm",
+      "metric": "system_message_contains",
+      "text": "Follower: 2193 out",
+      "equals": 1
+    },
+    {
+      "action": "attack",
+      "actor": "gm",
+      "target": "mob"
+    },
+    {
+      "action": "wait",
+      "ms": 9000
+    },
+    {
+      "action": "assert",
+      "label": "the pet hits the owner's target",
+      "actor": "gm",
+      "metric": "spell_damage_count",
+      "spell": 61685,
+      "caster_entry": 9850003,
+      "target": "mob",
+      "min": 2
+    },
+    {
+      "action": "command",
+      "actor": "gm",
+      "command": ".petbattle send pbj|dismiss"
+    },
+    {
+      "action": "wait",
+      "ms": 500
+    }
+  ]
+}

@@ -1,0 +1,316 @@
+{
+  "schema": 1,
+  "name": "Pet battles: a battle pet ally heals its owner below 80% health for 1,000 at item level 65",
+  "contract": [
+    "The owner wears 15 item-level-65 items in the slots the core averages, so the ally scales at the anchor.",
+    "Below 80% health the Kelpfin casts Healing Wave (30 heal points, visual 53426) on the owner instead of",
+    "attacking: 30 x 1000/30 = 1,000 health. Healing Wave has a 3-round cooldown, so one heal lands within",
+    "3 seconds. Regeneration is off and the mob is passive, so the owner's health only changes by the heal."
+  ],
+  "timeout_ms": 120000,
+  "vanity_ownership": {
+    "unlock_all": false
+  },
+  "location": {
+    "map": 0,
+    "x": -8914.0,
+    "y": -133.0,
+    "z": 80.6
+  },
+  "players": [
+    {
+      "id": "gm",
+      "race": 1,
+      "class": 1,
+      "level": 60,
+      "security": 2,
+      "allow_regeneration": false
+    }
+  ],
+  "creatures": [
+    {
+      "id": "mob",
+      "owner": "gm",
+      "entry": 36,
+      "level": 60,
+      "health": 100000,
+      "distance": 3
+    }
+  ],
+  "steps": [
+    {
+      "action": "wait",
+      "ms": 1000
+    },
+    {
+      "action": "add_item",
+      "actor": "gm",
+      "item": 21780
+    },
+    {
+      "action": "equip",
+      "actor": "gm",
+      "item": 21780,
+      "slot": 0
+    },
+    {
+      "action": "add_item",
+      "actor": "gm",
+      "item": 12048
+    },
+    {
+      "action": "equip",
+      "actor": "gm",
+      "item": 12048,
+      "slot": 1
+    },
+    {
+      "action": "add_item",
+      "actor": "gm",
+      "item": 12594
+    },
+    {
+      "action": "equip",
+      "actor": "gm",
+      "item": 12594,
+      "slot": 2
+    },
+    {
+      "action": "add_item",
+      "actor": "gm",
+      "item": 10384
+    },
+    {
+      "action": "equip",
+      "actor": "gm",
+      "item": 10384,
+      "slot": 4
+    },
+    {
+      "action": "add_item",
+      "actor": "gm",
+      "item": 20673
+    },
+    {
+      "action": "equip",
+      "actor": "gm",
+      "item": 20673,
+      "slot": 5
+    },
+    {
+      "action": "add_item",
+      "actor": "gm",
+      "item": 12599
+    },
+    {
+      "action": "equip",
+      "actor": "gm",
+      "item": 12599,
+      "slot": 6
+    },
+    {
+      "action": "add_item",
+      "actor": "gm",
+      "item": 18824
+    },
+    {
+      "action": "equip",
+      "actor": "gm",
+      "item": 18824,
+      "slot": 7
+    },
+    {
+      "action": "add_item",
+      "actor": "gm",
+      "item": 19578
+    },
+    {
+      "action": "equip",
+      "actor": "gm",
+      "item": 19578,
+      "slot": 8
+    },
+    {
+      "action": "add_item",
+      "actor": "gm",
+      "item": 19143
+    },
+    {
+      "action": "equip",
+      "actor": "gm",
+      "item": 19143,
+      "slot": 9
+    },
+    {
+      "action": "add_item",
+      "actor": "gm",
+      "item": 12017
+    },
+    {
+      "action": "equip",
+      "actor": "gm",
+      "item": 12017,
+      "slot": 10
+    },
+    {
+      "action": "add_item",
+      "actor": "gm",
+      "item": 19147
+    },
+    {
+      "action": "equip",
+      "actor": "gm",
+      "item": 19147,
+      "slot": 11
+    },
+    {
+      "action": "add_item",
+      "actor": "gm",
+      "item": 10470
+    },
+    {
+      "action": "equip",
+      "actor": "gm",
+      "item": 10470,
+      "slot": 12
+    },
+    {
+      "action": "add_item",
+      "actor": "gm",
+      "item": 19979
+    },
+    {
+      "action": "equip",
+      "actor": "gm",
+      "item": 19979,
+      "slot": 13
+    },
+    {
+      "action": "add_item",
+      "actor": "gm",
+      "item": 20691
+    },
+    {
+      "action": "equip",
+      "actor": "gm",
+      "item": 20691,
+      "slot": 14
+    },
+    {
+      "action": "add_item",
+      "actor": "gm",
+      "item": 18832
+    },
+    {
+      "action": "equip",
+      "actor": "gm",
+      "item": 18832,
+      "slot": 15
+    },
+    {
+      "action": "set_phase",
+      "label": "followers appear in the normal world phase; all phases keep the lane mob visible",
+      "actor": "gm",
+      "value": 2147483647
+    },
+    {
+      "action": "command",
+      "actor": "gm",
+      "command": ".petbattle grant 2193 25 4"
+    },
+    {
+      "action": "wait",
+      "ms": 300
+    },
+    {
+      "action": "command",
+      "actor": "gm",
+      "command": ".petbattle send pbj|summon|2193"
+    },
+    {
+      "action": "wait",
+      "ms": 3000
+    },
+    {
+      "action": "command",
+      "actor": "gm",
+      "command": ".petbattle follower"
+    },
+    {
+      "action": "wait",
+      "ms": 300
+    },
+    {
+      "action": "assert",
+      "label": "the Kelpfin follows",
+      "actor": "gm",
+      "metric": "system_message_contains",
+      "text": "Follower: 2193 out",
+      "equals": 1
+    },
+    {
+      "action": "command",
+      "actor": "gm",
+      "command": ".petbattle ally"
+    },
+    {
+      "action": "wait",
+      "ms": 300
+    },
+    {
+      "action": "assert",
+      "label": "the owner's item level is the anchor",
+      "actor": "gm",
+      "metric": "system_message_contains",
+      "text": "ilvl 65.0",
+      "equals": 1
+    },
+    {
+      "action": "attack",
+      "actor": "gm",
+      "target": "mob"
+    },
+    {
+      "action": "wait",
+      "ms": 2500
+    },
+    {
+      "action": "set_health",
+      "actor": "gm",
+      "value": 5000,
+      "maximum": 10000
+    },
+    {
+      "action": "wait",
+      "ms": 3000
+    },
+    {
+      "action": "assert",
+      "label": "one Healing Wave lands on the owner",
+      "actor": "gm",
+      "metric": "spell_heal_count",
+      "spell": 53426,
+      "caster_entry": 9850003,
+      "equals": 1
+    },
+    {
+      "action": "assert",
+      "label": "it heals 1,000 at item level 65",
+      "actor": "gm",
+      "metric": "spell_heal_total",
+      "spell": 53426,
+      "caster_entry": 9850003,
+      "min": 999,
+      "max": 1001
+    },
+    {
+      "action": "command",
+      "actor": "gm",
+      "command": ".petbattle send pbj|dismiss"
+    },
+    {
+      "action": "wait",
+      "ms": 500
+    }
+  ]
+}

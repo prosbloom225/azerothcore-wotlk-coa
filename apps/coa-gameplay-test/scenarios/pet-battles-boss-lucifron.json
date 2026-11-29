@@ -1,0 +1,190 @@
+{
+  "schema": 1,
+  "name": "Pet battles: Lucifron's boss pet waits at his spawn after the encounter and is used up by one challenge",
+  "contract": [
+    "Boss pets. Completing Lucifron's encounter (boss index 0, set to DONE through .instance setbossstate, the",
+    "same SetBossState path a kill takes) spawns one boss pet at his creature spawn (923, -925, -189). The first",
+    "challenge starts a battle and uses it up; a forfeit despawns it with no victory recorded, and completing",
+    "the encounter again in the same instance spawns nothing more. No capture and the win record are covered by",
+    "the CoAPetBattlesBoss unit tests."
+  ],
+  "timeout_ms": 120000,
+  "vanity_ownership": {
+    "unlock_all": false
+  },
+  "location": {
+    "map": 409,
+    "x": 930.0,
+    "y": -925.0,
+    "z": -189.9,
+    "o": 3.1,
+    "ignore_access": true
+  },
+  "players": [
+    {
+      "id": "gm",
+      "race": 1,
+      "class": 1,
+      "level": 60,
+      "security": 2
+    }
+  ],
+  "steps": [
+    {
+      "action": "set_phase",
+      "label": "boss pets live in the normal world phase",
+      "actor": "gm",
+      "value": 1
+    },
+    {
+      "action": "command",
+      "actor": "gm",
+      "command": ".gm on"
+    },
+    {
+      "action": "command",
+      "actor": "gm",
+      "command": ".petbattle grant 69 25 4"
+    },
+    {
+      "action": "command",
+      "actor": "gm",
+      "command": ".petbattle grant 299 25 4"
+    },
+    {
+      "action": "command",
+      "actor": "gm",
+      "command": ".petbattle grant 7380 25 4"
+    },
+    {
+      "action": "wait",
+      "ms": 500
+    },
+    {
+      "action": "command",
+      "actor": "gm",
+      "command": ".instance setbossstate 0 3"
+    },
+    {
+      "action": "wait",
+      "ms": 1000
+    },
+    {
+      "action": "command",
+      "actor": "gm",
+      "command": ".petbattle boss"
+    },
+    {
+      "action": "wait",
+      "ms": 300
+    },
+    {
+      "action": "assert",
+      "label": "the boss pet waits at Lucifron's spawn",
+      "actor": "gm",
+      "metric": "system_message_contains",
+      "text": "12118 waiting present at 923 -925 -189",
+      "equals": 1
+    },
+    {
+      "action": "command",
+      "actor": "gm",
+      "command": ".petbattle bosschallenge"
+    },
+    {
+      "action": "wait",
+      "ms": 3500
+    },
+    {
+      "action": "command",
+      "actor": "gm",
+      "command": ".petbattle state"
+    },
+    {
+      "action": "wait",
+      "ms": 300
+    },
+    {
+      "action": "assert",
+      "label": "the boss battle runs",
+      "actor": "gm",
+      "metric": "system_message_contains",
+      "text": "Pet battle: active, stand-ins 2",
+      "equals": 1
+    },
+    {
+      "action": "command",
+      "actor": "gm",
+      "command": ".petbattle boss"
+    },
+    {
+      "action": "wait",
+      "ms": 300
+    },
+    {
+      "action": "assert",
+      "label": "the challenge used the boss pet up",
+      "actor": "gm",
+      "metric": "system_message_contains",
+      "text": "12118 used at 923 -925 -189",
+      "equals": 1
+    },
+    {
+      "action": "command",
+      "actor": "gm",
+      "command": ".petbattle send pbt|quit"
+    },
+    {
+      "action": "wait",
+      "ms": 2500
+    },
+    {
+      "action": "command",
+      "actor": "gm",
+      "command": ".instance setbossstate 0 1"
+    },
+    {
+      "action": "command",
+      "actor": "gm",
+      "command": ".instance setbossstate 0 3"
+    },
+    {
+      "action": "wait",
+      "ms": 1000
+    },
+    {
+      "action": "command",
+      "actor": "gm",
+      "command": ".petbattle boss"
+    },
+    {
+      "action": "wait",
+      "ms": 300
+    },
+    {
+      "action": "assert",
+      "label": "a second completion in the same instance spawns nothing",
+      "actor": "gm",
+      "metric": "system_message_contains",
+      "text": "waiting",
+      "equals": 1
+    },
+    {
+      "action": "command",
+      "actor": "gm",
+      "command": ".petbattle bossvictories"
+    },
+    {
+      "action": "wait",
+      "ms": 300
+    },
+    {
+      "action": "assert",
+      "label": "a forfeit records no victory",
+      "actor": "gm",
+      "metric": "system_message_contains",
+      "text": "Boss pet victories: 0",
+      "equals": 1
+    }
+  ]
+}

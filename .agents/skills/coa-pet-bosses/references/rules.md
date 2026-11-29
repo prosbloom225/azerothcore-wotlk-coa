@@ -19,7 +19,7 @@ three. Difficulty variants share the base entry's pet.
 | 7 Humanoid | Humanoid (0) |
 | 8 Critter | Critter (4) |
 | 9 Mechanical | Mechanical (9) |
-| 3 Demon, 5 Giant, others | ask the user |
+| 3 Demon, 5 Giant, others | ask the user (Golemagg, Giant: Elemental, 2026-11-29) |
 
 ## Stats (raid stats → kit modifiers)
 
@@ -27,8 +27,9 @@ three. Difficulty variants share the base entry's pet.
   1 / `creature_template.BaseAttackTime`.
 - Peers: the `coa_boss` bosses spawned on the same map (the boss included).
 - `ratio = value / mean(peer values)` for each of the three inputs.
-- `budget = 2000 × health / max(peer health)`; 2000 is the largest stat total among existing kits, so the strongest
-  boss of an instance gets it and weaker bosses proportionally less.
+- `budget = 2000 × min(1, health / max(peer health))`; 2000 is the largest stat total among existing kits, so the
+  strongest boss of an instance gets it and weaker bosses proportionally less. A boss above every peer (Ragnaros)
+  keeps 2000 (owner, 2026-11-29).
 - power = budget × r_damage / Σr, speed = budget × r_speed / Σr, stamina = budget × r_health / Σr, rounded.
 - No peers: 2000 split evenly.
 - The global and per-boss multipliers (health, damage) apply on top at battle time; they start at 1.
@@ -36,7 +37,8 @@ three. Difficulty variants share the base entry's pet.
 ## Abilities
 
 - Source: the live kit `coa_boss_schedule` (`spell_d0`, `effect_d0`), which `coa_boss_ai` casts. Only a boss
-  without a schedule uses its script's `DoCast*` calls, `creature_template_spell` and `smart_scripts`.
+  without a schedule uses its script's `DoCast*` calls, `creature_template_spell` and `smart_scripts`. Garr is an
+  owner-approved exception: his schedule holds only Fierce Blow, so his stock script's spells fill the rest.
 - Follow placeholder and dummy spells to the spell that does the work: schedule `effect`, `coa_spell_damage_info`
   (`info_d0`), triggered spells.
 - Kinds (by DBC effects): `direct_damage`, `delayed_damage` (one trigger at the end of the aura), `periodic_damage`,
@@ -52,3 +54,5 @@ three. Difficulty variants share the base entry's pet.
 
 Kit id = ability base; abilities = base + 1, 2, ...; stand-in entry = 9800000 + boss entry, or an explicit entry in
 9850000–9899999 for boss entries above 49999.
+- The pet tooltip is the source's tooltip. When its flavour words contradict the boss spell, a pick's
+  `tooltip_replace` (`[[old, new], ...]`) swaps words only; never touch a `[...]` placeholder or a number.

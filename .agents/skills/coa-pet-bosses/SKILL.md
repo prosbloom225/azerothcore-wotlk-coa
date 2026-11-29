@@ -11,7 +11,8 @@ description: >-
 Follow the target checkout's AGENTS.md and the coa-development skill. Each boss conversion is data only: the engine
 feature in `modules/mod-coa-pet-battles` (boss table, spawn on encounter completion, no capture, multipliers,
 victory record) already does the rest. Read [the rules](references/rules.md) before drafting and use
-[Lucifron](references/lucifron.md) as the worked example, not as approval for another boss's numbers.
+[Lucifron](references/lucifron.md) as the worked example, not as approval for another boss's numbers. Every
+other Molten Core boss has its own reference (`references/<boss>.md`), including the stock-script bosses.
 
 ## What the feature does (do not re-implement per boss)
 
@@ -41,6 +42,10 @@ victory record) already does the rest. Read [the rules](references/rules.md) bef
      --dbc <dbc dir> --defaults-file <mysql defaults file> --database <world db> --out <scratch>/draft.json
    ```
    `--facts <json>` replaces the database when the facts are already exported (same shape as the draft's inputs).
+   A boss without a `coa_boss` row (a stock script such as Magmadar, Majordomo, Ragnaros) gets no schedule and no
+   encounter from the database: export the facts, fill `schedule` from the script's events (spell, followed
+   effect, timings, a comment naming the event) and `boss.encounter` from the instance's `DATA_<BOSS>`, then
+   draft with `--facts`. Without the encounter the row spawns its pet on death only.
 3. **Review the draft** (`draft.json`): family, `stats` (power, speed, stamina modifiers from the stat rule), the
    peers used, and every live spell with its followed chain, classified kind and up to five candidate pet abilities.
    - Check each `unknown` kind by hand: follow the spell (DBC `--with-links`, `coa_spell_damage_info`, schedule
@@ -52,6 +57,10 @@ victory record) already does the rest. Read [the rules](references/rules.md) bef
      candidate whose duration, cooldown and target shape match the boss spell. Record the candidate id and why.
    - Fill `picks` in the draft: `slot`, `option`, `spell`, `name` (the boss spell's name), `icon` (the boss spell's
      icon name), `visual_spell` (the boss spell or its visible followed spell) and `source_ability`.
+     Optional: `ranged` / `visual_mode` (`melee` for weapon strikes) and `tooltip_replace` (see the rules).
+   - Icon names come from `SpellIcon.dbc` (`TextureFilename`, the part after the last `\`) by the spell's
+     `SpellIconID`; `coa-dbc-viewer` cannot read `SpellIcon` by id. A spell without an icon borrows its visible
+     followed spell's.
 4. **Choose ids.** `--ability-base` must be a free block: above every `coa_pet_ability` id and not used by another
    boss pet (check `coa_pet_boss` rows and earlier boss files). The kit takes the base id, abilities base+1...
    A boss entry above 49999 needs `--explicit-standin` with a free entry in 9850000–9899999.

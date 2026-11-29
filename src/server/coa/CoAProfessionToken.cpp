@@ -79,51 +79,63 @@ void AnswerQuery(Player* player, ItemTemplate const& proto)
         session->SendItemQuerySingleResponse(proto.ItemId);
 }
 
+uint32 TargetSuffixFactor(ItemTemplate const& proto)
+{
+    RandomPropertiesPointsEntry const* points = sRandomPropertiesPointsStore.LookupEntry(proto.ItemLevel);
+    if (!points)
+        return 0;
+
+    uint32 slot = 0;
+    switch (proto.InventoryType)
+    {
+        case INVTYPE_SHOULDERS:
+        case INVTYPE_WAIST:
+        case INVTYPE_FEET:
+        case INVTYPE_HANDS:
+        case INVTYPE_TRINKET:
+            slot = 1;
+            break;
+        case INVTYPE_NECK:
+        case INVTYPE_WRISTS:
+        case INVTYPE_FINGER:
+        case INVTYPE_SHIELD:
+        case INVTYPE_CLOAK:
+        case INVTYPE_HOLDABLE:
+            slot = 2;
+            break;
+        case INVTYPE_WEAPON:
+        case INVTYPE_WEAPONMAINHAND:
+        case INVTYPE_WEAPONOFFHAND:
+            slot = 3;
+            break;
+        case INVTYPE_RANGED:
+        case INVTYPE_THROWN:
+        case INVTYPE_RANGEDRIGHT:
+            slot = 4;
+            break;
+        default:
+            break;
+    }
+
+    switch (proto.Quality)
+    {
+        case ITEM_QUALITY_UNCOMMON:
+            return points->UncommonPropertiesPoints[slot];
+        case ITEM_QUALITY_RARE:
+            return points->RarePropertiesPoints[slot];
+        case ITEM_QUALITY_EPIC:
+            return points->EpicPropertiesPoints[slot];
+        default:
+            return 0;
+    }
+}
+
 void RefreshRandomAffix(Player* player, Item* item, ItemTemplate const* proto)
 {
-    int32 const randomProperty = item->GetItemRandomPropertyId();
-    if (!randomProperty || !proto)
+    if (!item || !proto || item->GetItemRandomPropertyId() >= 0)
         return;
 
-    bool const suffix = randomProperty < 0;
-    int32 const pool = suffix ? proto->RandomSuffix : proto->RandomProperty;
-    if (suffix)
-    {
-        std::vector<uint32> const candidates = GetItemEnchantModChoices(pool);
-        int32 const current = -randomProperty;
-        bool valid = std::find(candidates.begin(), candidates.end(), uint32(current)) != candidates.end();
-        if (!valid)
-        {
-            for (uint32 candidate : candidates)
-                if (sItemRandomSuffixStore.LookupEntry(candidate))
-                {
-                    item->SetItemRandomProperties(-int32(candidate));
-                    break;
-                }
-        }
-        item->UpdateItemSuffixFactor();
-    }
-    else
-    {
-        std::vector<uint32> const candidates = GetItemEnchantModChoices(pool);
-        int32 const current = randomProperty;
-        bool const valid = std::find(candidates.begin(), candidates.end(), uint32(current)) != candidates.end();
-        if (!valid)
-        {
-            int32 replacement = 0;
-            if (!HasItemEnchantTemplate(pool) && sItemRandomPropertiesStore.LookupEntry(pool))
-                replacement = pool;
-            else
-                for (uint32 candidate : candidates)
-                    if (sItemRandomPropertiesStore.LookupEntry(candidate))
-                    {
-                        replacement = int32(candidate);
-                        break;
-                    }
-            if (replacement)
-                item->SetItemRandomProperties(replacement);
-        }
-    }
+    item->SetUInt32Value(ITEM_FIELD_PROPERTY_SEED, TargetSuffixFactor(*proto));
     item->SetState(ITEM_CHANGED, player);
 }
 

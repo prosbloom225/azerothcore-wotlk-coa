@@ -15,12 +15,46 @@ using uint32 = std::uint32_t;
 using int32 = std::int32_t;
 using uint8 = std::uint8_t;
 
+constexpr uint32 ITEM_QUALITY_UNCOMMON = 2;
+constexpr uint32 ITEM_QUALITY_RARE = 3;
 constexpr uint32 ITEM_QUALITY_EPIC = 4;
+struct RandomPropertiesPointsEntry
+{
+    uint32 EpicPropertiesPoints[5]{};
+    uint32 RarePropertiesPoints[5]{};
+    uint32 UncommonPropertiesPoints[5]{};
+};
+struct RandomPropertiesPointStore
+{
+    std::unordered_map<uint32, RandomPropertiesPointsEntry> Rows;
+    RandomPropertiesPointsEntry const* LookupEntry(uint32 level) const
+    {
+        auto const found = Rows.find(level);
+        return found == Rows.end() ? nullptr : &found->second;
+    }
+};
+RandomPropertiesPointStore sRandomPropertiesPointsStore;
 enum ItemClass : uint32 { ITEM_CLASS_WEAPON = 2, ITEM_CLASS_ARMOR = 4 };
 enum InventoryType : uint32
 {
     INVTYPE_NON_EQUIP = 0,
     INVTYPE_BODY = 4,
+    INVTYPE_SHOULDERS = 3,
+    INVTYPE_HANDS = 10,
+    INVTYPE_WAIST = 6,
+    INVTYPE_FEET = 8,
+    INVTYPE_NECK = 2,
+    INVTYPE_WRISTS = 9,
+    INVTYPE_FINGER = 11,
+    INVTYPE_SHIELD = 14,
+    INVTYPE_CLOAK = 16,
+    INVTYPE_HOLDABLE = 23,
+    INVTYPE_WEAPONMAINHAND = 21,
+    INVTYPE_WEAPONOFFHAND = 22,
+    INVTYPE_RANGED = 15,
+    INVTYPE_THROWN = 25,
+    INVTYPE_RANGEDRIGHT = 26,
+    INVTYPE_TRINKET = 12,
     INVTYPE_WEAPON = 13,
     INVTYPE_BAG = 18,
     INVTYPE_TABARD = 19,
@@ -28,6 +62,7 @@ enum InventoryType : uint32
 };
 constexpr int ITEM_CHANGED = 1;
 constexpr uint32 ITEM_FIELD_RANDOM_PROPERTIES_ID = 12;
+constexpr uint32 ITEM_FIELD_PROPERTY_SEED = 13;
 constexpr uint32 EQUIP_ERR_INVENTORY_FULL = 1;
 
 struct ObjectGuid
@@ -116,7 +151,8 @@ struct Item
     uint32 GetEnchantmentId(uint8 index) const { return enchantments[index]; }
     void SetEnchantment(uint8 index, uint32 enchantment, uint32, uint32) { enchantments[index] = enchantment; }
     void SendUpdateToPlayer(Player*) { }
-    uint32 GetUInt32Value(uint32) const { return 0; }
+    uint32 GetUInt32Value(uint32 field) const { return field == ITEM_FIELD_PROPERTY_SEED ? suffixFactor : 0; }
+    void SetUInt32Value(uint32 field, uint32 value) { assert(field == ITEM_FIELD_PROPERTY_SEED); suffixFactor = value; }
     void SetState(int, Player*) { }
     bool IsEquipped() const { return equipped; }
     uint8 GetSlot() const { return slot; }
@@ -206,8 +242,6 @@ std::unique_ptr<ItemTemplate> DeriveTemplate(uint32 entry, ItemTemplate const& b
         (double(result->Quality) / double(base.Quality));
     for (auto& stat : result->ItemStat)
         stat.ItemStatValue = int32(std::lround(stat.ItemStatValue * budget));
-    if (base.RandomSuffix)
-        result->RandomSuffix = base.RandomSuffix + int32(level - base.ItemLevel);
     return result;
 }
 }
@@ -352,6 +386,13 @@ int main()
 
     assert(ProfessionToken::CurrentLevel(&target) == 65);
     assert(ProfessionToken::CurrentLevel(nullptr) == 0);
+    for (uint32 level : { 60u, 65u, 68u, 72u, 75u })
+    {
+        RandomPropertiesPointsEntry points;
+        points.UncommonPropertiesPoints[1] = level * 10;
+        points.EpicPropertiesPoints[1] = level * 20;
+        sRandomPropertiesPointsStore.Rows[level] = points;
+    }
 
     Item normal = RuneItem(10, MakeRune(7800165));
     Item heroic = RuneItem(11, MakeRune(7800168));
@@ -415,7 +456,7 @@ int main()
     assert(std::none_of(CharacterDatabase.executed.begin(), CharacterDatabase.executed.end(),
         [](std::string const& sql) { return sql.find("item_template") != std::string::npos; }));
 
-    ItemTemplate suffixCraft = Craft(292040, 60, INVTYPE_WEAPON, ITEM_CLASS_WEAPON);
+    ItemTemplate suffixCraft = Craft(23482, 60, INVTYPE_HANDS, ITEM_CLASS_ARMOR);
     suffixCraft.RandomSuffix = -128;
     objects.items[suffixCraft.ItemId] = suffixCraft;
     Item suffixed;
@@ -427,9 +468,8 @@ int main()
     assert(ProfessionToken::Apply(&player, &suffixRune, &suffixed));
     suffixed.scaledProto = const_cast<ItemTemplate*>(ProfessionToken::Derived(&suffixed));
     assert(suffixed.randomProperty == -128);
-    assert(target.suffixFactor == 0);
-    assert(suffixed.suffixFactor != 0);
-    assert(suffixed.scaledProto->RandomSuffix == -120);
+    assert(suffixed.scaledProto->RandomSuffix == -128);
+    assert(suffixed.suffixFactor == 1360);
 
     target.equipped = true;
     target.slot = 4;

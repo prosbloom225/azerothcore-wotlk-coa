@@ -153,10 +153,9 @@ Mythic 72, Ascended 75) and establishes the following reusable pattern:
   and reapply equipped item mods after a successful upgrade.
 - Keep the instance's random-affix family and recalculate only the suffix factor for the new level
   (`Item::UpdateItemSuffixFactor`). The derived template carries the target-level pool.
-- Award runes from server code in `OnAfterLootTemplateProcess` for every registered boss entry rather than
-  static `creature_loot_template` rows. Personal loot, shared fished/game-object stores, viewer-based loot
-  scaling and FlexLoot picks bypass creature loot rows and would duplicate or omit the rune. One rune goes to
-  each eligible group member at reward distance, once per boss clear; `coa_profession_token_award` keeps that
-  promise across restarts. Inventory-full is not swallowed: the rune is lost and the member is told.
+- Put one guaranteed rune row in each boss/difficulty `creature_loot_template` table with `Chance = 100`,
+  `GroupId = 0` and count 1. It is one shared corpse-loot item governed by normal group loot rules, not one
+  rune per player. Confirm each boss has an active loot template; Majordomo requires `lootid = entry` and an
+  existing nonzero placeholder row so its loot template is loaded.
 - A rune needs no cast spell: the item script handles the use, and an empty spell list on a usable item keeps
   the client from casting anything.

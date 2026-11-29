@@ -8,6 +8,8 @@
 #include "AscensionItemAddonFile.h"
 #include "AscensionItemLadder.h"
 #include "AscensionItemScaling.h"
+#include "SharedDefines.h"
+#include <cmath>
 #include "AscensionPendingStatQueries.h"
 #include "Bag.h"
 #include "Config.h"
@@ -730,6 +732,12 @@ bool Handles(uint32 itemId)
 uint8 InstanceLevel(Item const* item)
 {
     return item ? StoredLevel(item) : 0;
+}
+
+void AnnounceLevel(Player* player, Item const* item)
+{
+    if (player && item && !IsBot(player))
+        SendLevel(player, item);
 }
 }
 

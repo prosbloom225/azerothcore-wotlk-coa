@@ -1,29 +1,31 @@
 /* Copyright (C) 2016+ AzerothCore, GNU AGPL v3. */
 
-#include "CoAProfessionToken.h"
+#include "AscensionClientSpellPatches.h"
 #include "AscensionItemScaling.h"
+#include "AscensionNativeItemScaling.h"
+#include "CoAProfessionToken.h"
 #include "Chat.h"
 #include "CoAProfessionRescale.h"
 #include "DatabaseEnv.h"
-#include "Group.h"
+#include "ItemEnchantmentMgr.h"
+#include "DBCStores.h"
 #include "Item.h"
 #include "ItemScript.h"
-#include "LootMgr.h"
-#include "Map.h"
 #include "ObjectMgr.h"
 #include "Player.h"
 #include "ScriptMgr.h"
 #include "Spell.h"
+#include "SpellMgr.h"
 #include "WorldSession.h"
+#include "SharedDefines.h"
 #include <array>
 #include <cstdint>
-#include <map>
 #include <memory>
 #include <mutex>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <utility>
-#include <vector>
 
 namespace ProfessionToken
 {
@@ -35,27 +37,13 @@ constexpr std::array<Rune, 4> Runes = {{
     { 7800172, 72 },
     { 7800175, 75 }
 }};
-
-constexpr std::array<std::pair<std::uint32_t, std::uint32_t>, 36> RaidBosses = {{
-    { 11502, 7800165 }, { 111502, 7800168 }, { 211502, 7800172 }, { 311502, 7800175 },
-    { 11982, 7800165 }, { 111982, 7800168 }, { 211982, 7800172 }, { 311982, 7800175 },
-    { 11988, 7800165 }, { 111988, 7800168 }, { 211988, 7800172 }, { 311988, 7800175 },
-    { 12056, 7800165 }, { 112056, 7800168 }, { 212056, 7800172 }, { 312056, 7800175 },
-    { 12057, 7800165 }, { 112057, 7800168 }, { 212057, 7800172 }, { 312057, 7800175 },
-    { 12098, 7800165 }, { 112098, 7800168 }, { 212098, 7800172 }, { 312098, 7800175 },
-    { 12118, 7800165 }, { 112118, 7800168 }, { 212118, 7800172 }, { 312118, 7800175 },
-    { 12259, 7800165 }, { 112259, 7800168 }, { 212259, 7800172 }, { 312259, 7800175 },
-    { 12264, 7800165 }, { 112264, 7800168 }, { 212264, 7800172 }, { 312264, 7800175 }
-}};
+constexpr std::uint32_t RuneQuality = ITEM_QUALITY_EPIC;
 
 std::mutex LevelsMutex;
 std::unordered_map<std::uint32_t, std::uint32_t> Levels;
 
 std::mutex TemplatesMutex;
 std::unordered_map<std::uint64_t, std::unique_ptr<ItemTemplate>> Templates;
-
-std::mutex GuardMutex;
-std::map<std::pair<std::uint32_t, std::uint64_t>, std::uint32_t> Guards;
 
 bool Gear(ItemTemplate const& item)
 {
@@ -98,33 +86,47 @@ void RefreshRandomAffix(Player* player, Item* item, ItemTemplate const* proto)
         return;
 
     bool const suffix = randomProperty < 0;
-    std::uint32_t const pool = suffix ? std::uint32_t(-randomProperty) : std::uint32_t(randomProperty);
-    bool const derived = suffix ? proto->RandomSuffix == int32(pool) : proto->RandomProperty == int32(pool);
-    if (!derived)
+    int32 const pool = suffix ? proto->RandomSuffix : proto->RandomProperty;
+    if (suffix)
     {
-        int32 const replacement = suffix ? proto->RandomSuffix : proto->RandomProperty;
-        if (!replacement)
-            return;
-
-        item->SetInt32Value(ITEM_FIELD_RANDOM_PROPERTIES_ID, replacement);
+        std::vector<uint32> const candidates = GetItemEnchantModChoices(pool);
+        int32 const current = -randomProperty;
+        bool valid = std::find(candidates.begin(), candidates.end(), uint32(current)) != candidates.end();
+        if (!valid)
+        {
+            for (uint32 candidate : candidates)
+                if (sItemRandomSuffixStore.LookupEntry(candidate))
+                {
+                    item->SetItemRandomProperties(-int32(candidate));
+                    break;
+                }
+        }
+        item->UpdateItemSuffixFactor();
     }
-
-    item->UpdateItemSuffixFactor();
+    else
+    {
+        std::vector<uint32> const candidates = GetItemEnchantModChoices(pool);
+        int32 const current = randomProperty;
+        bool const valid = std::find(candidates.begin(), candidates.end(), uint32(current)) != candidates.end();
+        if (!valid)
+        {
+            int32 replacement = 0;
+            if (!HasItemEnchantTemplate(pool) && sItemRandomPropertiesStore.LookupEntry(pool))
+                replacement = pool;
+            else
+                for (uint32 candidate : candidates)
+                    if (sItemRandomPropertiesStore.LookupEntry(candidate))
+                    {
+                        replacement = int32(candidate);
+                        break;
+                    }
+            if (replacement)
+                item->SetItemRandomProperties(replacement);
+        }
+    }
     item->SetState(ITEM_CHANGED, player);
 }
 
-std::uint32_t RaidBossRune(std::uint32_t entry)
-{
-    for (auto const& [boss, rune] : RaidBosses)
-        if (boss == entry)
-            return rune;
-    return 0;
-}
-
-bool Grant(Player* player, std::uint32_t entry)
-{
-    return player->AddItem(entry, 1);
-}
 }
 
 Rune const* FindRune(std::uint32_t entry)
@@ -166,17 +168,26 @@ void SetLevel(Item* item, std::uint32_t level)
 
 void LoadLevels()
 {
-    std::unordered_map<std::uint32_t, std::uint32_t> loaded;
-    if (QueryResult result = CharacterDatabase.Query(
-        "SELECT s.`item_guid`, s.`scaling_level` FROM `character_item_scaling` s "
-        "JOIN `coa_profession_item_budget` b ON b.`entry` = s.`item_entry`"))
+    std::unordered_set<std::uint32_t> budgeted;
+    if (QueryResult result = WorldDatabase.Query("SELECT `entry` FROM `coa_profession_item_budget`"))
     {
         do
-        {
-            Field const* fields = result->Fetch();
-            loaded[fields[0].Get<std::uint32_t>()] = fields[1].Get<std::uint32_t>();
-        } while (result->NextRow());
+            budgeted.insert(result->Fetch()[0].Get<std::uint32_t>());
+        while (result->NextRow());
     }
+
+    std::unordered_map<std::uint32_t, std::uint32_t> loaded;
+    if (!budgeted.empty())
+        if (QueryResult result = CharacterDatabase.Query(
+            "SELECT `item_guid`, `item_entry`, `scaling_level` FROM `character_item_scaling`"))
+        {
+            do
+            {
+                Field const* fields = result->Fetch();
+                if (budgeted.contains(fields[1].Get<std::uint32_t>()))
+                    loaded[fields[0].Get<std::uint32_t>()] = fields[2].Get<std::uint32_t>();
+            } while (result->NextRow());
+        }
 
     std::unordered_map<std::uint64_t, std::unique_ptr<ItemTemplate>> templates;
     for (auto const& [guid, level] : loaded)
@@ -201,7 +212,7 @@ ItemTemplate const* Derived(Item const* item)
     std::lock_guard lock(TemplatesMutex);
     auto [derived, inserted] = Templates.try_emplace(key);
     if (inserted)
-        derived->second = ItemScaling::DeriveTemplate(proto->ItemId, *proto, level);
+        derived->second = ItemScaling::DeriveTemplate(proto->ItemId, *proto, level, RuneQuality);
     return derived->second ? derived->second.get() : nullptr;
 }
 
@@ -215,7 +226,7 @@ ItemTemplate const* DerivedForQuery(std::uint32_t entry, std::uint32_t level)
     std::lock_guard lock(TemplatesMutex);
     auto [derived, inserted] = Templates.try_emplace(key);
     if (inserted)
-        derived->second = ItemScaling::DeriveTemplate(entry, *proto, level);
+        derived->second = ItemScaling::DeriveTemplate(entry, *proto, level, RuneQuality);
     return derived->second ? derived->second.get() : nullptr;
 }
 
@@ -240,7 +251,7 @@ bool Apply(Player* player, Item* rune, Item* target)
         std::lock_guard lock(TemplatesMutex);
         auto [derived, inserted] = Templates.try_emplace(key);
         if (inserted)
-            derived->second = ItemScaling::DeriveTemplate(proto->ItemId, *proto, selected->TargetLevel);
+            derived->second = ItemScaling::DeriveTemplate(proto->ItemId, *proto, selected->TargetLevel, RuneQuality);
         if (!derived->second)
         {
             Templates.erase(key);
@@ -251,12 +262,15 @@ bool Apply(Player* player, Item* rune, Item* target)
 
     SetLevel(target, selected->TargetLevel);
     RefreshRandomAffix(player, target, Derived(target));
+    NativeItemScaling::AnnounceLevel(player, target);
 
     if (target->IsEquipped())
     {
         player->_ApplyItemMods(target, target->GetSlot(), false);
         player->_ApplyItemMods(target, target->GetSlot(), true);
     }
+
+    target->SendUpdateToPlayer(player);
 
     uint32 count = 1;
     player->DestroyItemCount(rune, count, true);
@@ -265,85 +279,9 @@ bool Apply(Player* player, Item* rune, Item* target)
     return true;
 }
 
-bool IsRaidBoss(std::uint32_t entry)
-{
-    return RaidBossRune(entry) != 0;
 }
 
-std::uint32_t RuneForBoss(std::uint32_t bossEntry)
-{
-    return RaidBossRune(bossEntry);
-}
-
-std::vector<Player*> RaidMembers(Player* owner, Creature const* boss)
-{
-    std::vector<Player*> members;
-    if (!owner || !boss)
-        return members;
-
-    auto eligible = [boss](Player* member)
-    {
-        return member && member->GetSession() && !member->GetSession()->IsBot() && member->IsInMap(boss)
-            && member->IsAtLootRewardDistance(boss);
-    };
-
-    if (Group* group = owner->GetGroup())
-        for (GroupReference* reference = group->GetFirstMember(); reference; reference = reference->next())
-            if (Player* member = reference->GetSource(); eligible(member))
-                members.push_back(member);
-
-    if (members.empty() && eligible(owner))
-        members.push_back(owner);
-    return members;
-}
-
-bool AwardRune(Player* player, std::uint32_t bossEntry)
-{
-    std::uint32_t const rune = RaidBossRune(bossEntry);
-    if (!rune || !player || !player->GetSession())
-        return false;
-
-    std::pair<std::uint32_t, std::uint64_t> const key = { bossEntry, player->GetGUID().GetRawValue() };
-    {
-        std::lock_guard lock(GuardMutex);
-        if (Guards.contains(key))
-            return false;
-    }
-
-    if (!Grant(player, rune))
-    {
-        player->SendEquipError(EQUIP_ERR_INVENTORY_FULL, nullptr, nullptr);
-        return false;
-    }
-
-    {
-        std::lock_guard lock(GuardMutex);
-        Guards[key] = rune;
-    }
-    CharacterDatabase.Execute("REPLACE INTO `coa_profession_token_award` "
-        "(`boss_entry`, `player_guid`, `rune_entry`) VALUES ({}, {}, {})",
-        bossEntry, player->GetGUID().GetCounter(), rune);
-    return true;
-}
-
-void LoadGuards()
-{
-    std::map<std::pair<std::uint32_t, std::uint64_t>, std::uint32_t> guards;
-    if (QueryResult result = CharacterDatabase.Query(
-        "SELECT `boss_entry`, `player_guid`, `rune_entry` FROM `coa_profession_token_award`"))
-    {
-        do
-        {
-            Field const* fields = result->Fetch();
-            guards[{ fields[0].Get<std::uint32_t>(), fields[1].Get<std::uint64_t>() }] =
-                fields[2].Get<std::uint32_t>();
-        } while (result->NextRow());
-    }
-
-    std::lock_guard lock(GuardMutex);
-    Guards = std::move(guards);
-}
-}
+constexpr std::uint32_t RuneUseSpell = 9978111;
 
 class item_coa_profession_rune : public ItemScript
 {
@@ -352,13 +290,15 @@ public:
 
     bool OnUse(Player* player, Item* item, SpellCastTargets const& targets) override
     {
-        if (Item* target = targets.GetItemTarget())
-            return ProfessionToken::Apply(player, item, target);
-
-        if (Item* target = player->GetItemByGuid(targets.GetItemTargetGUID()))
-            return ProfessionToken::Apply(player, item, target);
-
-        return false;
+        Item* target = targets.GetItemTarget();
+        if (!target)
+            target = player->GetItemByGuid(targets.GetItemTargetGUID());
+        bool const eligible = ProfessionToken::IsEligibleCraft(target) && target->GetOwner() == player;
+        bool const applied = ProfessionToken::Apply(player, item, target);
+        if (SpellInfo const* info = sSpellMgr->GetSpellInfo(RuneUseSpell))
+            Spell::SendCastResult(player, info, 0,
+                applied || eligible ? SPELL_FAILED_DONT_REPORT : SPELL_FAILED_BAD_TARGETS);
+        return true;
     }
 };
 
@@ -372,38 +312,13 @@ public:
     {
         ProfessionToken::LoadLevels();
     }
-
-    void OnAfterConfigLoad(bool reload) override
-    {
-        if (!reload)
-            ProfessionToken::LoadGuards();
-    }
-};
-
-class profession_token_raid_runes : public MiscScript
-{
-public:
-    profession_token_raid_runes() : MiscScript("profession_token_raid_runes",
-        { MISCHOOK_ON_AFTER_LOOT_TEMPLATE_PROCESS }) { }
-
-    void OnAfterLootTemplateProcess(Loot* loot, LootTemplate const*, LootStore const& store, Player* owner,
-        bool personal, bool, uint16) override
-    {
-        if (!loot || !owner || personal || &store != &LootTemplates_Creature || !owner->FindMap())
-            return;
-
-        Creature* boss = owner->FindMap()->GetCreature(loot->sourceWorldObjectGUID);
-        if (!boss || !ProfessionToken::IsRaidBoss(boss->GetEntry()))
-            return;
-
-        for (Player* member : ProfessionToken::RaidMembers(owner, boss))
-            ProfessionToken::AwardRune(member, boss->GetEntry());
-    }
 };
 
 void AddSC_CoAProfessionToken()
 {
+    Ascension::ClientSpellPatches::Instance().Register(RuneUseSpell);
+    for (ProfessionToken::Rune const& rune : ProfessionToken::Runes)
+        Ascension::ClientItemPatches::Instance().Register(rune.Entry);
     new item_coa_profession_rune();
     new profession_token_levels();
-    new profession_token_raid_runes();
 }

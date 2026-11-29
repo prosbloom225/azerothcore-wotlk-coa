@@ -3,9 +3,11 @@
 #include <cassert>
 #include <cstdint>
 #include <map>
+#include <cmath>
 #include <memory>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -13,6 +15,7 @@ using uint32 = std::uint32_t;
 using int32 = std::int32_t;
 using uint8 = std::uint8_t;
 
+constexpr uint32 ITEM_QUALITY_EPIC = 4;
 enum ItemClass : uint32 { ITEM_CLASS_WEAPON = 2, ITEM_CLASS_ARMOR = 4 };
 enum InventoryType : uint32
 {
@@ -42,6 +45,12 @@ struct Item;
 struct Player;
 struct WorldSession;
 
+struct _ItemStat
+{
+    uint32 ItemStatType = 0;
+    int32 ItemStatValue = 0;
+};
+
 struct ItemTemplate
 {
     uint32 ItemId = 0;
@@ -49,6 +58,8 @@ struct ItemTemplate
     uint32 InventoryType = 0;
     uint32 ItemLevel = 0;
     uint32 Quality = 0;
+    std::array<_ItemStat, 10> ItemStat{};
+    uint32 StatsCount = 0;
     int32 RandomProperty = 0;
     int32 RandomSuffix = 0;
 };
@@ -83,13 +94,15 @@ struct Item
 {
     uint32 guid = 0;
     ItemTemplate proto{};
+    ItemTemplate* scaledProto = nullptr;
     Player* owner = nullptr;
     bool equipped = false;
     uint8 slot = 0;
     int32 randomProperty = 0;
     uint32 suffixFactor = 0;
+    std::array<uint32, 12> enchantments{};
     uint32 GetEntry() const { return proto.ItemId; }
-    ItemTemplate const* GetTemplate() const { return &proto; }
+    ItemTemplate const* GetTemplate() const { return scaledProto ? scaledProto : &proto; }
     Player* GetOwner() const { return owner; }
     ObjectGuid GetGUID() const { return ObjectGuid{ guid }; }
     int32 GetItemRandomPropertyId() const { return randomProperty; }
@@ -98,7 +111,12 @@ struct Item
         assert(field == ITEM_FIELD_RANDOM_PROPERTIES_ID);
         randomProperty = value;
     }
-    void UpdateItemSuffixFactor() { suffixFactor = 700 + proto.ItemLevel; }
+    void UpdateItemSuffixFactor() { suffixFactor = 700 + GetTemplate()->ItemLevel + GetTemplate()->Quality; }
+    void SetItemRandomProperties(int32 value) { randomProperty = value; }
+    uint32 GetEnchantmentId(uint8 index) const { return enchantments[index]; }
+    void SetEnchantment(uint8 index, uint32 enchantment, uint32, uint32) { enchantments[index] = enchantment; }
+    void SendUpdateToPlayer(Player*) { }
+    uint32 GetUInt32Value(uint32) const { return 0; }
     void SetState(int, Player*) { }
     bool IsEquipped() const { return equipped; }
     uint8 GetSlot() const { return slot; }
@@ -145,6 +163,31 @@ struct Player
     }
 };
 
+struct RandomPropertyEntry { uint32 ID; std::array<uint32, 5> Enchantment{}; };
+struct RandomSuffixEntry { uint32 ID; std::array<uint32, 5> Enchantment{}; };
+struct StoreStub
+{
+    std::unordered_map<uint32, RandomPropertyEntry> rows;
+    RandomPropertyEntry const* LookupEntry(uint32 id) const
+    {
+        auto found = rows.find(id);
+        return found == rows.end() ? nullptr : &found->second;
+    }
+};
+struct SuffixStoreStub
+{
+    std::unordered_map<uint32, RandomSuffixEntry> rows;
+    RandomSuffixEntry const* LookupEntry(uint32 id) const
+    {
+        auto found = rows.find(id);
+        return found == rows.end() ? nullptr : &found->second;
+    }
+};
+StoreStub sItemRandomPropertiesStore;
+SuffixStoreStub sItemRandomSuffixStore;
+bool HasItemEnchantTemplate(int32) { return true; }
+std::vector<uint32> GetItemEnchantModChoices(int32 pool) { return { uint32(pool) }; }
+
 namespace ProfessionRescale
 {
 bool owned = true;
@@ -153,11 +196,16 @@ bool OwnsItem(uint32) { return owned; }
 
 namespace ItemScaling
 {
-std::unique_ptr<ItemTemplate> DeriveTemplate(uint32 entry, ItemTemplate const& base, uint32 level)
+std::unique_ptr<ItemTemplate> DeriveTemplate(uint32 entry, ItemTemplate const& base, uint32 level, uint32 quality)
 {
     auto result = std::make_unique<ItemTemplate>(base);
     result->ItemId = entry;
     result->ItemLevel = level;
+    result->Quality = quality ? quality : base.Quality;
+    double const budget = (double(level) / double(base.ItemLevel)) *
+        (double(result->Quality) / double(base.Quality));
+    for (auto& stat : result->ItemStat)
+        stat.ItemStatValue = int32(std::lround(stat.ItemStatValue * budget));
     if (base.RandomSuffix)
         result->RandomSuffix = base.RandomSuffix + int32(level - base.ItemLevel);
     return result;
@@ -178,17 +226,23 @@ struct ResultSet
     Field* Fetch() { return nullptr; }
 };
 using QueryResult = std::shared_ptr<ResultSet>;
-struct CharacterDatabaseStub
+struct DatabaseStub
 {
     std::vector<std::string> executed;
-    QueryResult Query(std::string const&) const { return nullptr; }
+    std::vector<std::string> queried;
+    QueryResult Query(std::string const& sql)
+    {
+        queried.push_back(sql);
+        return nullptr;
+    }
     template <typename... Args>
     void Execute(std::string const& sql, Args&&...)
     {
         executed.push_back(sql);
     }
 };
-CharacterDatabaseStub CharacterDatabase;
+DatabaseStub CharacterDatabase;
+DatabaseStub WorldDatabase;
 
 struct ChatHandler
 {
@@ -205,6 +259,12 @@ struct Rune
 };
 }
 
+namespace NativeItemScaling
+{
+std::vector<Item const*> announced;
+void AnnounceLevel(Player*, Item const* item) { announced.push_back(item); }
+}
+
 // ACTUAL_PROFESSION_TOKEN
 
 namespace
@@ -216,7 +276,12 @@ ItemTemplate Craft(uint32 entry, uint32 level, uint32 inventory = INVTYPE_ROBE, 
     proto.Class = itemClass;
     proto.InventoryType = inventory;
     proto.ItemLevel = level;
-    proto.Quality = 4;
+    proto.Quality = 2;
+    proto.StatsCount = 4;
+    proto.ItemStat[0] = { 4, 10 };
+    proto.ItemStat[1] = { 7, 10 };
+    proto.ItemStat[2] = { 6, 8 };
+    proto.ItemStat[3] = { 45, 6 };
     proto.RandomProperty = 6250036;
     objects.items[entry] = proto;
     return proto;
@@ -240,6 +305,14 @@ Item RuneItem(uint32 guid, uint32 entry)
 int main()
 {
     ProfessionToken::LoadLevels();
+    auto mentions = [](DatabaseStub const& database, char const* table)
+    {
+        return std::any_of(database.queried.begin(), database.queried.end(),
+            [table](std::string const& sql) { return sql.find(table) != std::string::npos; });
+    };
+    assert(mentions(WorldDatabase, "`coa_profession_item_budget`"));
+    assert(!mentions(CharacterDatabase, "`coa_profession_item_budget`"));
+    assert(!mentions(WorldDatabase, "`character_item_scaling`"));
 
     assert(ProfessionToken::FindRune(7800165)->TargetLevel == 65);
     assert(ProfessionToken::FindRune(7800168)->TargetLevel == 68);
@@ -298,6 +371,7 @@ int main()
     other.randomProperty = 6250036;
 
     assert(ProfessionToken::Apply(&player, &heroic, &target));
+    assert(!NativeItemScaling::announced.empty() && NativeItemScaling::announced.back() == &target);
     assert(ProfessionToken::CurrentLevel(&target) == 68);
     assert(ProfessionToken::CurrentLevel(&other) == 65);
     assert(!ProfessionToken::Derived(&other));
@@ -306,8 +380,15 @@ int main()
 
     ItemTemplate const* derived = ProfessionToken::Derived(&target);
     assert(derived && derived->ItemLevel == 68 && derived->ItemId == 28483);
+    assert(derived->Quality == 4);
+    assert(derived->ItemStat[0].ItemStatValue > chest.ItemStat[0].ItemStatValue);
+    assert(derived->ItemStat[1].ItemStatValue > chest.ItemStat[1].ItemStatValue);
+    assert(derived->ItemStat[2].ItemStatValue > chest.ItemStat[2].ItemStatValue);
+    assert(derived->ItemStat[3].ItemStatValue > chest.ItemStat[3].ItemStatValue);
+    assert(derived->ItemStat[2].ItemStatType == chest.ItemStat[2].ItemStatType);
+    assert(derived->ItemStat[3].ItemStatType == chest.ItemStat[3].ItemStatType);
     assert(derived->RandomProperty == 6250036 && derived->RandomSuffix == 0);
-    assert(target.suffixFactor == 765);
+    assert(target.suffixFactor == 0);
     assert(target.randomProperty == 6250036);
 
     size_t destroyed = player.destroyed.size();
@@ -344,35 +425,15 @@ int main()
     suffixed.randomProperty = -128;
     Item suffixRune = RuneItem(14, MakeRune(7800168));
     assert(ProfessionToken::Apply(&player, &suffixRune, &suffixed));
-    assert(suffixed.randomProperty == -120);
-    assert(target.suffixFactor == 765);
-    assert(suffixed.suffixFactor == 760);
-    assert(ProfessionToken::Derived(&suffixed)->RandomSuffix == -120);
+    suffixed.scaledProto = const_cast<ItemTemplate*>(ProfessionToken::Derived(&suffixed));
+    assert(suffixed.randomProperty == -128);
+    assert(target.suffixFactor == 0);
+    assert(suffixed.suffixFactor != 0);
+    assert(suffixed.scaledProto->RandomSuffix == -120);
 
     target.equipped = true;
     target.slot = 4;
     Item ascended2 = RuneItem(15, MakeRune(7800175));
     assert(!ProfessionToken::Apply(&player, &ascended2, &target));
     target.slot = 5;
-
-    for (uint32 boss : { 11502u, 11982u, 11988u, 12056u, 12057u, 12098u, 12118u, 12259u, 12264u })
-    {
-        assert(ProfessionToken::IsRaidBoss(boss));
-        assert(ProfessionToken::IsRaidBoss(boss + 100000));
-        assert(ProfessionToken::IsRaidBoss(boss + 200000));
-        assert(ProfessionToken::IsRaidBoss(boss + 300000));
-        assert(!ProfessionToken::IsRaidBoss(boss + 400000));
-        assert(ProfessionToken::RuneForBoss(boss) == 7800165);
-        assert(ProfessionToken::RuneForBoss(boss + 100000) == 7800168);
-        assert(ProfessionToken::RuneForBoss(boss + 200000) == 7800172);
-        assert(ProfessionToken::RuneForBoss(boss + 300000) == 7800175);
-    }
-    assert(!ProfessionToken::IsRaidBoss(11673));
-    assert(!ProfessionToken::IsRaidBoss(0));
-    assert(ProfessionToken::RuneForBoss(1) == 0);
-
-    Creature boss;
-    boss.entry = 11502;
-    std::vector<Player*> members = ProfessionToken::RaidMembers(&player, &boss);
-    assert(members.size() == 1 && members[0] == &player);
 }

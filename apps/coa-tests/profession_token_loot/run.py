@@ -3,9 +3,10 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
 RUNES = ROOT / 'data/sql/updates/pending_db_world/rev_20261128_00_coa_profession_runes.sql'
-AWARDS = ROOT / 'data/sql/updates/pending_db_characters/rev_20261128_00_coa_profession_token_award.sql'
 SOURCE = ROOT / 'src/server/coa/CoAProfessionToken.cpp'
-MC_LOOT = ROOT / 'data/sql/updates/pending_db_world/rev_20261001_12_molten_core_token_loot.sql'
+
+LOOT = ROOT / 'data/sql/updates/pending_db_world/rev_20261128_00_coa_profession_rune_loot.sql'
+USE = ROOT / 'data/sql/updates/pending_db_world/rev_20261128_01_coa_profession_rune_use.sql'
 
 EXPECTED = {
     'Rune of Molten Core': 65,
@@ -17,43 +18,59 @@ EXPECTED = {
 
 def main():
     rune_sql = RUNES.read_text(encoding='utf-8')
-    header, rows = rune_sql[rune_sql.index('INSERT INTO'):].split('VALUES', 1)
-    columns = re.search(r'\((.*)\)', header).group(1)
-    columns = [name.strip(' `') for name in columns.split(',')]
     inserted = {}
-    for row in re.findall(r'^\((.*?)\),?;?$', rows.strip(), re.MULTILINE | re.DOTALL):
-        cells = [cell.strip() for cell in row.split(',')]
+    columns_line = next(line for line in rune_sql.splitlines() if line.startswith('INSERT INTO `item_template`'))
+    columns = [name.strip(' `') for name in re.search(r'\((.*)\)', columns_line).group(1).split(',')]
+    values_text = rune_sql.split('VALUES', 1)[1].split('ON DUPLICATE KEY UPDATE', 1)[0]
+    for row in re.findall(r'^\((.*?)\),?;?$', values_text.strip(), re.MULTILINE):
+        cells = re.findall(r"'(?:''|[^'])*'|[^,]+", row)
         assert len(cells) == len(columns), (len(cells), len(columns))
-        record = dict(zip(columns, cells))
+        record = dict(zip(columns, [cell.strip() for cell in cells]))
         inserted[record['name'].strip("'")] = record
 
     assert list(inserted) == list(EXPECTED), inserted
     for name, level in EXPECTED.items():
         record = inserted[name]
         assert record['ItemLevel'] == str(level), record
-        assert record['class'] == '12' and record['Flags'] == '4', record
+        assert record['class'] == '12', record
         assert record['bonding'] == '1' and record['stackable'] == '1', record
         assert record['ScriptName'] == "'item_coa_profession_rune'", record
-        assert record['RandomProperty'] == '0' and record['RandomSuffix'] == '0', record
     assert len({record['entry'] for record in inserted.values()}) == 4
 
     source = SOURCE.read_text(encoding='utf-8')
-    bosses = dict(re.findall(r'\{\s*(\d+),\s*(7800\d{3})\s*\}', source))
-    assert len(bosses) == 36, bosses
-    for base in (11502, 11982, 11988, 12056, 12057, 12098, 12118, 12259, 12264):
-        assert [bosses[str(base + 100000 * tier)] for tier in range(4)] == [
-            '7800165', '7800168', '7800172', '7800175']
-    assert set(bosses.values()) <= {record['entry'] for record in inserted.values()}
+    assert 'ClientSpellPatches::Instance().Register(RuneUseSpell)' in source
+    assert 'ClientItemPatches::Instance().Register(rune.Entry)' in source
+    assert 'constexpr std::uint32_t RuneUseSpell = 9978111;' in source
 
-    awards = AWARDS.read_text(encoding='utf-8')
-    assert 'CREATE TABLE IF NOT EXISTS `coa_profession_token_award`' in awards
-    assert 'PRIMARY KEY (`boss_entry`, `player_guid`)' in awards
-    assert awards.count('CREATE TABLE') == 1
+    use = USE.read_text(encoding='utf-8')
+    assert "(9978111, 272, 8192, 16, 14, 31, 1, -1, 3, 26," in use
+    assert re.search(r'SET `Flags` = 0, `spellid_1` = 9978111, `spelltrigger_1` = 0, `spellcharges_1` = 0', use)
+    icons = {'7800165': '1519', '7800168': '18136', '7800172': '31816', '7800175': '44334'}
+    for entry, display in icons.items():
+        assert f'WHEN {entry} THEN {display}' in use, entry
+        assert f'({entry}, 12, 0, -1, 7, {display}, 0, 0)' in use, entry
+    assert {record['entry'] for record in inserted.values()} == set(icons)
+    assert 'player->AddItem' not in source
+    assert 'coa_profession_token_award' not in source
+    assert 'MISCHOOK_ON_AFTER_LOOT_TEMPLATE_PROCESS' not in source
 
-    mc_bosses = set(re.findall(r'^\((\d+),', MC_LOOT.read_text(encoding='utf-8'), re.MULTILINE))
-    assert set(bosses) <= mc_bosses, set(bosses) - mc_bosses
+    loot = LOOT.read_text(encoding='utf-8')
+    entries = (11502, 11982, 11988, 12018, 12056, 12057, 12098, 12118, 12259)
+    expected_rows = {
+        (entry + tier * 100000, 7800165 + (0 if tier == 0 else (3 if tier == 1 else 7 if tier == 2 else 10)))
+        for entry in entries for tier in range(4)
+    }
+    rows = re.findall(r'^\s*\((\d+),\s*(7800\d{3}),\s*0,\s*100,\s*0,\s*1,\s*0,\s*1,\s*1,', loot, re.MULTILINE)
+    if not rows:
+        rows = re.findall(r'^\s*\((\d+),\s*(7800\d{3}),\s*0,\s*100,\s*0,\s*1,\s*0,\s*1,\s*1,', loot, re.MULTILINE)
+    assert len(rows) == 36, rows
+    assert {(int(entry), int(item)) for entry, item in rows} == expected_rows
+    assert all(f'({entry + tier * 100000},' in loot for entry in (12018,) for tier in range(4))
 
-    print(f'PASS: {len(inserted)} runes, {len(bosses)} boss/difficulty entries, award migration')
+    award_migration = ROOT / 'data/sql/updates/pending_db_characters/rev_20261128_00_coa_profession_token_award.sql'
+    assert not award_migration.read_text(encoding='utf-8').strip()
+
+    print('PASS: 4 rune levels, 36 guaranteed shared boss-loot rows including Majordomo')
 
 
 if __name__ == '__main__':

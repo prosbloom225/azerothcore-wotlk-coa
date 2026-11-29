@@ -188,14 +188,18 @@ DisenchantBracket BracketAtOrBelow(Curves const& curves, CurveKey const& key, ui
     return ladder == curves.disenchantLadders.end() ? DisenchantBracket{} : ladder->second.AtOrBelow(itemLevel);
 }
 
-void RebracketDisenchant(ItemTemplate& proto, ItemTemplate const& base, uint32 itemLevel, Curves const& curves)
+void RebracketDisenchant(ItemTemplate& proto, ItemTemplate const& base, uint32 itemLevel, Curves const& curves,
+    uint32 quality = 0)
 {
     if (!Disenchantable(base.DisenchantID, base.RequiredDisenchantSkill))
         return;
 
+    ItemTemplate lookup = base;
+    if (quality)
+        lookup.Quality = quality;
     DisenchantBracket const bracket = NearestDisenchantBracket(
-        BracketAtOrBelow(curves, KeyOf(base), itemLevel),
-        BracketAtOrBelow(curves, SlotKeyOf(base), itemLevel));
+        BracketAtOrBelow(curves, KeyOf(lookup), itemLevel),
+        BracketAtOrBelow(curves, SlotKeyOf(lookup), itemLevel));
     if (!bracket.disenchantId)
         return;
 
@@ -203,13 +207,17 @@ void RebracketDisenchant(ItemTemplate& proto, ItemTemplate const& base, uint32 i
     proto.RequiredDisenchantSkill = std::max(base.RequiredDisenchantSkill, bracket.requiredSkill);
 }
 
-std::unique_ptr<ItemTemplate> BuildTemplate(uint32 entry, ItemTemplate const& base, uint32 lift, Curves const& curves)
+std::unique_ptr<ItemTemplate> BuildTemplate(uint32 entry, ItemTemplate const& base, uint32 lift, Curves const& curves,
+    uint32 quality = 0)
 {
     auto proto = std::make_unique<ItemTemplate>(base);
     uint32 const itemLevel = base.ItemLevel + lift;
+    uint32 const sourceQuality = base.Quality;
+    if (quality)
+        proto->Quality = quality;
     proto->ItemId = entry;
     proto->ItemLevel = itemLevel;
-    RebracketDisenchant(*proto, base, itemLevel, curves);
+    RebracketDisenchant(*proto, base, itemLevel, curves, quality);
     if (CapturedStats::Record const* record = capturedStats.Find(base.ItemId, itemLevel))
     {
         record->Apply(*proto);
@@ -217,8 +225,8 @@ std::unique_ptr<ItemTemplate> BuildTemplate(uint32 entry, ItemTemplate const& ba
         {
             double const price = base.SellPrice ? double(proto->SellPrice) / base.SellPrice :
                 std::max(1.0, SetRatio(curves.sellPrice, KeyOf(base), base.ItemLevel, itemLevel,
-                    PointsRatio(PropertyPoints(base.ItemLevel, base.Quality),
-                        PropertyPoints(itemLevel, base.Quality))));
+                    PointsRatio(PropertyPoints(base.ItemLevel, sourceQuality),
+                        PropertyPoints(itemLevel, proto->Quality))));
             proto->BuyPrice = int32(std::min(std::round(double(base.BuyPrice) * price), double(INT32_MAX)));
         }
         return proto;
@@ -226,10 +234,11 @@ std::unique_ptr<ItemTemplate> BuildTemplate(uint32 entry, ItemTemplate const& ba
     proto->RequiredLevel = LiftedRequiredLevel(base.RequiredLevel, base.ItemLevel, lift,
         sWorld->getIntConfig(CONFIG_MAX_PLAYER_LEVEL));
 
-    double const points = PointsRatio(PropertyPoints(base.ItemLevel, base.Quality),
-        PropertyPoints(itemLevel, base.Quality));
+    double const points = PointsRatio(PropertyPoints(base.ItemLevel, sourceQuality),
+        PropertyPoints(itemLevel, proto->Quality));
     for (auto& stat : proto->ItemStat)
-        stat.ItemStatValue = ScaleSigned(stat.ItemStatValue, points);
+        if (stat.ItemStatType != ITEM_MOD_SPELL_HEALING_DONE && stat.ItemStatType != ITEM_MOD_SPELL_DAMAGE_DONE)
+            stat.ItemStatValue = ScaleSigned(stat.ItemStatValue, points);
     for (int32* resistance : { &proto->HolyRes, &proto->FireRes, &proto->NatureRes, &proto->FrostRes,
         &proto->ShadowRes, &proto->ArcaneRes })
         *resistance = ScaleSigned(*resistance, points);
@@ -572,11 +581,12 @@ uint32 BaseEntry(uint32 entry)
     return Registry::Instance().BaseEntry(entry);
 }
 
-std::unique_ptr<ItemTemplate> DeriveTemplate(uint32 entry, ItemTemplate const& base, uint32 itemLevel)
+std::unique_ptr<ItemTemplate> DeriveTemplate(uint32 entry, ItemTemplate const& base, uint32 itemLevel,
+    uint32 quality)
 {
     if (!entry || itemLevel <= base.ItemLevel)
         return nullptr;
-    return BuildTemplate(entry, base, itemLevel - base.ItemLevel, SampleCurves());
+    return BuildTemplate(entry, base, itemLevel - base.ItemLevel, SampleCurves(), quality);
 }
 
 std::optional<ClientItemRow> ClientRow(uint32 entry)

@@ -6,10 +6,12 @@
 #include <cstdint>
 
 class Item;
+class Player;
 
 namespace NativeItemScaling
 {
 [[nodiscard]] bool Active();
+void AnnounceLevel(Player* player, Item const* item);
 [[nodiscard]] bool Handles(std::uint32_t itemId);
 [[nodiscard]] std::uint8_t InstanceLevel(Item const* item);
 }

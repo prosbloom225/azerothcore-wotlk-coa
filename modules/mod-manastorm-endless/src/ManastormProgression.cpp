@@ -14,6 +14,19 @@
 
 namespace
 {
+constexpr uint32 SEGMENT_MOLTEN_CORE_LUCIFRON = 608;
+constexpr uint32 SEGMENT_MOLTEN_CORE_GOLEMAGG = 615;
+constexpr uint32 SEGMENT_MOLTEN_CORE_RAGNAROS = 670;
+
+bool IsDisabledManastormMoltenCoreSegment(uint32 segmentId)
+{
+    return (segmentId >= SEGMENT_MOLTEN_CORE_LUCIFRON && segmentId <= SEGMENT_MOLTEN_CORE_GOLEMAGG) ||
+        segmentId == SEGMENT_MOLTEN_CORE_RAGNAROS;
+}
+}
+
+namespace
+{
 constexpr char const* LOG_FILTER =
     "module.manastorm.endless";
 
@@ -360,8 +373,8 @@ bool ManastormProgression::LoadSnapshot(
                 switch (grant.Type)
                 {
                 case ManastormUnlockGrantType::Segment:
-                    snapshot.UnlockedSegmentIds.insert(
-                        grant.ContentId);
+                    if (!IsDisabledManastormMoltenCoreSegment(grant.ContentId))
+                        snapshot.UnlockedSegmentIds.insert(grant.ContentId);
                     break;
 
                 case ManastormUnlockGrantType::Affix:
@@ -428,15 +441,6 @@ bool ManastormProgression::LoadSnapshot(
             return false;
         }
 
-        snapshot.PendingUnlockId =
-            unlockId;
-
-        snapshot.PendingIntroSegmentId =
-            unlock->IntroSegmentId;
-
-        snapshot.PendingEndgameIntroSegmentId =
-            unlock->EndgameIntroSegmentId;
-
         uint32 const triggerDepth =
             unlock->GetTriggerDepthForTrack(
                 trackBit);
@@ -452,8 +456,10 @@ bool ManastormProgression::LoadSnapshot(
             return false;
         }
 
-        snapshot.PendingIntroDepth =
-            triggerDepth + 1;
+        snapshot.PendingUnlockId = unlockId;
+        snapshot.PendingIntroSegmentId = unlock->IntroSegmentId;
+        snapshot.PendingEndgameIntroSegmentId = unlock->EndgameIntroSegmentId;
+        snapshot.PendingIntroDepth = triggerDepth + 1;
     }
 
     return true;

@@ -18,6 +18,17 @@ spec.loader.exec_module(prepare)
 
 
 class IntegrationTests(unittest.TestCase):
+    def test_molten_core_encounters_are_disabled_in_manastorm(self):
+        migration = ROOT / "data/sql/updates/pending_db_world/rev_1795965588326982349_manastorm_disable_molten_core.sql"
+        sql = migration.read_text(encoding="utf-8")
+        self.assertIn("`map_id` = 409", sql)
+        self.assertIn("`segment_id` IN (608, 609, 610, 611, 612, 613, 614, 615, 670)", sql)
+        self.assertIn("`enabled` = 0", sql)
+        progression = (MODULE / "src/ManastormProgression.cpp").read_text(encoding="utf-8")
+        self.assertIn("IsDisabledManastormMoltenCoreSegment(grant.ContentId)", progression)
+        loader = (MODULE / "src/mod_manastorm_endless_loader.cpp").read_text(encoding="utf-8")
+        self.assertNotIn("AddSC_manastorm_molten_core_isolation", loader)
+
     def test_original_exports_unchanged(self):
         expected = {
             "Gametele.sql": "2f57893b0373ecb49d3ea9793d0310c15133bf55b4935188960355672c21171f",

@@ -26,6 +26,10 @@ three. Difficulty variants share the base entry's pet.
 - Inputs at difficulty 0: health = `coa_boss_flex.hp_d0`, damage = `creature_template.DamageModifier`, speed =
   1 / `creature_template.BaseAttackTime`.
 - Peers: the `coa_boss` bosses spawned on the same map (the boss included).
+- An instance without `coa_boss` rows (Blackwing Lair) uses its bosses with `coa_boss_flex` health as peers
+  (owner, 2026-11-29); pass them in the facts' `peers`.
+- A boss whose script starts the fight below full health uses that effective health for itself and as a peer
+  (Vaelastrasz: 30%, owner, 2026-11-29).
 - `ratio = value / mean(peer values)` for each of the three inputs.
 - `budget = 2000 × min(1, health / max(peer health))`; 2000 is the largest stat total among existing kits, so the
   strongest boss of an instance gets it and weaker bosses proportionally less. A boss above every peer (Ragnaros)

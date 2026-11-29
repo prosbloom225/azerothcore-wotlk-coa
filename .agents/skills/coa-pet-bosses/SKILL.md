@@ -75,8 +75,11 @@ other Molten Core boss has its own reference (`references/<boss>.md`), including
    picks with their candidate sources and reasons, ids, and open questions.
 7. **Verify** with `tools/verify_all.py` only: `--stages source --base origin/main`, `--stages harness --harness
    pet_data`, the SQL linter on the new file, and a balance report (seeded simulations of the boss pet against
-   level-25 rare teams; report results, do not tune the multipliers). The gameplay scenario
-   (`apps/coa-gameplay-test`) runs on the isolated server only after the user's go-ahead.
+   level-25 rare teams; report results, do not tune the multipliers). Add the boss to `RaidBosses` in
+   `tests/BossBalanceTest.cpp`; ctest hides output on success, so run the unit stage with `GTEST_OUTPUT=json:<file>`
+   and read the recorded `player_wins` / `boss_wins` properties. The shared catalog seeds every boss's battles, so
+   adding bosses shifts the others' numbers slightly; refresh every reference's table from the same run. The gameplay
+   scenario (`apps/coa-gameplay-test`) runs on the isolated server only after the user's go-ahead.
 
 ## Boss checks before writing the row
 

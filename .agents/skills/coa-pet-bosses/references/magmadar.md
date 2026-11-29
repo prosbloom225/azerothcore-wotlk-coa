@@ -42,8 +42,8 @@ Kit 5100010; abilities 5100011–5100014; stand-in 9811982 (template copied from
 
 | Opponent | Player wins | Boss wins | Average rounds |
 |---|---|---|---|
-| Random level-25 rare teams of three | 200 | 0 | 10.9 |
-| Single random level-25 rare pets | 39 | 161 | 6.6 |
+| Random level-25 rare teams of three | 200 | 0 | 10.8 |
+| Single random level-25 rare pets | 48 | 152 | 7.0 |
 
 Reported to the owner, not tuned.
 

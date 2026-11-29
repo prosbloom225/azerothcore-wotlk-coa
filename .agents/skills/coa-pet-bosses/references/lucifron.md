@@ -51,6 +51,15 @@ option-1 abilities (Shadow Bolt, Impending Doom, Curse of Lucifron).
 
 Kit 5100000; abilities 5100001–5100005; stand-in 9812118 (template copied from 12118, faction 35, no script).
 
+## Balance (multipliers 1, `CoAPetBattlesBossBalance`, 200 seeded battles each)
+
+| Opponent | Player wins | Boss wins | Average rounds |
+|---|---|---|---|
+| Random level-25 rare teams of three | 128 | 72 | 14.8 |
+| Single random level-25 rare pets | 3 | 197 | 5.3 |
+
+One pet almost never wins; a full team wins about two times in three. Reported to the owner, not tuned.
+
 ## Open points
 
 - The stand-in uses Lucifron's own model size (no `coa_pet_model_size` row); check the size in the gameplay run.

@@ -4,9 +4,10 @@
   "contract": [
     "A level-20 GM with three level-5 pets challenges the nearest Elwynn wild pet (level 1-2) and wins it",
     "through pbt|cmd|A1. A won wild battle pays the player a difficulty-5 quest at the player's level through the",
-    "quest experience rules: QuestXP.dbc gives 1,550 at level 20, times the test realm's Rate.XP.Quest of 1.26,",
-    "so the player gains 1,952 or 1,953 XP (float rounding). The scenario enters the normal world phase, where",
-    "wild pets live, and so runs alone."
+    "quest experience rules, so the gain must equal what a real level-20, difficulty-5 quest (14208, Hero's",
+    "Call: Duskwood!) then pays the same character through the native reward path: every rate, aura and hook",
+    "that shapes quest experience applies to both. The scenario enters the normal world phase, where wild pets",
+    "live, and so runs alone."
   ],
   "timeout_ms": 180000,
   "vanity_ownership": {
@@ -342,12 +343,48 @@
     },
     {
       "action": "assert",
-      "label": "the win paid a difficulty-5 quest at level 20 (1,550 x Rate.XP.Quest 1.26)",
+      "label": "the win paid the player experience",
       "actor": "gm",
       "metric": "xp",
       "relative_to": "before",
-      "min": 1952,
-      "max": 1953
+      "min": 1
+    },
+    {
+      "action": "snapshot",
+      "actor": "gm",
+      "metric": "xp",
+      "save_as": "after_win"
+    },
+    {
+      "action": "snapshot",
+      "actor": "gm",
+      "metric": "xp",
+      "relative_to": "before",
+      "save_as": "wild_gain"
+    },
+    {
+      "action": "prepare_quest",
+      "actor": "gm",
+      "quest": 14208
+    },
+    {
+      "action": "reward_quest",
+      "actor": "gm",
+      "quest": 14208
+    },
+    {
+      "action": "wait",
+      "ms": 300
+    },
+    {
+      "action": "assert",
+      "label": "Hero's Call: Duskwood! (level 20, difficulty 5) pays exactly the same",
+      "actor": "gm",
+      "metric": "xp",
+      "relative_to": "after_win",
+      "ratio_to": "wild_gain",
+      "min": 0.999,
+      "max": 1.001
     }
   ]
 }

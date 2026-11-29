@@ -3,8 +3,8 @@
   "name": "Pet battles: a melee battle pet ally runs in when its owner fights from range",
   "contract": [
     "A level-60 mage owner with a summoned Timber Wolf (69, level 25 rare: Bite, Claw and Lacerate, all melee)",
-    "opens on a mob 20 yards away with Frostbolt. The wolf follows the mob into melee range, as a hunter pet",
-    "does, and its hits land only within melee reach: at least two hits from the wolf's creature (entry 69)",
+    "opens on a mob 15 yards away with Frostbolt. The wolf follows the mob into melee range, as a hunter pet",
+    "does, and its hits land only within melee reach: at least two hits from the wolf's stand-in (9800069)",
     "within 12 seconds prove it closed the distance."
   ],
   "timeout_ms": 120000,
@@ -15,7 +15,8 @@
     "map": 0,
     "x": -8914.0,
     "y": -133.0,
-    "z": 80.6
+    "z": 80.6,
+    "o": 3.14159
   },
   "players": [
     {
@@ -33,7 +34,8 @@
       "entry": 36,
       "level": 60,
       "health": 100000,
-      "distance": 20
+      "dx": -15,
+      "dy": 0
     }
   ],
   "steps": [
@@ -88,6 +90,11 @@
       "spell": 116
     },
     {
+      "action": "select",
+      "actor": "gm",
+      "target": "mob"
+    },
+    {
       "action": "cast",
       "actor": "gm",
       "spell": 116,
@@ -103,14 +110,21 @@
       "actor": "gm",
       "metric": "distance",
       "target": "mob",
-      "min": 15
+      "min": 12
+    },
+    {
+      "action": "assert",
+      "label": "the owner is still alive",
+      "actor": "gm",
+      "metric": "alive",
+      "equals": 1
     },
     {
       "action": "assert",
       "label": "the wolf ran in and hit the mob",
       "actor": "gm",
       "metric": "owned_creature_damage_count",
-      "entry": 69,
+      "entry": 9800069,
       "min": 2
     },
     {

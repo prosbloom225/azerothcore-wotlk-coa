@@ -5,7 +5,7 @@
     "Boss pets for the nine Molten Core bosses after Lucifron. Completing each encounter (.instance",
     "setbossstate, the SetBossState path a kill takes) spawns its boss pet: the seven bosses with a creature",
     "spawn at that spawn; Majordomo Executus, summoned and alive when his encounter completes, at his home",
-    "position; Ragnaros, a summoned boss (here a temporary spawn), at his home position. Challenging the",
+    "position; Ragnaros, a summoned boss (here a scenario summon), at his home position. Challenging the",
     "Ragnaros pet starts a boss battle and uses it up. Lucifron's own flow is pet-battles-boss-lucifron."
   ],
   "vanity_ownership": {
@@ -282,9 +282,12 @@
       "ms": 1500
     },
     {
-      "action": "command",
+      "action": "summon",
+      "label": "a summoned Ragnaros stands in his lair",
       "actor": "gm",
-      "command": ".npc add temp 11502"
+      "as": "ragnaros",
+      "entry": 11502,
+      "distance": 5
     },
     {
       "action": "wait",

@@ -69,6 +69,18 @@ victory record) already does the rest. Read [the rules](references/rules.md) bef
    level-25 rare teams; report results, do not tune the multipliers). The gameplay scenario
    (`apps/coa-gameplay-test`) runs on the isolated server only after the user's go-ahead.
 
+## Boss checks before writing the row
+
+- The boss's encounter must be set to a state other than DONE before it is completed (BossAI's reset sets
+  NOT_STARTED). The core treats an instance's first state write as loading, so a script whose first write is DONE
+  never spawns a pet; such a boss needs `encounter` NULL (spawn on death) or a script fix, which is a separate task.
+- `OnBeforeSetBossState` runs before the core can refuse DONE (for example while a minion of a world boss lives);
+  a boss with such a refusal spawns its pet early. Record it as an open point.
+- A boss without a `creature` spawn (a summoned boss) needs `draft --map <instance map>`; its pet appears at the
+  boss's home position.
+- Never regenerate the bulk stand-in files after boss files: `sql_writer.stand_in_sql` clears every stand-in model in
+  9800000–9849999, including boss stand-ins. Re-run each boss file's SQL after such a regeneration.
+
 ## Boundaries
 
 - One boss per pending file. Never edit `coa_pet_species` rows of companions or wild pets.

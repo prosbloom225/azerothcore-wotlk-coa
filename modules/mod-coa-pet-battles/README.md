@@ -45,7 +45,7 @@ Each **account** owns one pet journal, shared by all its characters on this real
 level (1–`MaxLevel`), XP, quality (1–4), an ability pick (1 or 2) per slot, health and skin, plus three teams of three
 and the active team. Playerbot sessions get no journal.
 
-- **Rules** follow upstream: a win is worth the `coa_pet_xp` XP of the enemy's level, reduced by `XpStep` (20%) per
+- **Rules** follow upstream: each defeated or captured enemy awards its `coa_pet_xp` XP, reduced by `XpStep` (20%) per
   level the enemy is below the pet and nothing at 5+ below; level-ups carry XP over and heal fully; a hurt pet
   regains `RegenPercent` (1%) of its maximum health every `RegenSeconds` (10 s), also while offline; a capture
   replaces an owned pet only with a higher quality, or the same quality and a higher level; a battle with no team
@@ -104,8 +104,8 @@ numbers are `CoAPetBattles.Wild.*` settings with upstream's values as defaults.
   normal phase. A player who found nothing is searched again after moving 25 yards or after 45 seconds.
 - **Retiring**: after 10 minutes, after a minute with nobody within 90 yards, when its creature is gone, or at shutdown.
 - **Challenge**: right-click within 12 yards; the pet's level follows the zone's mob-to-pet level range from the seeding
-  creature's level. Above pet level 2, two more pets of the zone's species join. A started battle consumes the pet (an
-  adopted critter despawns and respawns normally) and keeps that species away from the spot for 90 seconds.
+  creature's level. Each wild challenge is one-on-one. A started battle consumes the pet (an adopted critter despawns
+  and respawns normally) and keeps that species away from the spot for 90 seconds.
 - **Minimap**: the addon receives `pbw|pets|<dx>,<dy>,<species>,<level>,<name>;...` once a second and `none` once
   when the last pet nearby is gone.
 - **Differences from upstream, by decision**: critters are adopted (upstream's adoption code exists but no species uses
@@ -124,8 +124,12 @@ numbers are `CoAPetBattles.Wild.*` settings with upstream's values as defaults.
 - **Presentation**: battles show upstream's look through visual-only packets — the stand-ins face each other, lunge in
   for melee, play the ability's spell (cast, projectile, impact, sound) from `coa_pet_presentation`, flinch, die, hop,
   glow, and a crate drops over a captured pet. No spell is cast server-side, no aura is applied and factions never
-  change, so no CoA script, proc or combat log runs during a battle. Upstream casts real spells; that method stays a
-  possible later look.
+  change, so no CoA script or proc runs during a battle. Upstream casts real spells; that method stays a possible
+  later look.
+- **Combat log** (`CombatLog.Enable`): hits, damage-over-time ticks, heals, dodges and misses, and deaths reach the
+  battling player's combat log as real combat-log packets, sent to that player only, with the stand-ins as source and
+  target. The spell shown is the ability's visual spell, so an ability whose visual borrows another spell shows that
+  spell's name.
 - **Feeding** (`pbj|feed|<species>,<item>`): a food item (consumable, food subclass, food spell category 11) whose
   required level is at least the pet's heals it `FedPercent` every `FedStepSeconds` for `FedSeconds`, while its health
   is unchanged; kept in memory as upstream does.

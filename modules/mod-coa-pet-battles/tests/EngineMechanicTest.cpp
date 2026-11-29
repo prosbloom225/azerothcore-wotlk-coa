@@ -17,6 +17,10 @@ namespace
     constexpr uint32_t StormAura = 900020;
     constexpr uint32_t MarkerAura = 900030;
     constexpr uint32_t DoubleLock = 900031;
+    constexpr uint32_t Burner = 900040;
+    constexpr uint32_t BurnTick = 900041;
+    constexpr uint32_t Blaze = 900042;
+    constexpr uint32_t BlazeAura = 900043;
 
     class ConstantRng : public Rng
     {
@@ -65,6 +69,11 @@ namespace
             AddAbility(d, DodgeAura, "Dodge", 7, {});
             AddAbility(d, StormAura, "Storm", 7, {});
             AddAbility(d, MarkerAura, "Marker", 7, {});
+            AddAbility(d, BlazeAura, "Blazing", 6, { { Effect(24, { 10, 100, 0, 0, 0, 0 }) } });
+            AddAbility(d, Blaze, "Blaze", 6, { { Effect(26, { 0, 100, 5, 0, 0, 0 }, BlazeAura) } });
+            AddAbility(d, BurnTick, "Burning", 6, { { Effect(24, { 10, 100, 0, 0, 0, 0 }) } });
+            AddAbility(d, Burner, "Burner", 6, { { Effect(24, { 20, 100, 0, 0, 0, 0 }),
+                Effect(54, { 1, 100, 4, 0, 0, 0 }, BurnTick) } });
             AddAbility(d, DoubleLock, "Double Lock", 7, { { Effect(129, { 3, 0, 0, 0, 0, 0 }),
                 Effect(129, { 5, 0, 0, 0, 0, 0 }) } });
             d.auraStates.push_back({ StunAura, "Mechanic_IsStunned", 1 });
@@ -465,4 +474,71 @@ TEST(CoAPetBattlesMechanics, UnknownPropertyIsCounted)
     Round(battle, "A1", "A1");
     ASSERT_EQ(UnknownEffects(battle).count(999), 1u);
     EXPECT_EQ(UnknownEffects(battle).at(999), 1);
+}
+
+TEST(CoAPetBattlesMechanics, DamageScaleMultipliesDealtDamage)
+{
+    ConstantRng plainRng(50);
+    Battle plain(MechanicCatalog(), { MakePet(Strike, "Beast") }, { Stunned(MakePet(Strike, "Critter")) }, plainRng);
+    double const normal = First(Round(plain, "A1", "A1").events, "dmg")->Number("dmg");
+    ConstantRng scaledRng(50);
+    Pet strong = MakePet(Strike, "Beast");
+    strong.damageScale = 2;
+    Battle scaled(MechanicCatalog(), { strong }, { Stunned(MakePet(Strike, "Critter")) }, scaledRng);
+    EXPECT_EQ(First(Round(scaled, "A1", "A1").events, "dmg")->Number("dmg"), 2 * normal);
+}
+
+TEST(CoAPetBattlesMechanics, CanonicalIgnoresTheLogChannel)
+{
+    Event plain;
+    plain.kind = "dmg";
+    plain.fields["dmg"] = 5.0;
+    Event logged = plain;
+    logged.log["vis"] = 99.0;
+    EXPECT_EQ(logged.Canonical(), plain.Canonical());
+    EXPECT_EQ(logged.log.count("vis"), 1u);
+}
+
+TEST(CoAPetBattlesMechanics, DotTicksNameTheirAuraVisual)
+{
+    constexpr double BurnerVisual = 4242;
+    ConstantRng rng(100);
+    Pet burner = MakePet(Strike, "Elemental");
+    burner.abil[0] = AbilityOf(Burner);
+    burner.abil[0]->vis = BurnerVisual;
+    Battle battle(MechanicCatalog(), { burner }, { MakePet(Strike, "Critter", 100000) }, rng);
+    std::optional<Event> tick;
+    for (int round = 0; round < 3 && !tick; ++round)
+    {
+        RoundResult const result = Round(battle, "A1", "A1");
+        for (Event const& event : result.events)
+            if (!tick && event.kind == "dot" && event.Text("side") == "E")
+                tick = event;
+    }
+    ASSERT_TRUE(tick.has_value());
+    ASSERT_EQ(tick->log.count("vis"), 1u);
+    EXPECT_EQ(std::get<double>(tick->log.at("vis")), BurnerVisual);
+    EXPECT_EQ(std::get<double>(tick->log.at("sside")), 0.0);
+    EXPECT_EQ(std::get<double>(tick->log.at("sidx")), 1.0);
+}
+
+TEST(CoAPetBattlesMechanics, AuraHitsNameTheirAuraVisual)
+{
+    constexpr double BlazeVisual = 5353;
+    ConstantRng rng(100);
+    Pet blazer = MakePet(Strike, "Elemental");
+    blazer.abil[0] = AbilityOf(Blaze);
+    blazer.abil[0]->vis = BlazeVisual;
+    Battle battle(MechanicCatalog(), { blazer }, { MakePet(Strike, "Critter", 100000) }, rng);
+    std::optional<Event> hit;
+    for (int round = 0; round < 3 && !hit; ++round)
+    {
+        RoundResult const result = Round(battle, "A1", "A1");
+        for (Event const& event : result.events)
+            if (!hit && event.kind == "dmg" && event.Flag("auraHit"))
+                hit = event;
+    }
+    ASSERT_TRUE(hit.has_value());
+    ASSERT_EQ(hit->log.count("vis"), 1u);
+    EXPECT_EQ(std::get<double>(hit->log.at("vis")), BlazeVisual);
 }

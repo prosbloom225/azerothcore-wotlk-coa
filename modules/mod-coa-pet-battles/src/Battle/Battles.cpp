@@ -64,16 +64,21 @@ namespace CoAPetBattles::Battle
     class Session : public std::enable_shared_from_this<Session>
     {
     public:
-        Session(Battles& battles, uint64_t character, std::vector<Engine::Pet> mine, std::vector<Engine::Pet> theirs,
-            double enemyLevel)
+        Session(Battles& battles, uint64_t character, std::vector<Engine::Pet> mine, std::vector<Engine::Pet> theirs)
             : _battles(battles), _world(battles.GetWorld()), _catalogHold(battles.GetCatalog()),
-              _catalog(*_catalogHold),
-              _character(character), _eng(*_catalogHold, std::move(mine), std::move(theirs), battles.GetRng()),
-              _enemyLevel(enemyLevel)
+              _catalog(*_catalogHold), _character(character),
+              _eng(*_catalogHold, std::move(mine), std::move(theirs), battles.GetRng())
         {
+            for (Side side : { Side::P, Side::E })
+            {
+                std::vector<Engine::Pet> const& team = _eng.Team(side);
+                for (size_t i = 0; i < team.size(); ++i)
+                    _hpSeen[{ Index(side), static_cast<int32_t>(i + 1) }] = team[i].hp;
+            }
         }
 
         Engine::Battle& Eng() { return _eng; }
+        void SetBoss(uint32_t boss) { _boss = boss; }
         bool Over() const { return _over; }
         bool Waiting() const { return _waiting; }
         uint32_t LastAct() const { return _lastAct; }
@@ -160,6 +165,7 @@ namespace CoAPetBattles::Battle
             if (_handles[Index(side)])
                 _world.Despawn(_handles[Index(side)]);
             _handles[Index(side)] = spawned->handle;
+            _shownIdx[Index(side)] = index;
             _spawnOrder[Index(side)] = ++_spawns;
             std::optional<uint32_t> const worn = spawned->display;
             uint32_t display = pet.display;
@@ -189,6 +195,126 @@ namespace CoAPetBattles::Battle
             if (_handles[Index(side)])
                 _world.Despawn(_handles[Index(side)]);
             _handles[Index(side)] = 0;
+            _shownIdx[Index(side)] = 0;
+        }
+
+        using Slot = std::pair<size_t, int32_t>;
+
+        Slot SlotOf(Engine::Event const& e, std::string const& side, std::string const& idx) const
+        {
+            return { Index(SideOf(e, side)), static_cast<int32_t>(e.Number(idx)) };
+        }
+
+        uint64_t HandleOf(Slot const& slot) const
+        {
+            if (!_world.Online(_character) || _shownIdx[slot.first] != slot.second)
+                return 0;
+            return _handles[slot.first];
+        }
+
+        void LogTo(CombatLogEntry entry, Slot const& source, Slot const& target)
+        {
+            entry.source = HandleOf(source);
+            entry.target = HandleOf(target);
+            if (entry.source && entry.target && (entry.source != entry.target || entry.kind == LogKind::Heal) &&
+                (entry.spell || entry.kind == LogKind::Kill))
+                _world.Log(_character, entry);
+        }
+
+        uint32_t Overkill(Slot const& target, double dmg, double hp)
+        {
+            double const before = _hpSeen.count(target) ? _hpSeen[target] : hp + dmg;
+            _hpSeen[target] = hp;
+            return hp <= 0 && dmg > before ? static_cast<uint32_t>(dmg - before) : 0;
+        }
+
+        void LogEvent(Engine::Event const& e)
+        {
+            std::string const& kind = e.kind;
+            if (kind == "act")
+            {
+                _logSpell = e.Has("vis") ? std::optional<uint32_t>(static_cast<uint32_t>(e.Number("vis")))
+                    : std::nullopt;
+                _logActor = SlotOf(e, "side", "idx");
+                return;
+            }
+            if (kind == "turn")
+            {
+                _logSpell.reset();
+                _logActor.reset();
+                return;
+            }
+            if (kind == "dmg" && e.Has("tside"))
+            {
+                Slot const source = SlotOf(e, "side", "idx");
+                Slot const target = SlotOf(e, "tside", "tidx");
+                _lastHitBy[target] = source;
+                CombatLogEntry entry;
+                entry.kind = LogKind::Damage;
+                entry.spell = _logSpell.value_or(0);
+                if (e.Flag("auraHit"))
+                {
+                    auto const vis = e.log.find("vis");
+                    entry.spell = vis == e.log.end() ? 0 : static_cast<uint32_t>(std::get<double>(vis->second));
+                }
+                entry.amount = static_cast<uint32_t>(e.Number("dmg"));
+                entry.overkill = Overkill(target, e.Number("dmg"), e.Number("hp"));
+                entry.crit = e.Flag("crit");
+                LogTo(entry, source, target);
+                return;
+            }
+            if (kind == "dot")
+            {
+                _logSpell.reset();
+                _logActor.reset();
+                Slot const target = SlotOf(e, "side", "idx");
+                CombatLogEntry entry;
+                entry.kind = LogKind::Periodic;
+                entry.amount = static_cast<uint32_t>(e.Number("dmg"));
+                entry.overkill = Overkill(target, e.Number("dmg"), e.Number("hp"));
+                auto const vis = e.log.find("vis");
+                auto const side = e.log.find("sside");
+                auto const idx = e.log.find("sidx");
+                if (vis == e.log.end() || side == e.log.end() || idx == e.log.end())
+                    return;
+                Slot const source { static_cast<size_t>(std::get<double>(side->second)),
+                    static_cast<int32_t>(std::get<double>(idx->second)) };
+                _lastHitBy[target] = source;
+                entry.spell = static_cast<uint32_t>(std::get<double>(vis->second));
+                LogTo(entry, source, target);
+                return;
+            }
+            if (kind == "heal")
+            {
+                Slot const target = SlotOf(e, "side", "idx");
+                _hpSeen[target] = e.Number("hp");
+                CombatLogEntry entry;
+                entry.kind = LogKind::Heal;
+                entry.spell = _logSpell.value_or(0);
+                entry.amount = static_cast<uint32_t>(e.Number("amt"));
+                if (_logActor)
+                    LogTo(entry, *_logActor, target);
+                return;
+            }
+            if (kind == "dodge" && _logActor)
+            {
+                CombatLogEntry entry;
+                entry.kind = LogKind::Miss;
+                entry.spell = _logSpell.value_or(0);
+                entry.dodge = !e.Has("text");
+                LogTo(entry, *_logActor, SlotOf(e, "side", "idx"));
+                return;
+            }
+            if (kind == "faint")
+            {
+                Slot const target = SlotOf(e, "side", "idx");
+                auto const killer = _lastHitBy.find(target);
+                if (killer == _lastHitBy.end())
+                    return;
+                CombatLogEntry entry;
+                entry.kind = LogKind::Kill;
+                LogTo(entry, killer->second, target);
+            }
         }
 
         void DespawnInOrder()
@@ -378,6 +504,7 @@ namespace CoAPetBattles::Battle
         void Capture(int32_t index)
         {
             Engine::Pet const& pet = _eng.At(Side::E, index);
+            _enemyDefeated[index] = true;
             Store::Journal* journal = _world.JournalOf(_character);
             if (!journal)
                 return;
@@ -423,6 +550,7 @@ namespace CoAPetBattles::Battle
             Engine::Event const& e = (*events)[index];
             auto next = [&](uint64_t ms) { Next(events, index + 1, status, ms); };
             std::string const& kind = e.kind;
+            LogEvent(e);
             if (kind == "act")
             {
                 Side const side = SideOf(e, "side");
@@ -465,6 +593,7 @@ namespace CoAPetBattles::Battle
             else if (kind == "trap")
             {
                 int32_t const enemy = static_cast<int32_t>(e.Number("idx"));
+                _enemyDefeated[static_cast<size_t>(enemy)] = true;
                 Send("msg", _eng.At(Side::E, enemy).name + " is being captured...");
                 bool const crate = Present(Side::E);
                 if (crate)
@@ -559,6 +688,8 @@ namespace CoAPetBattles::Battle
             {
                 Side const side = SideOf(e, "side");
                 std::string const payload = e.Text("side") + "," + N(e.Number("idx"));
+                if (side == Side::E)
+                    _enemyDefeated[static_cast<size_t>(e.Number("idx"))] = true;
                 Show(CueKind::Emote, side, Death);
                 Back(Engine::Other(side));
                 std::shared_ptr<Session> self = shared_from_this();
@@ -628,6 +759,8 @@ namespace CoAPetBattles::Battle
             Send("end", result);
             _battles.Unregister(_character, this);
             bool const win = result == "win";
+            if (win && _boss)
+                _world.BossVictory(_character, _boss);
             std::shared_ptr<Session> self = shared_from_this();
             _battles.GetScheduler().After(win ? 600 : 1200, [self, win]
             {
@@ -635,8 +768,8 @@ namespace CoAPetBattles::Battle
                     self->Despawn(Side::P, true);
                 self->Despawn(Side::E, true);
                 bool leveled = false;
-                if (win && self->_world.Online(self->_character) && self->_eng.captured.empty())
-                    leveled = self->GrantExperience();
+                if (win && self->_world.Online(self->_character))
+                    self->GrantExperience(leveled);
                 if (leveled)
                     self->Show(CueKind::Effect, Side::P, LevelUpEffect);
                 self->Direct("pbt", "done", "");
@@ -648,36 +781,76 @@ namespace CoAPetBattles::Battle
             });
         }
 
-        bool GrantExperience()
+        void GrantExperience(bool& leveled)
         {
             Store::Journal* journal = _world.JournalOf(_character);
             if (!journal)
-                return false;
-            bool leveled = false;
+                return;
             uint32_t const now = _world.UnixNow();
-            uint8_t const maxLevel = _catalog.Config().maxLevel;
+            uint32_t const maxLevel = _catalog.Config().maxLevel;
             std::vector<Engine::Pet> const& team = _eng.Team(Side::P);
+            std::vector<size_t> participants;
             for (size_t i = 0; i < team.size(); ++i)
+                if (_acted[i + 1])
+                    participants.push_back(i);
+            if (participants.empty())
+                return;
+
+            if (_battles.GetXpRule() == XpRule::Upstream)
             {
-                if (!_acted[i + 1])
-                    continue;
-                Store::OwnedPet const* before = journal->Pet(team[i].ownedPetId);
-                bool const below = before && before->level < maxLevel;
-                std::optional<Store::XpGain> const gain =
-                    journal->GrantXp(team[i].ownedPetId, static_cast<uint8_t>(_enemyLevel), now);
-                if (!gain)
-                    continue;
-                if (below)
+                if (!_eng.captured.empty())
+                    return;
+                uint8_t const enemyLevel = static_cast<uint8_t>(_eng.Team(Side::E).front().level);
+                for (size_t participant : participants)
                 {
-                    _world.Flush(*journal);
-                    _battles.SendJournalPet(_character, *journal, *journal->Pet(team[i].ownedPetId), now);
+                    Engine::Pet const& battlePet = team[participant];
+                    Store::OwnedPet const* before = journal->Pet(battlePet.ownedPetId);
+                    bool const below = before && before->level < maxLevel;
+                    std::optional<Store::XpGain> const gain = journal->GrantXp(battlePet.ownedPetId, enemyLevel, now);
+                    if (gain)
+                        Awarded(*journal, battlePet, *gain, gain->gained, below, now, leveled);
                 }
-                Direct("pbt", "xp", team[i].name + "," + std::to_string(gain->gained) + "," +
-                    std::to_string(gain->level) + "," + std::to_string(gain->levelsGained));
-                if (gain->levelsGained > 0)
-                    leveled = true;
+                return;
             }
-            return leveled;
+
+            uint32_t encounterXp = 0;
+            for (size_t enemy = 0; enemy < _eng.Team(Side::E).size(); ++enemy)
+                if (_enemyDefeated[enemy + 1])
+                    for (size_t participant : participants)
+                        if (Store::OwnedPet const* pet = journal->Pet(team[participant].ownedPetId))
+                            encounterXp += Store::XpReward(_catalog, pet->level,
+                                static_cast<uint8_t>(_eng.Team(Side::E)[enemy].level));
+            uint32_t const share = encounterXp / static_cast<uint32_t>(participants.size());
+            uint32_t remainder = encounterXp % static_cast<uint32_t>(participants.size());
+
+            for (size_t participant : participants)
+            {
+                Engine::Pet const& battlePet = team[participant];
+                Store::OwnedPet const* before = journal->Pet(battlePet.ownedPetId);
+                if (!before)
+                    continue;
+                bool const below = before->level < maxLevel;
+                uint32_t const petXp = share + (remainder ? 1 : 0);
+                if (remainder)
+                    --remainder;
+                std::optional<Store::XpGain> const gain = journal->GrantXpAmount(battlePet.ownedPetId, petXp, now);
+                if (gain)
+                    Awarded(*journal, battlePet, *gain, petXp, below, now, leveled);
+            }
+        }
+
+        void Awarded(Store::Journal& journal, Engine::Pet const& battlePet, Store::XpGain const& gain, uint32_t shown,
+            bool below, uint32_t now, bool& leveled)
+        {
+            if (below)
+            {
+                _world.Flush(journal);
+                _battles.SendJournalPet(_character, journal, *journal.Pet(battlePet.ownedPetId), now);
+            }
+            Direct("pbt", "xp", battlePet.name + "," + std::to_string(shown) + "," + std::to_string(gain.level) + "," +
+                std::to_string(gain.levelsGained));
+            if (gain.levelsGained > 0)
+                leveled = true;
         }
 
         std::optional<std::string> Legal(std::string const& command) const
@@ -774,15 +947,21 @@ namespace CoAPetBattles::Battle
         Engine::Catalog const& _catalog;
         uint64_t _character;
         Engine::Battle _eng;
-        double _enemyLevel;
+        uint32_t _boss = 0;
         bool _over = false;
         bool _waiting = false;
         std::string _turn;
         uint32_t _lastAct = 0;
         std::array<uint64_t, 2> _handles { 0, 0 };
+        std::array<int32_t, 2> _shownIdx { 0, 0 };
         std::array<uint64_t, 2> _spawnOrder { 0, 0 };
+        std::optional<uint32_t> _logSpell;
+        std::optional<std::pair<size_t, int32_t>> _logActor;
+        std::map<std::pair<size_t, int32_t>, std::pair<size_t, int32_t>> _lastHitBy;
+        std::map<std::pair<size_t, int32_t>, double> _hpSeen;
         uint64_t _spawns = 0;
         std::array<bool, 8> _acted {};
+        std::array<bool, 8> _enemyDefeated {};
         std::optional<double> _vis;
         bool _ranged = false;
         std::array<bool, 2> _lunged { false, false };
@@ -901,6 +1080,27 @@ namespace CoAPetBattles::Battle
         return false;
     }
 
+    Engine::Pet BuildEnemy(Engine::Catalog const& catalog, EnemySpec const& enemy, Engine::Rng& rng)
+    {
+        std::optional<std::array<int32_t, 3>> const picks = enemy.boss
+            ? std::optional<std::array<int32_t, 3>>(std::array<int32_t, 3> { 1, 1, 1 }) : std::nullopt;
+        Engine::Pet pet = Engine::NewPet(catalog, enemy.species, enemy.level, picks, rng, enemy.quality,
+            std::nullopt, enemy.breed);
+        if (enemy.display)
+            pet.display = enemy.display;
+        if (!enemy.boss)
+            return pet;
+        pet.noTrap = true;
+        pet.damageScale = enemy.damageMultiplier;
+        if (enemy.healthMultiplier != 1)
+        {
+            pet.max = std::max(1.0, std::floor(pet.max * enemy.healthMultiplier + 0.5));
+            pet.baseMax = std::max(1.0, std::floor(pet.baseMax * enemy.healthMultiplier + 0.5));
+            pet.hp = pet.max;
+        }
+        return pet;
+    }
+
     bool Battles::Start(uint64_t character, std::optional<std::vector<EnemySpec>> enemies)
     {
         auto const old = _sessions.find(character);
@@ -956,17 +1156,16 @@ namespace CoAPetBattles::Battle
         double sum = 0;
         for (Engine::Pet const& pet : mine)
             sum += pet.level;
-        double level = std::max(1.0, std::floor(sum / static_cast<double>(mine.size()) + 0.5));
+        double const level = std::max(1.0, std::floor(sum / static_cast<double>(mine.size()) + 0.5));
         std::vector<Engine::Pet> theirs;
+        uint32_t boss = 0;
         if (enemies)
         {
-            level = enemies->front().level;
             for (EnemySpec const& enemy : *enemies)
             {
-                theirs.push_back(Engine::NewPet(*_catalog, enemy.species, enemy.level, std::nullopt, _rng,
-                    enemy.quality, std::nullopt, enemy.breed));
-                if (enemy.display)
-                    theirs.back().display = enemy.display;
+                theirs.push_back(BuildEnemy(*_catalog, enemy, _rng));
+                if (enemy.boss)
+                    boss = enemy.boss;
             }
         }
         else
@@ -979,7 +1178,8 @@ namespace CoAPetBattles::Battle
                 theirs.push_back(Engine::NewPet(*_catalog, species, level, std::nullopt, _rng, quality, std::nullopt));
             }
         }
-        auto session = std::make_shared<Session>(*this, character, std::move(mine), std::move(theirs), level);
+        auto session = std::make_shared<Session>(*this, character, std::move(mine), std::move(theirs));
+        session->SetBoss(boss);
         for (Side side : { Side::P, Side::E })
             for (Engine::Pet& pet : session->Eng().Team(side))
             {

@@ -9,7 +9,16 @@ namespace CoAPetBattles::Fixtures
     {
         std::filesystem::path Directory()
         {
-            return std::filesystem::path(__FILE__).parent_path() / "fixtures";
+            std::filesystem::path const relative = std::filesystem::path(__FILE__).parent_path() / "fixtures";
+            if (relative.is_absolute())
+                return relative;
+            for (std::filesystem::path base = std::filesystem::current_path(); ; base = base.parent_path())
+            {
+                if (std::filesystem::is_directory(base / relative))
+                    return base / relative;
+                if (base == base.parent_path())
+                    return relative;
+            }
         }
 
         std::vector<std::string> ReadLines(std::string const& name)
@@ -130,6 +139,12 @@ namespace CoAPetBattles::Fixtures
         for (std::string const& line : ReadLines("pet_data.txt"))
             AddRow(data, SplitLine(line));
         return data;
+    }
+
+    void AddFixture(DataSet& data, std::string const& name)
+    {
+        for (std::string const& line : ReadLines(name))
+            AddRow(data, SplitLine(line));
     }
 
     std::vector<TraceBattle> LoadTraces()

@@ -1,0 +1,375 @@
+{
+  "schema": 1,
+  "name": "Pet battles: every Molten Core boss leaves a boss pet when its encounter completes",
+  "contract": [
+    "Boss pets for the nine Molten Core bosses after Lucifron. Completing each encounter (.instance",
+    "setbossstate, the SetBossState path a kill takes) spawns its boss pet: the seven bosses with a creature",
+    "spawn at that spawn; Majordomo Executus, summoned and alive when his encounter completes, at his home",
+    "position; Ragnaros, a summoned boss (here a scenario summon), at his home position. Challenging the",
+    "Ragnaros pet starts a boss battle and uses it up. Lucifron's own flow is pet-battles-boss-lucifron."
+  ],
+  "vanity_ownership": {
+    "unlock_all": false
+  },
+  "location": {
+    "map": 409,
+    "x": 930.0,
+    "y": -925.0,
+    "z": -189.9,
+    "o": 3.1,
+    "ignore_access": true
+  },
+  "players": [
+    {
+      "id": "gm",
+      "race": 1,
+      "class": 1,
+      "level": 60,
+      "security": 2
+    }
+  ],
+  "timeout_ms": 180000,
+  "steps": [
+    {
+      "action": "set_phase",
+      "label": "boss pets live in the normal world phase",
+      "actor": "gm",
+      "value": 1
+    },
+    {
+      "action": "command",
+      "actor": "gm",
+      "command": ".gm on"
+    },
+    {
+      "action": "command",
+      "actor": "gm",
+      "command": ".petbattle grant 69 25 4"
+    },
+    {
+      "action": "command",
+      "actor": "gm",
+      "command": ".petbattle grant 299 25 4"
+    },
+    {
+      "action": "command",
+      "actor": "gm",
+      "command": ".petbattle grant 7380 25 4"
+    },
+    {
+      "action": "wait",
+      "ms": 500
+    },
+    {
+      "action": "command",
+      "actor": "gm",
+      "command": ".instance setbossstate 1 3"
+    },
+    {
+      "action": "command",
+      "actor": "gm",
+      "command": ".instance setbossstate 2 3"
+    },
+    {
+      "action": "command",
+      "actor": "gm",
+      "command": ".instance setbossstate 3 3"
+    },
+    {
+      "action": "command",
+      "actor": "gm",
+      "command": ".instance setbossstate 4 3"
+    },
+    {
+      "action": "command",
+      "actor": "gm",
+      "command": ".instance setbossstate 5 3"
+    },
+    {
+      "action": "command",
+      "actor": "gm",
+      "command": ".instance setbossstate 6 3"
+    },
+    {
+      "action": "command",
+      "actor": "gm",
+      "command": ".instance setbossstate 7 3"
+    },
+    {
+      "action": "wait",
+      "ms": 1500
+    },
+    {
+      "action": "command",
+      "actor": "gm",
+      "command": ".petbattle boss"
+    },
+    {
+      "action": "wait",
+      "ms": 300
+    },
+    {
+      "action": "assert",
+      "label": "Magmadar's boss pet waits at his creature spawn",
+      "actor": "gm",
+      "metric": "system_message_contains",
+      "text": "11982 waiting",
+      "equals": 1
+    },
+    {
+      "action": "assert",
+      "label": "Magmadar's boss pet uses his spawn point",
+      "actor": "gm",
+      "metric": "system_message_contains",
+      "text": "at 1144 -1020 -185",
+      "equals": 1
+    },
+    {
+      "action": "assert",
+      "label": "Gehennas's boss pet waits at his creature spawn",
+      "actor": "gm",
+      "metric": "system_message_contains",
+      "text": "12259 waiting",
+      "equals": 1
+    },
+    {
+      "action": "assert",
+      "label": "Gehennas's boss pet uses his spawn point",
+      "actor": "gm",
+      "metric": "system_message_contains",
+      "text": "at 898 -545 -203",
+      "equals": 1
+    },
+    {
+      "action": "assert",
+      "label": "Garr's boss pet waits at his creature spawn",
+      "actor": "gm",
+      "metric": "system_message_contains",
+      "text": "12057 waiting",
+      "equals": 1
+    },
+    {
+      "action": "assert",
+      "label": "Garr's boss pet uses his spawn point",
+      "actor": "gm",
+      "metric": "system_message_contains",
+      "text": "at 691 -498 -214",
+      "equals": 1
+    },
+    {
+      "action": "assert",
+      "label": "Shazzrah's boss pet waits at his creature spawn",
+      "actor": "gm",
+      "metric": "system_message_contains",
+      "text": "12264 waiting",
+      "equals": 1
+    },
+    {
+      "action": "assert",
+      "label": "Shazzrah's boss pet uses his spawn point",
+      "actor": "gm",
+      "metric": "system_message_contains",
+      "text": "at 587 -801 -205",
+      "equals": 1
+    },
+    {
+      "action": "assert",
+      "label": "Baron Geddon's boss pet waits at his creature spawn",
+      "actor": "gm",
+      "metric": "system_message_contains",
+      "text": "12056 waiting",
+      "equals": 1
+    },
+    {
+      "action": "assert",
+      "label": "Baron Geddon's boss pet uses his spawn point",
+      "actor": "gm",
+      "metric": "system_message_contains",
+      "text": "at 747 -981 -178",
+      "equals": 1
+    },
+    {
+      "action": "assert",
+      "label": "Sulfuron Harbinger's boss pet waits at his creature spawn",
+      "actor": "gm",
+      "metric": "system_message_contains",
+      "text": "12098 waiting",
+      "equals": 1
+    },
+    {
+      "action": "assert",
+      "label": "Sulfuron Harbinger's boss pet uses his spawn point",
+      "actor": "gm",
+      "metric": "system_message_contains",
+      "text": "at 601 -1179 -195",
+      "equals": 1
+    },
+    {
+      "action": "assert",
+      "label": "Golemagg's boss pet waits at his creature spawn",
+      "actor": "gm",
+      "metric": "system_message_contains",
+      "text": "11988 waiting",
+      "equals": 1
+    },
+    {
+      "action": "assert",
+      "label": "Golemagg's boss pet uses his spawn point",
+      "actor": "gm",
+      "metric": "system_message_contains",
+      "text": "at 793 -998 -206",
+      "equals": 1
+    },
+    {
+      "action": "command",
+      "actor": "gm",
+      "command": ".go xyz 742 -1170 -120 409"
+    },
+    {
+      "action": "wait",
+      "ms": 1500
+    },
+    {
+      "action": "command",
+      "actor": "gm",
+      "command": ".instance setbossstate 0 3"
+    },
+    {
+      "action": "wait",
+      "ms": 2000
+    },
+    {
+      "action": "command",
+      "actor": "gm",
+      "command": ".instance setbossstate 8 3"
+    },
+    {
+      "action": "wait",
+      "ms": 1500
+    },
+    {
+      "action": "command",
+      "actor": "gm",
+      "command": ".petbattle boss"
+    },
+    {
+      "action": "wait",
+      "ms": 300
+    },
+    {
+      "action": "assert",
+      "label": "Majordomo's boss pet waits at his summon position although he never dies",
+      "actor": "gm",
+      "metric": "system_message_contains",
+      "text": "12018 waiting",
+      "equals": 1
+    },
+    {
+      "action": "assert",
+      "label": "Majordomo's boss pet uses his home position",
+      "actor": "gm",
+      "metric": "system_message_contains",
+      "text": "at 742 -1181 -120",
+      "equals": 1
+    },
+    {
+      "action": "command",
+      "actor": "gm",
+      "command": ".go xyz 830 -820 -229 409"
+    },
+    {
+      "action": "wait",
+      "ms": 1500
+    },
+    {
+      "action": "summon",
+      "label": "a summoned Ragnaros stands in his lair",
+      "actor": "gm",
+      "as": "ragnaros",
+      "entry": 11502,
+      "distance": 5
+    },
+    {
+      "action": "wait",
+      "ms": 1000
+    },
+    {
+      "action": "command",
+      "actor": "gm",
+      "command": ".instance setbossstate 9 3"
+    },
+    {
+      "action": "wait",
+      "ms": 1500
+    },
+    {
+      "action": "command",
+      "actor": "gm",
+      "command": ".petbattle boss"
+    },
+    {
+      "action": "wait",
+      "ms": 300
+    },
+    {
+      "action": "assert",
+      "label": "Ragnaros' boss pet waits at the summoned boss's home position",
+      "actor": "gm",
+      "metric": "system_message_contains",
+      "text": "11502 waiting",
+      "equals": 1
+    },
+    {
+      "action": "command",
+      "actor": "gm",
+      "command": ".petbattle bosschallenge"
+    },
+    {
+      "action": "wait",
+      "ms": 3500
+    },
+    {
+      "action": "command",
+      "actor": "gm",
+      "command": ".petbattle state"
+    },
+    {
+      "action": "wait",
+      "ms": 300
+    },
+    {
+      "action": "assert",
+      "label": "the Ragnaros boss battle runs",
+      "actor": "gm",
+      "metric": "system_message_contains",
+      "text": "Pet battle: active, stand-ins 2",
+      "equals": 1
+    },
+    {
+      "action": "command",
+      "actor": "gm",
+      "command": ".petbattle boss"
+    },
+    {
+      "action": "wait",
+      "ms": 300
+    },
+    {
+      "action": "assert",
+      "label": "the challenge used the Ragnaros boss pet up",
+      "actor": "gm",
+      "metric": "system_message_contains",
+      "text": "11502 used",
+      "equals": 1
+    },
+    {
+      "action": "command",
+      "actor": "gm",
+      "command": ".petbattle send pbt|quit"
+    },
+    {
+      "action": "wait",
+      "ms": 2500
+    }
+  ]
+}

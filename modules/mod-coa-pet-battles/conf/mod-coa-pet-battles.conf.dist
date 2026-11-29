@@ -48,9 +48,8 @@ CoAPetBattles.Wild.AwayGraceSeconds = 60
 CoAPetBattles.Wild.MoveRescan = 25
 CoAPetBattles.Wild.RescanIdleSeconds = 45
 
-# Players challenge a wild pet within TalkRange yards. Wild pets up to SoloMaxLevel fight alone.
+# Players challenge one wild pet at a time within TalkRange yards.
 CoAPetBattles.Wild.TalkRange = 12
-CoAPetBattles.Wild.SoloMaxLevel = 2
 
 # Placement: a random spot SpotMin to SpotMax yards from the seeding creature on ground within MaxHeightDifference
 # yards of its height, up to Tries attempts, otherwise FallbackDistance yards away. Wild pets wander Wander yards.
@@ -60,3 +59,15 @@ CoAPetBattles.Wild.MaxHeightDifference = 2.5
 CoAPetBattles.Wild.Tries = 8
 CoAPetBattles.Wild.FallbackDistance = 3
 CoAPetBattles.Wild.Wander = 3
+
+# Boss pets: when a dungeon or raid encounter with a coa_pet_boss row completes, a battle-pet version of the boss
+# appears at the boss's spawn point until the first challenge or the instance reset. 0 turns them off.
+# HealthMultiplier and DamageMultiplier scale every boss pet (positive numbers; a per-boss value in coa_pet_boss wins).
+CoAPetBattles.Boss.Enable = 1
+CoAPetBattles.Boss.HealthMultiplier = 1
+CoAPetBattles.Boss.DamageMultiplier = 1
+
+# Combat log: battle hits, damage-over-time ticks, heals, dodges and misses, and deaths appear in the battling
+# player's combat log, with the stand-ins as source and target and each ability's visual spell as the spell.
+# 0 turns it off.
+CoAPetBattles.CombatLog.Enable = 1

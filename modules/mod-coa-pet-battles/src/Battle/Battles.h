@@ -36,6 +36,20 @@ namespace CoAPetBattles::Battle
         uint64_t character = 0;
     };
 
+    enum class LogKind { Damage, Periodic, Heal, Miss, Kill };
+
+    struct CombatLogEntry
+    {
+        LogKind kind = LogKind::Damage;
+        uint64_t source = 0;
+        uint64_t target = 0;
+        uint32_t spell = 0;
+        uint32_t amount = 0;
+        uint32_t overkill = 0;
+        bool crit = false;
+        bool dodge = false;
+    };
+
     class World
     {
     public:
@@ -76,6 +90,8 @@ namespace CoAPetBattles::Battle
         virtual void Suppress(uint64_t character, bool on) = 0;
         virtual uint32_t SweepStandIns(uint64_t character, float yards) = 0;
         virtual void Refused(uint64_t, std::string const&) { }
+        virtual void BossVictory(uint64_t, uint32_t) { }
+        virtual void Log(uint64_t, CombatLogEntry const&) { }
     };
 
     struct EnemySpec
@@ -85,9 +101,20 @@ namespace CoAPetBattles::Battle
         double quality = 1;
         uint32_t display = 0;
         uint8_t breed = 0;
+        uint32_t boss = 0;
+        double healthMultiplier = 1;
+        double damageMultiplier = 1;
     };
 
+    Engine::Pet BuildEnemy(Engine::Catalog const& catalog, EnemySpec const& enemy, Engine::Rng& rng);
+
     class Session;
+
+    enum class XpRule
+    {
+        Encounter,
+        Upstream,
+    };
 
     class Battles
     {
@@ -113,6 +140,8 @@ namespace CoAPetBattles::Battle
         Engine::Rng& GetRng() { return _rng; }
         std::shared_ptr<Engine::Catalog const> GetCatalog() const { return _catalog; }
         PetScale const& GetScale() const { return _scale; }
+        XpRule GetXpRule() const { return _xpRule; }
+        void SetXpRule(XpRule rule) { _xpRule = rule; }
         bool UsesOwnedIds(uint64_t character) const { return _ownedIdClients.contains(character); }
         void SendJournalPet(uint64_t character, Store::Journal const& journal, Store::OwnedPet const& pet,
             uint32_t now);
@@ -131,6 +160,7 @@ namespace CoAPetBattles::Battle
         World& _world;
         Scheduler& _scheduler;
         Engine::Rng& _rng;
+        XpRule _xpRule = XpRule::Encounter;
         std::set<uint64_t> _ownedIdClients;
         std::map<uint64_t, std::shared_ptr<Session>> _sessions;
         std::multimap<uint64_t, std::weak_ptr<Session>> _lingering;

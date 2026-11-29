@@ -1421,18 +1421,6 @@ bool ManastormDataStore::LoadUnlocks()
             continue;
         }
 
-        // Disabled segments retain their SQL gates without becoming playable.
-        // An enabled but invalid segment is still a configuration error.
-        if (definition.Kind == ManastormUnlockKind::Introduction)
-        {
-            if (fields[9].Get<bool>())
-                definition.TrackMask &= ~ManastormTrackBits::Normal;
-            if (fields[10].Get<bool>())
-                definition.TrackMask &= ~ManastormTrackBits::Endgame;
-            if (!definition.TrackMask)
-                continue;
-        }
-
         if (definition.Kind ==
             ManastormUnlockKind::Direct)
         {
@@ -1465,46 +1453,56 @@ bool ManastormDataStore::LoadUnlocks()
         if (definition.TrackMask &
             ManastormTrackBits::Normal)
         {
-            ManastormSegment const* intro =
-                GetSegmentById(
-                    definition.IntroSegmentId);
-
-            if (!intro ||
-                intro->Difficulty != 0)
+            if (fields[9].Get<bool>())
+                definition.TrackMask &= ~ManastormTrackBits::Normal;
+            else
             {
-                LOG_ERROR(
-                    LOG_FILTER,
-                    "Invalid Manastorm unlock {}: "
-                    "normal intro segment {} must be an enabled "
-                    "difficulty-0 Manastorm segment.",
-                    definition.UnlockId,
-                    definition.IntroSegmentId);
+                ManastormSegment const* intro =
+                    GetSegmentById(
+                        definition.IntroSegmentId);
 
-                valid = false;
-                continue;
+                if (!intro ||
+                    intro->Difficulty != 0)
+                {
+                    LOG_ERROR(
+                        LOG_FILTER,
+                        "Invalid Manastorm unlock {}: "
+                        "normal intro segment {} must be an enabled "
+                        "difficulty-0 Manastorm segment.",
+                        definition.UnlockId,
+                        definition.IntroSegmentId);
+
+                    valid = false;
+                    continue;
+                }
             }
         }
 
         if (definition.TrackMask &
             ManastormTrackBits::Endgame)
         {
-            ManastormSegment const* intro =
-                GetSegmentById(
-                    definition.EndgameIntroSegmentId);
-
-            if (!intro ||
-                intro->Difficulty != 2)
+            if (fields[10].Get<bool>())
+                definition.TrackMask &= ~ManastormTrackBits::Endgame;
+            else
             {
-                LOG_ERROR(
-                    LOG_FILTER,
-                    "Invalid Manastorm unlock {}: "
-                    "end-game intro segment {} must be an enabled "
-                    "difficulty-2 Manastorm segment.",
-                    definition.UnlockId,
-                    definition.EndgameIntroSegmentId);
+                ManastormSegment const* intro =
+                    GetSegmentById(
+                        definition.EndgameIntroSegmentId);
 
-                valid = false;
-                continue;
+                if (!intro ||
+                    intro->Difficulty != 2)
+                {
+                    LOG_ERROR(
+                        LOG_FILTER,
+                        "Invalid Manastorm unlock {}: "
+                        "end-game intro segment {} must be an enabled "
+                        "difficulty-2 Manastorm segment.",
+                        definition.UnlockId,
+                        definition.EndgameIntroSegmentId);
+
+                    valid = false;
+                    continue;
+                }
             }
         }
 
@@ -1589,9 +1587,7 @@ bool ManastormDataStore::LoadUnlockTriggers()
     QueryResult result =
         WorldDatabase.Query(
             "SELECT "
-            "`unlock_id`, "
-            "`track`, "
-            "`trigger_depth` "
+            "`unlock_id`, `track`, `trigger_depth` "
             "FROM `manastorm_unlock_trigger` "
             "WHERE `enabled` = 1 "
             "ORDER BY `unlock_id`, `track`");
@@ -1687,18 +1683,31 @@ bool ManastormDataStore::LoadUnlockTriggers()
                     GetSegmentById(
                         introSegmentId);
 
-                if (!intro ||
-                    intro->Difficulty !=
-                        expectedDifficulty)
+                if (!intro)
+                {
+                    LOG_ERROR(
+                        LOG_FILTER,
+                        "Manastorm unlock {} track {} references missing "
+                        "intro segment {}.",
+                        unlockId,
+                        uint32(track),
+                        introSegmentId);
+
+                    valid = false;
+                    continue;
+                }
+
+                if (intro->Difficulty != expectedDifficulty)
                 {
                     LOG_ERROR(
                         LOG_FILTER,
                         "Manastorm unlock {} track {} requires "
-                        "difficulty-{} intro segment; configured segment={}.",
+                        "difficulty-{} intro segment; configured segment {} has difficulty {}.",
                         unlockId,
                         uint32(track),
                         uint32(expectedDifficulty),
-                        introSegmentId);
+                        introSegmentId,
+                        uint32(intro->Difficulty));
 
                     valid = false;
                     continue;
@@ -1763,7 +1772,7 @@ bool ManastormDataStore::LoadUnlockTriggers()
     for (auto const& pair :
         _unlocks)
     {
-        if (!pair.second.Triggers.empty())
+        if (!pair.second.TrackMask || !pair.second.Triggers.empty())
             continue;
 
         LOG_ERROR(
@@ -1989,7 +1998,7 @@ bool ManastormDataStore::LoadUnlockGrants()
     for (auto const& pair :
         _unlocks)
     {
-        if (!pair.second.Grants.empty())
+        if (!pair.second.TrackMask || !pair.second.Grants.empty())
             continue;
 
         LOG_ERROR(

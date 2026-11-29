@@ -14,19 +14,6 @@
 
 namespace
 {
-constexpr uint32 SEGMENT_MOLTEN_CORE_LUCIFRON = 608;
-constexpr uint32 SEGMENT_MOLTEN_CORE_GOLEMAGG = 615;
-constexpr uint32 SEGMENT_MOLTEN_CORE_RAGNAROS = 670;
-
-bool IsDisabledManastormMoltenCoreSegment(uint32 segmentId)
-{
-    return (segmentId >= SEGMENT_MOLTEN_CORE_LUCIFRON && segmentId <= SEGMENT_MOLTEN_CORE_GOLEMAGG) ||
-        segmentId == SEGMENT_MOLTEN_CORE_RAGNAROS;
-}
-}
-
-namespace
-{
 constexpr char const* LOG_FILTER =
     "module.manastorm.endless";
 
@@ -373,8 +360,7 @@ bool ManastormProgression::LoadSnapshot(
                 switch (grant.Type)
                 {
                 case ManastormUnlockGrantType::Segment:
-                    if (!IsDisabledManastormMoltenCoreSegment(grant.ContentId))
-                        snapshot.UnlockedSegmentIds.insert(grant.ContentId);
+                    snapshot.UnlockedSegmentIds.insert(grant.ContentId);
                     break;
 
                 case ManastormUnlockGrantType::Affix:
@@ -440,6 +426,9 @@ bool ManastormProgression::LoadSnapshot(
 
             return false;
         }
+
+        if (!(unlock->TrackMask & trackBit))
+            return true;
 
         uint32 const triggerDepth =
             unlock->GetTriggerDepthForTrack(
@@ -548,6 +537,7 @@ bool ManastormProgression::RecordStageCompletion(
                     .Get<uint32>();
         }
 
+        uint32 staleUnlockId = 0;
         uint32 completedUnlockId = 0;
         uint32 completionMessageId = 0;
 
@@ -573,7 +563,12 @@ bool ManastormProgression::RecordStageCompletion(
                 ? pendingUnlock->EndgameIntroSegmentId
                 : pendingUnlock->IntroSegmentId;
 
-            if (pendingIntroSegmentId &&
+            if (!(pendingUnlock->TrackMask & trackBit))
+            {
+                staleUnlockId = pendingUnlockId;
+                pendingUnlockId = 0;
+            }
+            else if (pendingIntroSegmentId &&
                 pendingIntroSegmentId ==
                     run.GetSegment().SegmentId)
             {
@@ -673,6 +668,10 @@ bool ManastormProgression::RecordStageCompletion(
                 characterGuid,
                 completedUnlockId);
 
+        }
+
+        if (uint32 const clearedUnlockId = completedUnlockId ? completedUnlockId : staleUnlockId)
+        {
             transaction->Append(
                 "DELETE FROM "
                 "`character_manastorm_pending_unlock` "
@@ -683,7 +682,7 @@ bool ManastormProgression::RecordStageCompletion(
                 characterGuid,
                 uint32(uint8(run.GetMode())),
                 uint32(trackBit),
-                completedUnlockId);
+                clearedUnlockId);
         }
 
         uint32 const recordedDepth =

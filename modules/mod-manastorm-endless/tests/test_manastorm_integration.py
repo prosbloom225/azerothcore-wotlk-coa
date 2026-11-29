@@ -18,6 +18,7 @@ spec.loader.exec_module(prepare)
 
 
 class IntegrationTests(unittest.TestCase):
+
     def test_molten_core_encounters_are_disabled_in_manastorm(self):
         migration = ROOT / "data/sql/updates/pending_db_world/rev_1795965588326982349_manastorm_disable_molten_core.sql"
         sql = migration.read_text(encoding="utf-8")
@@ -25,9 +26,24 @@ class IntegrationTests(unittest.TestCase):
         self.assertIn("`segment_id` IN (608, 609, 610, 611, 612, 613, 614, 615, 670)", sql)
         self.assertIn("`enabled` = 0", sql)
         progression = (MODULE / "src/ManastormProgression.cpp").read_text(encoding="utf-8")
-        self.assertIn("IsDisabledManastormMoltenCoreSegment(grant.ContentId)", progression)
+        self.assertIn("snapshot.UnlockedSegmentIds.insert(grant.ContentId)", progression)
         loader = (MODULE / "src/mod_manastorm_endless_loader.cpp").read_text(encoding="utf-8")
         self.assertNotIn("AddSC_manastorm_molten_core_isolation", loader)
+        datastore = (MODULE / "src/ManastormDataStore.cpp").read_text(encoding="utf-8")
+        self.assertIn('"WHERE `enabled` = 1 "', datastore)
+        unlock_loader = datastore.split("bool ManastormDataStore::LoadUnlocks()", 1)[1].split(
+            "bool ManastormDataStore::LoadUnlockTriggers()", 1
+        )[0]
+        self.assertIn("definition.TrackMask &= ~ManastormTrackBits::Endgame", unlock_loader)
+        trigger_loader = datastore.split("bool ManastormDataStore::LoadUnlockTriggers()", 1)[1].split(
+            "bool ManastormDataStore::LoadUnlockGrants()", 1
+        )[0]
+        self.assertEqual(set(re.findall(r"fields\[(\d+)\]", trigger_loader)), {"0", "1", "2"})
+        self.assertLess(trigger_loader.index("if (!(unlock.TrackMask & track))"),
+                        trigger_loader.index("GetSegmentById("))
+        self.assertIn("if (!pair.second.TrackMask || !pair.second.Triggers.empty())", trigger_loader)
+        self.assertRegex(progression, r"if \(!\(unlock->TrackMask & trackBit\)\)\s+return true;")
+        self.assertRegex(progression, r"staleUnlockId = pendingUnlockId;\s+pendingUnlockId = 0;")
 
     def test_original_exports_unchanged(self):
         expected = {

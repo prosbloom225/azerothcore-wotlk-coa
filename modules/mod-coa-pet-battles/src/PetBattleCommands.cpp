@@ -9,6 +9,7 @@
 #include "PetBattleDataStore.h"
 #include "Player.h"
 #include "Store/PetJournalStore.h"
+#include "StringFormat.h"
 #include "Wild/WildPets.h"
 #include "WorldSession.h"
 #include <random>
@@ -76,6 +77,7 @@ namespace
                 { "journal", HandleJournal, SEC_GAMEMASTER, Console::No },
                 { "grant", HandleGrant, SEC_GAMEMASTER, Console::No },
                 { "xp", HandleXp, SEC_GAMEMASTER, Console::No },
+                { "level", HandleLevel, SEC_GAMEMASTER, Console::No },
                 { "health", HandleHealth, SEC_GAMEMASTER, Console::No },
                 { "heal", HandleHeal, SEC_GAMEMASTER, Console::No },
                 { "picks", HandlePicks, SEC_GAMEMASTER, Console::No },
@@ -86,6 +88,7 @@ namespace
                 { "state", HandleState, SEC_GAMEMASTER, Console::No },
                 { "wild", HandleWild, SEC_GAMEMASTER, Console::No },
                 { "follower", HandleFollower, SEC_GAMEMASTER, Console::No },
+                { "ally", HandleAlly, SEC_GAMEMASTER, Console::No },
                 { "challenge", HandleChallenge, SEC_GAMEMASTER, Console::No },
                 { "boss", HandleBoss, SEC_GAMEMASTER, Console::No },
                 { "bosschallenge", HandleBossChallenge, SEC_GAMEMASTER, Console::No },
@@ -181,6 +184,23 @@ namespace
             sPetJournals->Flush(*target->journal);
             handler->SendSysMessage(SpeciesName(species) + " gains " + std::to_string(gain->gained) + " xp, now L" +
                 std::to_string(gain->level));
+            return true;
+        }
+
+        static bool HandleLevel(ChatHandler* handler, uint32 species, uint8 level)
+        {
+            std::optional<Target> target = JournalOf(handler);
+            if (!target)
+                return false;
+            uint32_t const petId = target->journal->PetIdForSpecies(species);
+            std::optional<uint8_t> const set = target->journal->SetLevel(petId, level);
+            if (!set)
+            {
+                handler->SendErrorMessage("not owned", false);
+                return false;
+            }
+            sPetJournals->Flush(*target->journal);
+            handler->SendSysMessage(SpeciesName(species) + " is now L" + std::to_string(*set));
             return true;
         }
 
@@ -347,6 +367,21 @@ namespace
             else
                 handler->SendSysMessage("Follower: " + std::to_string(species) + " " +
                     (sPetBattles->Followers().Out(character) ? "out" : "hidden"));
+            return true;
+        }
+
+        static bool HandleAlly(ChatHandler* handler)
+        {
+            Player* player = handler->getSelectedPlayerOrSelf();
+            if (!player)
+                return false;
+            uint64_t const character = player->GetGUID().GetCounter();
+            Journal const* journal = sPetJournals->For(player);
+            uint32_t const species = journal ? journal->SpeciesForPet(sPetBattles->Followers().Follower(character)) : 0;
+            CoAPetBattles::Ally::AllyStatus const status = sPetBattles->Allies().Status(character);
+            handler->SendSysMessage(Acore::StringFormat("Ally: {} ilvl {:.1f} dps {:.0f} heal/point {:.2f} target {}",
+                species ? std::to_string(species) : std::string("none"), status.itemLevel, status.dps,
+                status.healPerPoint, status.target ? ObjectGuid(*status.target).ToString() : std::string("none")));
             return true;
         }
 

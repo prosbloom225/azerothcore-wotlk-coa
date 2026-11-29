@@ -60,7 +60,8 @@ and the active team. Playerbot sessions get no journal.
   when its revision is newer than the stored row. A stored pet that no longer fits the data stays in the database,
   still counts as owned and is hidden until the data fits again. Deleting the account deletes its rows.
 - **GM commands** (selected player or self): `.petbattle journal`, `grant <species> [level] [quality]`,
-  `xp <species> <enemyLevel>`, `health <species> <hp>`, `heal`, `picks <species> <a1> <a2> <a3>`,
+  `xp <species> <enemyLevel>`, `level <species> <level>` (sets an owned pet's level, 1 to the maximum, with no XP
+  and full health), `health <species> <hp>`, `heal`, `picks <species> <a1> <a2> <a3>`,
   `team <n> <s1> <s2> <s3>`, `team active <n>` and `reload` (reads the journal back from the database).
 - Two characters of one account online at once share one journal; the gameplay harness gives every actor its own
   account, so that rule is covered by a unit test only.
@@ -106,6 +107,11 @@ numbers are `CoAPetBattles.Wild.*` settings with upstream's values as defaults.
 - **Challenge**: right-click within 12 yards; the pet's level follows the zone's mob-to-pet level range from the seeding
   creature's level. Each wild challenge is one-on-one. A started battle consumes the pet (an adopted critter despawns
   and respawns normally) and keeps that species away from the spot for 90 seconds.
+- **Player experience**: winning a wild battle, a capture included, gives the player the experience of a quest at
+  their level with the most common quest XP tier (QuestXP.dbc difficulty 5: 840 at level 10, 4,370 at 40, 9,310 at
+  59), through the quest rules: `Rate.XP.Quest`, quest-experience auras, challenge modes that drop bonus experience,
+  and nothing at the maximum level. Losses, forfeits, boss battles and `.petbattle fight` battles give none. The pet's
+  own level does not change the amount, so pet battling is a leveling path of its own.
 - **Minimap**: the addon receives `pbw|pets|<dx>,<dy>,<species>,<level>,<name>;...` once a second and `none` once
   when the last pet nearby is gone.
 - **Differences from upstream, by decision**: critters are adopted (upstream's adoption code exists but no species uses
@@ -140,6 +146,42 @@ numbers are `CoAPetBattles.Wild.*` settings with upstream's values as defaults.
   per 5 seconds; battles and new skins send their own records.
 - **Clean** (`pbt|clean`): ends a stuck battle without penalty and removes the player's orphaned stand-ins within 200
   yards.
+
+## Allies
+
+The summoned follower fights beside a level-60 owner (`Ally.*` settings). Once per 2-second round it uses its
+pet-battle kit (owned picks, level, quality) on the owner's target, while the owner is in combat and that target is a
+living, attackable enemy in combat with the owner or the owner's group; otherwise it follows. Enemies cannot select or
+attack it, and its damage and healing are dealt as the owner's, so threat and kill credit are the owner's. The owner's
+combat log shows the pet as the source and the ability's visual spell as the spell.
+
+- **Ability choice**: as the pet-battle AI does, the pet finishes a multi-round ability first, then picks at random
+  among its ready abilities, skipping a self-buff that is still running. While the owner is below
+  `Ally.HealBelowPercent` health the strongest ready heal comes first; above it, heal-only abilities are skipped.
+  Recasting a damage-over-time or debuff ability refreshes it. Abilities with no effect the ally carries over (crowd
+  control only, percent-of-health heals) are never picked. The follower is marked as created by its owner, so combat
+  meters such as Recount can credit it to the owner as a guardian.
+- **Movement**: a pet with any melee ability runs to its target and stays in melee range, as a hunter pet does; an
+  all-ranged pet keeps about 8 yards from it. A melee hit waits until the pet is in reach. Out of combat it follows
+  the owner again.
+- **Damage**: direct hits, ramping hits and damage-over-time auras. A level-25 rare pet averages `Ally.Dps` damage per
+  second at `Ally.AnchorItemLevel`, growing by `Ally.Growth` every `Ally.GrowthStep` owner item levels (2,500 at item
+  level 65, 3,000 at 72). Each kit is simulated over 100 seeded fights of 240 rounds, with base crit (5%, double
+  damage) and its damage buffs, to find the value of one damage point. Armor, resistances and absorbs reduce the hits.
+- **Healing**: point heals and heal-over-time auras heal the owner instead of the pet, only while the owner is below
+  `Ally.HealBelowPercent` health; a heal replaces that round's attack. One heal point restores `Ally.HealPoint` health
+  at the anchor item level on the same curve, for every pet (Healing Wave: 1,000 at item level 65).
+- **Buffs and debuffs** change only the pet's own hits: damage dealt, crit chance and accuracy on the pet; damage
+  taken and flat extra damage on its target.
+- **Scaling**: owner item level is the plain mean of the item levels in the 15 slots the core averages (no shirt,
+  tabard, off-hand or ranged slot), with an empty slot as 0 and an heirloom as 1. Lower level or quality pets do
+  `0.5 + 0.5 x (quality factor x level) / (0.70 x 25)` of that.
+- `.petbattle ally` prints the follower's species, the owner's item level, the pet's damage per second, health per heal
+  point and current target.
+
+Not yet carried over: crowd control (stuns, roots, blinds) and a PvP policy for it, pet-battle-only and defensive
+states, buffs and debuffs that other units would see, percent-of-health heals, pet ability names in the combat log,
+and allies for owners below level 60.
 
 ## Trying it: `.petbattle sim`
 

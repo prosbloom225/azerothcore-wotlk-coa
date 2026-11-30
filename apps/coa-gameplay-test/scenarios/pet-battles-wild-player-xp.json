@@ -121,7 +121,7 @@
     },
     {
       "action": "wait",
-      "ms": 3500
+      "ms": 9000
     },
     {
       "action": "command",

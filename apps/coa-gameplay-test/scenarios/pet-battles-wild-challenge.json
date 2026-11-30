@@ -2,9 +2,11 @@
   "schema": 1,
   "name": "Pet battles: challenging a wild pet starts a battle and consumes it",
   "contract": [
-    "Phase 4b. After the area fills, .petbattle challenge takes the menu path for the nearest wild pet (the GM is",
-    "moved beside it first). An Elwynn pet is level 1-2, so it fights alone; the battle starts with both",
-    "stand-ins. The scenarios enter the normal world phase (wild pets live there) and so run alone."
+    "Phase 4b. After the area fills, .petbattle challenge walks the GM along a path to the nearest wild",
+    "pet within 50 yards and takes the menu path once in talk range. An Elwynn pet is level 1-2, so it fights",
+    "alone; the battle starts with both stand-ins. The command is available to players: a security-0 player in",
+    "its own phase, where no wild pet lives, reaches the handler and is told no wild pet is within 50 yards. The",
+    "scenarios enter the normal world phase (wild pets live there) and so run alone."
   ],
   "timeout_ms": 180000,
   "vanity_ownership": {
@@ -23,9 +25,33 @@
       "class": 1,
       "level": 60,
       "security": 2
+    },
+    {
+      "id": "player",
+      "race": 1,
+      "class": 1,
+      "level": 20,
+      "security": 0
     }
   ],
   "steps": [
+    {
+      "action": "command",
+      "actor": "player",
+      "command": ".petbattle challenge"
+    },
+    {
+      "action": "wait",
+      "ms": 500
+    },
+    {
+      "action": "assert",
+      "label": "players may use the command",
+      "actor": "player",
+      "metric": "system_message_contains",
+      "text": "No wild pet within 50 yards.",
+      "equals": 1
+    },
     {
       "action": "set_phase",
       "label": "wild pets live in the normal world phase",
@@ -112,7 +138,7 @@
     },
     {
       "action": "wait",
-      "ms": 3500
+      "ms": 9000
     },
     {
       "action": "command",

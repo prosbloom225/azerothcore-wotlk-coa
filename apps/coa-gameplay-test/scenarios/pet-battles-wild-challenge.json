@@ -38,7 +38,8 @@
     {
       "action": "command",
       "actor": "player",
-      "command": ".petbattle challenge"
+      "command": ".petbattle challenge",
+      "rejected": true
     },
     {
       "action": "wait",

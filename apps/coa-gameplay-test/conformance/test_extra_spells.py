@@ -216,6 +216,33 @@ class SourceParsersTest(unittest.TestCase):
             with self.assertRaises(ExtraSpellsError):
                 trainer_spells(bad_root)
 
+    def test_trainer_sql_replay_resolves_aliased_select_filtered_by_skill_line(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = write_source_tree(
+                Path(tmp),
+                base_sql=(
+                    'INSERT INTO `trainer_spell` VALUES '
+                    '(900024, 4001, 10, 755, 0, 0, 0, 0, 20, 0),'
+                    '(900019, 4001, 10, 0, 0, 0, 0, 0, 20, 0);\n'
+                ),
+                pending_world={
+                    '2026_02_04_00_world.sql': (
+                        'UPDATE `trainer_spell` SET `ReqSkillLine` = 755 WHERE `TrainerId` = 900019;\n'
+                        'INSERT INTO `trainer_spell` (`TrainerId`, `SpellId`, `MoneyCost`, `ReqSkillLine`, '
+                        '`ReqSkillRank`)\n'
+                        'SELECT `grand_master`.`TrainerId`, 4002, 100000, 755, 450\n'
+                        'FROM `trainer_spell` AS `grand_master`\n'
+                        'WHERE `grand_master`.`SpellId` = 4001 AND `grand_master`.`ReqSkillLine` = 755;\n'
+                        'INSERT INTO `trainer_spell` (`TrainerId`, `SpellId`, `ReqLevel`)\n'
+                        'SELECT t.`TrainerId`, 4003, 7 FROM `trainer_spell` t WHERE t.`SpellId` = 4002;\n'
+                    ),
+                },
+            )
+            self.assertEqual(trainer_spells(root), {
+                24: {4001: 20, 4002: 0, 4003: 7},
+                19: {4001: 20, 4002: 0, 4003: 7},
+            })
+
     def test_importing_class_map_does_not_import_classes_module(self):
         script = (
             f'import sys; sys.path.insert(0, {str(HERE)!r}); '

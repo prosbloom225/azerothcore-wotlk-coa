@@ -21,7 +21,8 @@ TRAINER_CLASS_OFFSET = 900000
 TRAINER_SPELL_COLUMNS = ('TrainerId', 'SpellId', 'MoneyCost', 'ReqSkillLine', 'ReqSkillRank',
                          'ReqAbility1', 'ReqAbility2', 'ReqAbility3', 'ReqLevel', 'VerifiedBuild')
 TRAINER_COLUMNS_LOWER = frozenset(col.lower() for col in TRAINER_SPELL_COLUMNS)
-WHERE_COLUMNS = frozenset({'trainerid', 'spellid', 'reqlevel'})
+TRACKED_TRAINER_COLUMNS = ('ReqLevel', 'ReqSkillLine')
+WHERE_COLUMNS = frozenset({'trainerid', 'spellid'} | {col.lower() for col in TRACKED_TRAINER_COLUMNS})
 CAST_EVENTS = frozenset({'SPELL_CAST_SUCCESS', 'SPELL_CAST_START'})
 WHITESPACE = re.compile(r'\s+')
 CPP_INT = re.compile(r"(?P<digits>(?:0[xX][0-9a-fA-F']+|0[bB][01']+|[0-9][0-9']*))"
@@ -37,6 +38,7 @@ TRAINER_INSERT = re.compile(r'(?is)^(INSERT\s+(?:IGNORE\s+)?INTO|REPLACE\s+INTO)
 TRAINER_INSERT_SELECT = re.compile(
     r'(?is)^(INSERT\s+(?:IGNORE\s+)?INTO|REPLACE\s+INTO)\s+`?trainer_spell`?'
     r'\s*(?:\(([^)]*)\)\s*)?SELECT\s+(?:DISTINCT\s+)?(.*?)\s+FROM\s+`?trainer_spell`?'
+    r'(?:\s+(?:AS\s+)?(?!WHERE\b|LIMIT\b)`?([A-Za-z_][A-Za-z0-9_]*)`?)?'
     r'(?:\s+WHERE\s+(.*?))?(?:\s+LIMIT\s+(\d+))?\s*$')
 TRAINER_UPDATE = re.compile(r'(?is)^UPDATE\s+`?trainer_spell`?\s+SET\s+(.*?)(?:\s+WHERE\s+(.*))?$')
 TRAINER_ASSIGNMENT = re.compile(r'^\s*`?([A-Za-z_][A-Za-z0-9_]*)`?\s*=\s*(-?\d+)\s*$')
@@ -261,7 +263,20 @@ def eval_where(node, row: dict[str, int]) -> bool:
     return eval_where(node[1], row) or eval_where(node[2], row)
 
 
-def matching_trainer_keys(active: dict[tuple[int, int], int], where_clause: str | None) -> list[tuple[int, int]]:
+TrainerRows = dict[tuple[int, int], dict[str, int]]
+
+
+def tracked_trainer_values(fields: dict[str, str]) -> dict[str, int]:
+    return {col.lower(): int(fields.get(col) or 0) for col in TRACKED_TRAINER_COLUMNS}
+
+
+def strip_table_alias(text: str | None, alias: str | None) -> str | None:
+    if text is None or alias is None:
+        return text
+    return re.sub(rf'`?{re.escape(alias)}`?\s*\.\s*', '', text, flags=re.IGNORECASE)
+
+
+def matching_trainer_keys(active: TrainerRows, where_clause: str | None) -> list[tuple[int, int]]:
     if where_clause is None:
         return list(active)
     tokens = tokenize_where(where_clause)
@@ -269,15 +284,15 @@ def matching_trainer_keys(active: dict[tuple[int, int], int], where_clause: str 
         raise ExtraSpellsError('empty trainer_spell WHERE clause')
     ast = WhereParser(tokens, where_clause).parse()
     matched: list[tuple[int, int]] = []
-    for key, req_level in active.items():
+    for key, values in active.items():
         trainer_id, spell_id = key
-        row = {'trainerid': trainer_id, 'spellid': spell_id, 'reqlevel': req_level}
+        row = {'trainerid': trainer_id, 'spellid': spell_id, **values}
         if eval_where(ast, row):
             matched.append(key)
     return matched
 
 
-def apply_trainer_delete(active: dict[tuple[int, int], int], where_clause: str | None) -> None:
+def apply_trainer_delete(active: TrainerRows, where_clause: str | None) -> None:
     if where_clause is None:
         active.clear()
         return
@@ -285,7 +300,7 @@ def apply_trainer_delete(active: dict[tuple[int, int], int], where_clause: str |
         del active[key]
 
 
-def apply_trainer_insert(active: dict[tuple[int, int], int], columns_text: str | None, values_text: str,
+def apply_trainer_insert(active: TrainerRows, columns_text: str | None, values_text: str,
                          ignore: bool = False) -> None:
     columns = [col.strip(' `\r\n\t') for col in columns_text.split(',')] if columns_text else list(TRAINER_SPELL_COLUMNS)
     for row in sql_rows(values_text):
@@ -295,12 +310,12 @@ def apply_trainer_insert(active: dict[tuple[int, int], int], columns_text: str |
         try:
             trainer_id = int(fields['TrainerId'])
             spell_id = int(fields['SpellId'])
-            req_level = int(fields.get('ReqLevel') or 0)
+            values = tracked_trainer_values(fields)
         except (KeyError, TypeError, ValueError):
             continue
         key = (trainer_id, spell_id)
         if not ignore or key not in active:
-            active[key] = req_level
+            active[key] = values
 
 
 def resolve_select_int(expr: str, source_row: dict[str, int]) -> int:
@@ -314,7 +329,7 @@ def resolve_select_int(expr: str, source_row: dict[str, int]) -> int:
         raise ExtraSpellsError(f'unsupported trainer_spell SELECT expression: {expr!r}') from error
 
 
-def apply_trainer_insert_select(active: dict[tuple[int, int], int], columns_text: str | None,
+def apply_trainer_insert_select(active: TrainerRows, columns_text: str | None,
                                 select_text: str, where_clause: str | None, limit_text: str | None,
                                 ignore: bool = False) -> None:
     columns = [col.strip(' `\r\n\t') for col in columns_text.split(',')] if columns_text else list(TRAINER_SPELL_COLUMNS)
@@ -325,32 +340,30 @@ def apply_trainer_insert_select(active: dict[tuple[int, int], int], columns_text
     fields = dict(zip(columns, expressions))
     if 'TrainerId' not in fields or 'SpellId' not in fields:
         raise ExtraSpellsError(f'trainer_spell SELECT missing TrainerId or SpellId in {columns!r}')
-    probe = {'trainerid': 0, 'spellid': 0, 'reqlevel': 0}
+    probe = {'trainerid': 0, 'spellid': 0, **{col.lower(): 0 for col in TRACKED_TRAINER_COLUMNS}}
     resolve_select_int(fields['TrainerId'], probe)
     resolve_select_int(fields['SpellId'], probe)
-    if 'ReqLevel' in fields:
-        resolve_select_int(fields['ReqLevel'], probe)
+    for col in TRACKED_TRAINER_COLUMNS:
+        if col in fields:
+            resolve_select_int(fields[col], probe)
     matched = matching_trainer_keys(active, where_clause)
     if limit_text is not None:
         matched = matched[:int(limit_text)]
-    additions: list[tuple[int, int, int]] = []
+    additions: list[tuple[int, int, dict[str, int]]] = []
     for src_trainer_id, src_spell_id in matched:
-        source_row = {
-            'trainerid': src_trainer_id,
-            'spellid': src_spell_id,
-            'reqlevel': active[(src_trainer_id, src_spell_id)],
-        }
+        source_row = {'trainerid': src_trainer_id, 'spellid': src_spell_id, **active[(src_trainer_id, src_spell_id)]}
         trainer_id = resolve_select_int(fields['TrainerId'], source_row)
         spell_id = resolve_select_int(fields['SpellId'], source_row)
-        req_level = resolve_select_int(fields['ReqLevel'], source_row) if 'ReqLevel' in fields else 0
-        additions.append((trainer_id, spell_id, req_level))
-    for trainer_id, spell_id, req_level in additions:
+        values = {col.lower(): resolve_select_int(fields[col], source_row) if col in fields else 0
+                  for col in TRACKED_TRAINER_COLUMNS}
+        additions.append((trainer_id, spell_id, values))
+    for trainer_id, spell_id, values in additions:
         key = (trainer_id, spell_id)
         if not ignore or key not in active:
-            active[key] = req_level
+            active[key] = values
 
 
-def apply_trainer_update(active: dict[tuple[int, int], int], set_text: str, where_clause: str | None) -> None:
+def apply_trainer_update(active: TrainerRows, set_text: str, where_clause: str | None) -> None:
     parts = [part for part in set_text.split(',')]
     if not parts or all(not part.strip() for part in parts):
         raise ExtraSpellsError(f'empty trainer_spell UPDATE SET clause: {set_text!r}')
@@ -365,11 +378,9 @@ def apply_trainer_update(active: dict[tuple[int, int], int], set_text: str, wher
         if column in ('trainerid', 'spellid'):
             raise ExtraSpellsError(f'unsupported trainer_spell key mutation in UPDATE: {part!r}')
         assignments[column] = int(match.group(2))
-    matched = matching_trainer_keys(active, where_clause)
-    if 'reqlevel' in assignments:
-        req_level = assignments['reqlevel']
-        for key in matched:
-            active[key] = req_level
+    tracked = {column: value for column, value in assignments.items() if column in WHERE_COLUMNS}
+    for key in matching_trainer_keys(active, where_clause):
+        active[key].update(tracked)
 
 
 def trainer_spells(root: Path = REPOSITORY, required: bool = False) -> dict[int, dict[int, int]]:
@@ -382,7 +393,7 @@ def trainer_spells(root: Path = REPOSITORY, required: bool = False) -> dict[int,
         folder = root / UPDATES_ROOT / 'updates' / directory
         if folder.is_dir():
             files += sorted(folder.glob('*.sql'), key=lambda path: path.name)
-    active: dict[tuple[int, int], int] = {}
+    active: TrainerRows = {}
     for path in files:
         if not path.is_file():
             continue
@@ -405,9 +416,10 @@ def trainer_spells(root: Path = REPOSITORY, required: bool = False) -> dict[int,
                 inserted_select = TRAINER_INSERT_SELECT.match(statement)
                 if inserted_select:
                     ignore = 'ignore' in inserted_select.group(1).lower()
+                    alias = inserted_select.group(4)
                     apply_trainer_insert_select(
-                        active, inserted_select.group(2), inserted_select.group(3),
-                        inserted_select.group(4), inserted_select.group(5), ignore=ignore)
+                        active, inserted_select.group(2), strip_table_alias(inserted_select.group(3), alias),
+                        strip_table_alias(inserted_select.group(5), alias), inserted_select.group(6), ignore=ignore)
                     continue
                 updated = TRAINER_UPDATE.match(statement)
                 if updated:
@@ -418,7 +430,8 @@ def trainer_spells(root: Path = REPOSITORY, required: bool = False) -> dict[int,
             except ExtraSpellsError as error:
                 raise ExtraSpellsError(f'{error} in {path}: {statement}') from error
     by_class: dict[int, dict[int, int]] = {}
-    for (trainer_id, spell_id), req_level in active.items():
+    for (trainer_id, spell_id), values in active.items():
+        req_level = values['reqlevel']
         if not (TRAINER_CLASS_MIN <= trainer_id <= TRAINER_CLASS_MAX):
             continue
         class_id = trainer_id - TRAINER_CLASS_OFFSET

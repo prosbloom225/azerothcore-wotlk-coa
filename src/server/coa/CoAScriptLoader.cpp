@@ -443,6 +443,7 @@ void AddSC_AscensionReaperTalentProcs();
 void AddSC_AscensionPersonalBank();
 void AddSC_AscensionWisdomball();
 void AddSC_AscensionBloodmageTalents();
+void AddSC_AscensionBloodmageInfuse();
 void AddSC_AscensionBloodmageVitality();
 void AddSC_AscensionTankStanceCritReduction();
 void AddSC_AscensionBattleResurrection();
@@ -489,6 +490,7 @@ void AddSC_AscensionBushcraft();
 void AddSC_AscensionVoidPortal();
 void AddSC_AscensionWoollyPride();
 void AddSC_AscensionIdleGaze();
+void AddSC_AscensionDamageShields();
 
 void AddSC_XPHotspots();
 
@@ -926,6 +928,7 @@ void AddCoAScripts()
     AddSC_AscensionAdventureModeRandomAggro();
     AddSC_AscensionDungeonRelease();
     AddSC_AscensionBattlegroundCatchUp();
+    AddSC_AscensionBloodmageInfuse();
     AddSC_AscensionBattlegroundSpiritQueue();
     AddSC_CoABattlegroundRewards();
     AddSC_AscensionRaidRelease();
@@ -980,4 +983,5 @@ void AddCoAScripts()
     AddSC_AscensionVoidPortal();
     AddSC_AscensionWoollyPride();
     AddSC_AscensionIdleGaze();
+    AddSC_AscensionDamageShields();
 }

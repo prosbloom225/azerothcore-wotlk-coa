@@ -1,0 +1,223 @@
+{
+  "schema": 1,
+  "name": "Pet battles: a follower with Fatal ATK% runes reports a rune power bonus and still attacks",
+  "contract": [
+    "A level-60 owner equips four +15 6-star Fatal runes (ATK flat in slot 1, ATK% in slots 2, 4 and 6) on a",
+    "level-25 rare Vibrant Kelpfin (journal pet 2147483648) and summons it. .petbattle ally reports the rune",
+    "modifiers the open-world ally applies (Power above x1, no crit change), and the ally still strikes the",
+    "attacked mob with Frog Kiss or Water Jet (visual spell 61685) at least twice within 9 seconds."
+  ],
+  "timeout_ms": 120000,
+  "vanity_ownership": {
+    "unlock_all": false
+  },
+  "location": {
+    "map": 0,
+    "x": -8914.0,
+    "y": -133.0,
+    "z": 80.6
+  },
+  "players": [
+    {
+      "id": "gm",
+      "race": 1,
+      "class": 1,
+      "level": 60,
+      "security": 2
+    }
+  ],
+  "creatures": [
+    {
+      "id": "mob",
+      "owner": "gm",
+      "entry": 36,
+      "level": 60,
+      "health": 100000,
+      "distance": 3
+    }
+  ],
+  "steps": [
+    {
+      "action": "wait",
+      "ms": 1000
+    },
+    {
+      "action": "set_phase",
+      "label": "followers appear in the normal world phase; all phases keep the lane mob visible",
+      "actor": "gm",
+      "value": 2147483647
+    },
+    {
+      "action": "command",
+      "actor": "gm",
+      "command": ".petbattle grant 2193 25 4"
+    },
+    {
+      "action": "wait",
+      "ms": 300
+    },
+    {
+      "action": "command",
+      "actor": "gm",
+      "command": ".petbattle runegrant 2 1 6 15"
+    },
+    {
+      "action": "wait",
+      "ms": 300
+    },
+    {
+      "action": "command",
+      "actor": "gm",
+      "command": ".petbattle runegrant 2 2 6 15 4"
+    },
+    {
+      "action": "wait",
+      "ms": 300
+    },
+    {
+      "action": "command",
+      "actor": "gm",
+      "command": ".petbattle runegrant 2 4 6 15 4"
+    },
+    {
+      "action": "wait",
+      "ms": 300
+    },
+    {
+      "action": "command",
+      "actor": "gm",
+      "command": ".petbattle runegrant 2 6 6 15 4"
+    },
+    {
+      "action": "wait",
+      "ms": 300
+    },
+    {
+      "action": "command",
+      "actor": "gm",
+      "command": ".petbattle send pbj|requip2|1,2147483648"
+    },
+    {
+      "action": "wait",
+      "ms": 500
+    },
+    {
+      "action": "command",
+      "actor": "gm",
+      "command": ".petbattle send pbj|requip2|2,2147483648"
+    },
+    {
+      "action": "wait",
+      "ms": 500
+    },
+    {
+      "action": "command",
+      "actor": "gm",
+      "command": ".petbattle send pbj|requip2|3,2147483648"
+    },
+    {
+      "action": "wait",
+      "ms": 500
+    },
+    {
+      "action": "command",
+      "actor": "gm",
+      "command": ".petbattle send pbj|requip2|4,2147483648"
+    },
+    {
+      "action": "wait",
+      "ms": 500
+    },
+    {
+      "action": "wait",
+      "ms": 300
+    },
+    {
+      "action": "command",
+      "actor": "gm",
+      "command": ".petbattle send pbj|summon|2193"
+    },
+    {
+      "action": "wait",
+      "ms": 3000
+    },
+    {
+      "action": "command",
+      "actor": "gm",
+      "command": ".petbattle follower"
+    },
+    {
+      "action": "wait",
+      "ms": 300
+    },
+    {
+      "action": "assert",
+      "label": "the Kelpfin follows",
+      "actor": "gm",
+      "metric": "system_message_contains",
+      "text": "Follower: 2193 out",
+      "equals": 1
+    },
+    {
+      "action": "command",
+      "actor": "gm",
+      "command": ".petbattle ally"
+    },
+    {
+      "action": "wait",
+      "ms": 300
+    },
+    {
+      "action": "assert",
+      "label": "the ally reports its rune modifiers",
+      "actor": "gm",
+      "metric": "system_message_contains",
+      "text": "Ally runes: power x",
+      "equals": 1
+    },
+    {
+      "action": "assert",
+      "label": "the runes raise its power",
+      "actor": "gm",
+      "metric": "system_message_contains",
+      "text": "Ally runes: power x1.00",
+      "equals": 0
+    },
+    {
+      "action": "assert",
+      "label": "Fatal adds no crit",
+      "actor": "gm",
+      "metric": "system_message_contains",
+      "text": "crit +0.0 ",
+      "equals": 1
+    },
+    {
+      "action": "attack",
+      "actor": "gm",
+      "target": "mob"
+    },
+    {
+      "action": "wait",
+      "ms": 9000
+    },
+    {
+      "action": "assert",
+      "label": "the pet hits the owner's target",
+      "actor": "gm",
+      "metric": "spell_damage_count",
+      "spell": 61685,
+      "caster_entry": 9850003,
+      "target": "mob",
+      "min": 2
+    },
+    {
+      "action": "command",
+      "actor": "gm",
+      "command": ".petbattle send pbj|dismiss"
+    },
+    {
+      "action": "wait",
+      "ms": 500
+    }
+  ]
+}

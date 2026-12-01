@@ -1,0 +1,122 @@
+{
+  "schema": 2,
+  "name": "Outdoor level cap: Outland budgets win, unbudgeted Northrend creatures cap at 60/63",
+  "contract": [
+    "Use the real outdoor Zangarmarsh and Icecrown maps, not scripted private instances.",
+    "Lord Klaq (18282) is a normal-rank Zangarmarsh quest boss with a level-63 zone budget; the outdoor cap must not lower it, and its budget health stays 375000.",
+    "Lordaeron Footsoldier (31254, normal, level 80, HealthModifier 1) has no zone budget and caps at 60. Its health derives from the level-60 Burning Crusade base (4979) times the open-world creature scaling multiplier, never the placeholder Wrath column of 1.",
+    "Boneguard Scout (33550, elite, level 80, HealthModifier 1.5873) has no zone budget and caps at 63 with health of at least ceil(5527 * 1.5873) = 8773.",
+    "Health upper bounds allow the open-world multiplier up to 2.5; values are deterministic, not probabilistic."
+  ],
+  "timeout_ms": 60000,
+  "location": {
+    "map": 530,
+    "x": -1211.8,
+    "y": 5843.24,
+    "z": 5.59164
+  },
+  "players": [
+    {
+      "id": "tester",
+      "race": 1,
+      "class": 1,
+      "level": 60,
+      "security": 3
+    }
+  ],
+  "steps": [
+    {
+      "action": "set_health",
+      "actor": "tester",
+      "maximum": 2000000000,
+      "value": 2000000000
+    },
+    {
+      "action": "assert",
+      "actor": "tester",
+      "metric": "private_instance",
+      "equals": 0
+    },
+    {
+      "action": "summon",
+      "actor": "tester",
+      "as": "klaq",
+      "entry": 18282,
+      "distance": 15,
+      "unowned": true
+    },
+    {
+      "action": "assert",
+      "actor": "klaq",
+      "metric": "level",
+      "equals": 63
+    },
+    {
+      "action": "assert",
+      "actor": "klaq",
+      "metric": "max_health",
+      "equals": 375000
+    },
+    {
+      "action": "teleport",
+      "actor": "tester",
+      "map": 571,
+      "x": 7678.13,
+      "y": 1556.75,
+      "z": 339.411,
+      "o": 0
+    },
+    {
+      "action": "wait",
+      "ms": 250
+    },
+    {
+      "action": "assert",
+      "actor": "tester",
+      "metric": "private_instance",
+      "equals": 0
+    },
+    {
+      "action": "summon",
+      "actor": "tester",
+      "as": "footsoldier",
+      "entry": 31254,
+      "distance": 15,
+      "unowned": true
+    },
+    {
+      "action": "assert",
+      "actor": "footsoldier",
+      "metric": "level",
+      "equals": 60
+    },
+    {
+      "action": "assert",
+      "actor": "footsoldier",
+      "metric": "max_health",
+      "min": 4979,
+      "max": 12448
+    },
+    {
+      "action": "summon",
+      "actor": "tester",
+      "as": "scout",
+      "entry": 33550,
+      "distance": 25,
+      "unowned": true
+    },
+    {
+      "action": "assert",
+      "actor": "scout",
+      "metric": "level",
+      "equals": 63
+    },
+    {
+      "action": "assert",
+      "actor": "scout",
+      "metric": "max_health",
+      "min": 8773,
+      "max": 21933
+    }
+  ]
+}

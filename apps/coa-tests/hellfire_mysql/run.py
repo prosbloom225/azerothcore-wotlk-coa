@@ -93,6 +93,15 @@ with tempfile.TemporaryDirectory(prefix='coa-hf-mysql-') as directory:
         before = dump()
         apply()
         assert dump() == before
+
+        coverage = ROOT / 'data/sql/updates/pending_db_world/rev_20261201_00_coa_outland_ordinary_creature_budgets.sql'
+        execute(coverage.read_text())
+        assert execute('SELECT level,health FROM coa_zone_creature_budget WHERE zone_id=3523 AND entry=20774') == '60\t97090'
+        assert execute('SELECT level,health FROM coa_zone_creature_budget WHERE zone_id=3518 AND entry=17131') == '60\t97090'
+        assert execute('SELECT COUNT(*) FROM coa_zone_creature_budget WHERE zone_id=3483') != '0'
+        before = dump()
+        execute(coverage.read_text())
+        assert dump() == before
     finally:
         server.terminate()
         try:

@@ -6,9 +6,11 @@
     "coa_pet_zone 495) through pbt|cmd|A1. The win rolls one rune for the account (announced in chat and",
     "listed by .petbattle runes) and pays 100 Runes of Descension (item 375250), because the highest enemy",
     "level is at least CoAPetBattles.Runes.RodMinEnemyLevel (20). The scenario enters the normal world phase,",
-    "where wild pets live, and so runs alone."
+    "where wild pets live, and so runs alone. The rare team attacks with A1 and swaps in S2 and S3 between",
+    "attack runs, so a fainted pet does not stall the battle. Wild pets get 36 s to spawn around the GM",
+    "before the challenge, and the walk to the challenged pet gets 22 s on the uneven fjord ground."
   ],
-  "timeout_ms": 240000,
+  "timeout_ms": 360000,
   "vanity_ownership": {
     "unlock_all": false
   },
@@ -58,7 +60,7 @@
     {
       "action": "command",
       "actor": "gm",
-      "command": ".petbattle grant 69 25"
+      "command": ".petbattle grant 69 25 4"
     },
     {
       "action": "wait",
@@ -67,7 +69,7 @@
     {
       "action": "command",
       "actor": "gm",
-      "command": ".petbattle grant 299 25"
+      "command": ".petbattle grant 299 25 4"
     },
     {
       "action": "wait",
@@ -76,11 +78,27 @@
     {
       "action": "command",
       "actor": "gm",
-      "command": ".petbattle grant 7380 25"
+      "command": ".petbattle grant 7380 25 4"
     },
     {
       "action": "wait",
       "ms": 300
+    },
+    {
+      "action": "wait",
+      "ms": 6000
+    },
+    {
+      "action": "wait",
+      "ms": 6000
+    },
+    {
+      "action": "wait",
+      "ms": 6000
+    },
+    {
+      "action": "wait",
+      "ms": 6000
     },
     {
       "action": "wait",
@@ -106,7 +124,7 @@
     },
     {
       "action": "wait",
-      "ms": 9000
+      "ms": 22000
     },
     {
       "action": "command",
@@ -300,6 +318,132 @@
       "action": "command",
       "actor": "gm",
       "command": ".petbattle send pbt|cmd|A1"
+    },
+    {
+      "action": "wait",
+      "ms": 2500
+    },
+    {
+      "action": "command",
+      "actor": "gm",
+      "command": ".petbattle send pbt|cmd|S2"
+    },
+    {
+      "action": "wait",
+      "ms": 2500
+    },
+    {
+      "action": "command",
+      "actor": "gm",
+      "command": ".petbattle send pbt|cmd|A1"
+    },
+    {
+      "action": "wait",
+      "ms": 2500
+    },
+    {
+      "action": "command",
+      "actor": "gm",
+      "command": ".petbattle send pbt|cmd|A1"
+    },
+    {
+      "action": "wait",
+      "ms": 2500
+    },
+    {
+      "action": "command",
+      "actor": "gm",
+      "command": ".petbattle send pbt|cmd|A1"
+    },
+    {
+      "action": "wait",
+      "ms": 2500
+    },
+    {
+      "action": "command",
+      "actor": "gm",
+      "command": ".petbattle send pbt|cmd|A1"
+    },
+    {
+      "action": "wait",
+      "ms": 2500
+    },
+    {
+      "action": "command",
+      "actor": "gm",
+      "command": ".petbattle send pbt|cmd|A1"
+    },
+    {
+      "action": "wait",
+      "ms": 2500
+    },
+    {
+      "action": "command",
+      "actor": "gm",
+      "command": ".petbattle send pbt|cmd|A1"
+    },
+    {
+      "action": "wait",
+      "ms": 2500
+    },
+    {
+      "action": "command",
+      "actor": "gm",
+      "command": ".petbattle send pbt|cmd|A1"
+    },
+    {
+      "action": "wait",
+      "ms": 2500
+    },
+    {
+      "action": "command",
+      "actor": "gm",
+      "command": ".petbattle send pbt|cmd|A1"
+    },
+    {
+      "action": "wait",
+      "ms": 2500
+    },
+    {
+      "action": "command",
+      "actor": "gm",
+      "command": ".petbattle send pbt|cmd|A1"
+    },
+    {
+      "action": "wait",
+      "ms": 2500
+    },
+    {
+      "action": "command",
+      "actor": "gm",
+      "command": ".petbattle send pbt|cmd|A1"
+    },
+    {
+      "action": "wait",
+      "ms": 2500
+    },
+    {
+      "action": "command",
+      "actor": "gm",
+      "command": ".petbattle send pbt|cmd|A1"
+    },
+    {
+      "action": "wait",
+      "ms": 2500
+    },
+    {
+      "action": "command",
+      "actor": "gm",
+      "command": ".petbattle send pbt|cmd|A1"
+    },
+    {
+      "action": "wait",
+      "ms": 2500
+    },
+    {
+      "action": "command",
+      "actor": "gm",
+      "command": ".petbattle send pbt|cmd|S3"
     },
     {
       "action": "wait",

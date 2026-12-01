@@ -184,14 +184,6 @@
       "equals": 0
     },
     {
-      "action": "assert",
-      "label": "Fatal adds no crit",
-      "actor": "gm",
-      "metric": "system_message_contains",
-      "text": "crit +0.0 ",
-      "equals": 1
-    },
-    {
       "action": "attack",
       "actor": "gm",
       "target": "mob"

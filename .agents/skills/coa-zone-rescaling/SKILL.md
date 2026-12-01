@@ -81,6 +81,9 @@ Resolve the parent zone and its child areas on the continent map. Do not select 
 only on a quest's category, or assume the quest giver's location describes every objective. Include patrols,
 rares, outdoor bosses, quest summons, scripted waves, escorts, gameobjects and cross-border chains in the audit.
 Exclude dungeon and raid maps, their enemies, difficulty variants and their reward pools from modification.
+Outland (530) and Northrend (571) also have a map-wide level cap of 60, or 63 for elites and rares, for
+outdoor creatures without a budget, with placeholder Wrath base health replaced by the Burning Crusade column.
+That cap is a safety net, not a conversion; a zone budget's level always wins over it.
 Identify instanced scenarios separately before deciding whether they belong to this outdoor conversion.
 
 Trace creature templates, spells, loot/reference loot, items and scripts shared with other zones or instances.
@@ -95,6 +98,11 @@ attackable neutral (yellow) mobs that fight back, including wildlife, tameable b
 Use faction and reaction alongside attackability, loot, quest objectives, and AI or scripted state changes.
 Check reaction for both playable factions and relevant reputation, aura and quest phases. Review combatants
 that start friendly or passive and creatures with quest or service flags or an atypical creature type.
+Resolve Alliance and Horde reaction separately: a creature either faction can fight in its normal spawn
+state is a combat candidate. For attackable creatures without loot, check retaliation, combat abilities and
+PvP or town-guard roles. Scripts, SmartAI, spell-click and vehicle flags call for a role check; budget rideable
+or quest-interactive combatants in their ambient combat state, and verify that quest credit, boarding and
+faction reaction survive the level change.
 For example, Netherstorm's Farahlon Lasher (20774) fights back and needs an ordinary combat budget even
 though it does not aggro on sight.
 

@@ -6,9 +6,81 @@
 #include <cmath>
 #include <cstdint>
 #include <limits>
+#include <optional>
 
 namespace ZoneScaling
 {
+inline constexpr bool HasOutdoorLevelCap(std::uint32_t map)
+{
+    return map == 530 || map == 571;
+}
+
+inline constexpr std::uint8_t CapOutdoorLevel(std::uint8_t level, bool highRank)
+{
+    return std::min<std::uint8_t>(level, highRank ? 63 : 60);
+}
+
+inline constexpr std::uint32_t EliteRank = 1;
+inline constexpr std::uint32_t RareEliteRank = 2;
+inline constexpr std::uint32_t WorldBossRank = 3;
+inline constexpr std::uint32_t RareRank = 4;
+
+inline constexpr bool IsHighRank(std::uint32_t rank, bool friendlyQuestGiver)
+{
+    return rank >= EliteRank && rank <= RareRank && !friendlyQuestGiver;
+}
+
+inline constexpr std::uint8_t OutdoorLevel(std::uint8_t level, bool capped, bool highRank,
+    std::optional<std::uint8_t> budget)
+{
+    return budget ? *budget : capped ? CapOutdoorLevel(level, highRank) : level;
+}
+
+inline constexpr std::uint32_t WrathExpansion = 2;
+
+inline constexpr bool HasPlaceholderHealth(std::uint32_t expansion, std::uint32_t wrathBase, std::uint32_t burningBase)
+{
+    return expansion == WrathExpansion && wrathBase <= 1 && burningBase > 1;
+}
+
+inline std::uint32_t RatedHealth(std::uint32_t base, float modHealth, float rate)
+{
+    return std::uint32_t(float(std::max<std::uint32_t>(1, std::uint32_t(std::ceil(base * modHealth)))) * rate);
+}
+
+inline constexpr std::uint32_t HellfireOrdinaryScaler = 10;
+inline constexpr std::uint32_t HellfireEliteScaler = 20;
+inline constexpr std::uint32_t HellfireRareScaler = 20;
+inline constexpr std::uint32_t HellfireWorldBossScaler = 9;
+
+struct FallbackHealth
+{
+    std::uint32_t health = 0;
+    bool final = false;
+};
+
+inline constexpr std::uint32_t HellfireScaler(std::uint32_t rank)
+{
+    switch (rank)
+    {
+        case EliteRank:
+            return HellfireEliteScaler;
+        case RareEliteRank:
+        case RareRank:
+            return HellfireRareScaler;
+        case WorldBossRank:
+            return HellfireWorldBossScaler;
+        default:
+            return HellfireOrdinaryScaler;
+    }
+}
+
+inline constexpr std::uint32_t HellfireHealth(std::uint32_t rank, std::uint32_t originalHealth)
+{
+    return std::uint32_t(std::min<std::uint64_t>(std::uint64_t(originalHealth) * HellfireScaler(rank),
+        std::numeric_limits<std::uint32_t>::max()));
+}
+
 struct Definition
 {
     std::uint32_t zone = 0;

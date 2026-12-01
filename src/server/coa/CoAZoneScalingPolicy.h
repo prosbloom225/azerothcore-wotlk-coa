@@ -48,10 +48,10 @@ inline std::uint32_t RatedHealth(std::uint32_t base, float modHealth, float rate
     return std::uint32_t(float(std::max<std::uint32_t>(1, std::uint32_t(std::ceil(base * modHealth)))) * rate);
 }
 
-inline constexpr std::uint32_t HellfireOrdinaryMultiplier = 10;
-inline constexpr std::uint32_t HellfireEliteHealth = 1000000;
-inline constexpr std::uint32_t HellfireRareHealth = 300000;
-inline constexpr std::uint32_t HellfireWorldBossHealth = 3600000;
+inline constexpr std::uint32_t HellfireOrdinaryScaler = 10;
+inline constexpr std::uint32_t HellfireEliteScaler = 20;
+inline constexpr std::uint32_t HellfireRareScaler = 20;
+inline constexpr std::uint32_t HellfireWorldBossScaler = 9;
 
 struct FallbackHealth
 {
@@ -59,21 +59,26 @@ struct FallbackHealth
     bool final = false;
 };
 
-inline constexpr FallbackHealth HellfireHealth(std::uint32_t rank, std::uint32_t ratedBase)
+inline constexpr std::uint32_t HellfireScaler(std::uint32_t rank)
 {
     switch (rank)
     {
         case EliteRank:
+            return HellfireEliteScaler;
         case RareEliteRank:
-            return { HellfireEliteHealth, true };
-        case WorldBossRank:
-            return { HellfireWorldBossHealth, true };
         case RareRank:
-            return { HellfireRareHealth, true };
+            return HellfireRareScaler;
+        case WorldBossRank:
+            return HellfireWorldBossScaler;
         default:
-            return { std::uint32_t(std::min<std::uint64_t>(std::uint64_t(ratedBase) * HellfireOrdinaryMultiplier,
-                std::numeric_limits<std::uint32_t>::max())), false };
+            return HellfireOrdinaryScaler;
     }
+}
+
+inline constexpr std::uint32_t HellfireHealth(std::uint32_t rank, std::uint32_t originalHealth)
+{
+    return std::uint32_t(std::min<std::uint64_t>(std::uint64_t(originalHealth) * HellfireScaler(rank),
+        std::numeric_limits<std::uint32_t>::max()));
 }
 
 struct Definition

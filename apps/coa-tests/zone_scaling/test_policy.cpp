@@ -25,13 +25,13 @@ int main()
     assert(RatedHealth(4979, 1.0f, 1.0f) == 4979);
     assert(RatedHealth(4979, 3.0f, 1.0f) == 14937);
     assert(RatedHealth(1, 0.1f, 2.0f) == 2);
-    static_assert(HellfireHealth(0, 9709).health == 97090 && !HellfireHealth(0, 9709).final);
-    static_assert(HellfireHealth(5, 4979).health == 49790 && !HellfireHealth(5, 4979).final);
-    static_assert(HellfireHealth(EliteRank, 1).health == 1000000 && HellfireHealth(EliteRank, 1).final);
-    static_assert(HellfireHealth(RareEliteRank, 1).health == 1000000 && HellfireHealth(RareEliteRank, 1).final);
-    static_assert(HellfireHealth(WorldBossRank, 1).health == 3600000 && HellfireHealth(WorldBossRank, 1).final);
-    static_assert(HellfireHealth(RareRank, 1).health == 300000 && HellfireHealth(RareRank, 1).final);
-    static_assert(HellfireHealth(0, std::numeric_limits<std::uint32_t>::max()).health ==
+    static_assert(HellfireScaler(0) == 10 && HellfireScaler(5) == 10);
+    static_assert(HellfireScaler(EliteRank) == 20 && HellfireScaler(RareEliteRank) == 20);
+    static_assert(HellfireScaler(RareRank) == 20 && HellfireScaler(WorldBossRank) == 9);
+    static_assert(HellfireHealth(0, 12600) == 126000);
+    static_assert(HellfireHealth(EliteRank, 20000) == 400000);
+    static_assert(HellfireHealth(WorldBossRank, 400000) == 3600000);
+    static_assert(HellfireHealth(EliteRank, std::numeric_limits<std::uint32_t>::max()) ==
         std::numeric_limits<std::uint32_t>::max());
     Definition hellfire{3483, 530, 0, 0.2f, 0.2f};
     Budget ordinary{60, 100000, 1.0f, 1.0f};

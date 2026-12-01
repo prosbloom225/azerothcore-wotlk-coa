@@ -1,12 +1,12 @@
 {
   "schema": 2,
-  "name": "Outdoor level cap: budgets win, converted zones keep exclusions, unconverted zones use Hellfire's budget",
+  "name": "Outdoor level cap: budgets win, converted zones keep exclusions, unconverted zones scale original health",
   "contract": [
     "Use the real outdoor Zangarmarsh and Shattrath City on map 530, not scripted private instances. Zangarmarsh (3521) is a converted zone; Shattrath City (3703) has no coa_zone_scaling row, like Northrend on the realm.",
     "Lord Klaq (18282) has a level-63 Zangarmarsh budget; the cap must not lower it and its budget health stays 375000.",
     "Lordaeron Footsoldier (31254, normal, level 80, HealthModifier 1) and Boneguard Scout (33550, elite, level 80, HealthModifier 1.5873) have no budget in any zone. Both cap at 60 and 63.",
     "In a converted zone an unbudgeted creature keeps its exclusion: Burning Crusade base health instead of the placeholder Wrath column, times the open-world multiplier (Footsoldier 4979 * 1.95 = 9709; Scout ceil(5527 * 1.5873) * 1.989 = 17451).",
-    "In an unconverted zone an unbudgeted creature takes Hellfire's budget: ordinary health is the Hellfire baseline of 10x before the open-world multiplier (4979 * 10 * 1.95 = 97090, allowing rounding), and elites take Hellfire's flat 1000000.",
+    "In an unconverted zone an unbudgeted creature takes Hellfire's budget: its stock health at its original level times the rank scaler (normal 10, elite 20), with no further open-world multiplier. Footsoldier at level 80: 12600 * 10 = 126000. Scout at level 80: ceil(12600 * 1.5873) = 20000, * 20 = 400000.",
     "All values are deterministic."
   ],
   "timeout_ms": 60000,
@@ -135,8 +135,7 @@
       "action": "assert",
       "actor": "unconverted_normal",
       "metric": "max_health",
-      "min": 97080,
-      "max": 97100
+      "equals": 126000
     },
     {
       "action": "summon",
@@ -156,7 +155,7 @@
       "action": "assert",
       "actor": "unconverted_elite",
       "metric": "max_health",
-      "equals": 1000000
+      "equals": 400000
     }
   ]
 }

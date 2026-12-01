@@ -29,9 +29,10 @@ struct Runtime : DataMap::Base
     ZoneScaling::Budget budget;
 };
 
-struct FallbackZone : DataMap::Base
+struct Fallback : DataMap::Base
 {
     std::uint32_t zone = 0;
+    std::uint8_t originalLevel = 0;
 };
 
 std::map<std::uint32_t, ZoneScaling::Definition> Zones;
@@ -195,36 +196,49 @@ void ZoneScaling::SelectOutdoorLevel(Creature* creature, std::uint8_t& level)
     bool const capped = LevelCapped(creature);
     bool const highRank = capped && IsHighRank(creature->GetCreatureTemplate()->rank,
         creature->HasNpcFlag(UNIT_NPC_FLAG_QUESTGIVER) && creature->HasUnitFlag(UNIT_FLAG_IMMUNE_TO_PC));
-    level = OutdoorLevel(level, capped, highRank, BudgetLevel(creature));
+    std::optional<std::uint8_t> const budget = BudgetLevel(creature);
+    if (capped && !budget)
+        creature->CustomData.GetDefault<Fallback>(FallbackKey)->originalLevel = level;
+    level = OutdoorLevel(level, capped, highRank, budget);
+}
+
+namespace
+{
+std::uint32_t StockHealth(CreatureTemplate const* info, std::uint8_t level)
+{
+    CreatureBaseStats const* stats = sObjectMgr->GetCreatureBaseStats(level, info->unit_class);
+    std::uint32_t const own = stats->BaseHealth[info->expansion];
+    bool const placeholder = ZoneScaling::HasPlaceholderHealth(info->expansion, own,
+        stats->BaseHealth[ZoneScaling::WrathExpansion - 1]);
+    return ZoneScaling::RatedHealth(placeholder ? stats->BaseHealth[ZoneScaling::WrathExpansion - 1] : own,
+        info->ModHealth, HealthRate(info->rank));
+}
 }
 
 std::optional<ZoneScaling::FallbackHealth> ZoneScaling::UnbudgetedHealth(Creature* creature)
 {
     if (!LevelCapped(creature) || State(creature))
         return std::nullopt;
-    std::uint32_t const zone = creature->GetZoneId();
-    creature->CustomData.GetDefault<FallbackZone>(FallbackKey)->zone = zone;
-    bool const converted = !zone || Zones.count(zone);
+    Fallback& fallback = *creature->CustomData.GetDefault<Fallback>(FallbackKey);
+    fallback.zone = creature->GetZoneId();
     CreatureTemplate const* info = creature->GetCreatureTemplate();
+    if (fallback.zone && !Zones.count(fallback.zone))
+    {
+        std::uint8_t const original = fallback.originalLevel ? fallback.originalLevel :
+            std::max(info->minlevel, info->maxlevel);
+        return FallbackHealth{ HellfireHealth(info->rank, StockHealth(info, original)), true };
+    }
     CreatureBaseStats const* stats = sObjectMgr->GetCreatureBaseStats(creature->GetLevel(), info->unit_class);
-    if (!stats)
+    if (!HasPlaceholderHealth(info->expansion, stats->BaseHealth[WrathExpansion], stats->BaseHealth[WrathExpansion - 1]))
         return std::nullopt;
-    bool const placeholder = HasPlaceholderHealth(info->expansion, stats->BaseHealth[WrathExpansion],
-        stats->BaseHealth[WrathExpansion - 1]);
-    if (converted && !placeholder)
-        return std::nullopt;
-    std::uint32_t const base = stats->BaseHealth[placeholder ? WrathExpansion - 1 : info->expansion];
-    std::uint32_t const rated = RatedHealth(base, info->ModHealth, HealthRate(info->rank));
-    if (converted)
-        return FallbackHealth{ rated, false };
-    return HellfireHealth(info->rank, rated);
+    return FallbackHealth{ StockHealth(info, creature->GetLevel()), false };
 }
 
 bool ZoneScaling::FallbackZoneChanged(Creature const* creature)
 {
     if (!LevelCapped(creature) || State(creature))
         return false;
-    FallbackZone const* recorded = creature->CustomData.Get<FallbackZone>(FallbackKey);
+    Fallback const* recorded = creature->CustomData.Get<Fallback>(FallbackKey);
     return !recorded || recorded->zone != creature->GetZoneId();
 }
 

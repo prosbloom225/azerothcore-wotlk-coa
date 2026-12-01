@@ -437,6 +437,21 @@ constexpr std::size_t APPEARANCE_CATEGORY_COUNT = 69;
 constexpr uint32 APPEARANCE_CATEGORY_AMMUNITION = 32;
 constexpr uint32 APPEARANCE_CATEGORY_ITEM_SET = 55;
 constexpr uint32 APPEARANCE_CATEGORY_SHADOWHOUND = 68;
+constexpr uint32 APPEARANCE_CATEGORY_RACE_COSMETIC = 56;
+
+struct RaceCosmetic
+{
+    uint32 AppearanceId;
+    uint32 PreviewCreature;
+    uint8 Race;
+    uint8 Gender;
+    std::string_view Name;
+};
+
+constexpr RaceCosmetic RaceCosmetics[] = {
+    { 2900000, 2900000, RACE_NIGHTELF, GENDER_MALE, "Night Elf (Male)" },
+    { 2900001, 2900001, RACE_NIGHTELF, GENDER_FEMALE, "Night Elf (Female)" }
+};
 constexpr uint32 APPEARANCE_CATEGORY_NECROMANCER_LICH_FORM = 67;
 constexpr uint32 APPEARANCE_CATEGORY_AQUATIC_FORM = 20;
 constexpr uint32 SPELL_VENOMANCER_SEA_SERPENT_FORM = 803212;
@@ -629,6 +644,7 @@ struct AppearanceInfo {
   uint32 CreatureWeapon = 0;
   uint32 IncarnationSpell = 0;
   uint32 TokenItem = 0;
+  uint32 RaceDisplay = 0;
   std::array<bool, 5> Realms{};
 };
 
@@ -6343,6 +6359,7 @@ public:
       _allAppearanceIds.push_back(appearanceId);
     }
 
+    LoadRaceCosmetics();
     LoadServerPetAppearances();
 
     ClientDBC itemAppearances;
@@ -6516,12 +6533,15 @@ public:
 
     SendWoodworkingAppearanceCatalog(player);
     SendIllusionAppearancePatches(player);
+    SendRaceCosmetics(player);
 
     std::shared_ptr<PlayerCollectionState> state = TakeLoginState(player);
     if (!state)
       state = LoadCollectionState(player);
 
     UnlockLocalAppearanceCatalog(player, *state);
+    for (auto const& [cosmetic, display] : _raceCosmetics)
+      state->CollectedAppearances.insert(cosmetic->AppearanceId);
 
     {
       std::lock_guard lock(_stateMutex);
@@ -6548,6 +6568,7 @@ public:
             if (spell)
                 player->RemoveAurasDueToSpell(spell, player->GetGUID());
     RefreshCosmetics(player, *state);
+    RefreshRaceCosmetic(player, *state);
     RefreshIncarnations(player);
     InitializeRiding(player);
     QueueOwnedCompanionSpells(player, *state);
@@ -6564,6 +6585,10 @@ public:
       std::lock_guard lock(_stateMutex);
       _playerStates.erase(player->GetGUID().GetCounter());
       _loginStates.erase(player->GetGUID().GetCounter());
+    }
+    {
+      std::lock_guard lock(_raceDisplayMutex);
+      _raceDisplays.erase(player->GetGUID().GetCounter());
     }
     {
       std::lock_guard lock(_woodworkingRowMutex);
@@ -7104,6 +7129,14 @@ public:
             (index - PLAYER_VISIBLE_ITEM_1_ENTRYID) % 2 == 0;
     }
 
+    void ShowRaceCosmeticToViewer(Player const* wearer, ByteBuffer& data, BuildValuesCachePosPointers const& pos)
+    {
+        std::lock_guard lock(_raceDisplayMutex);
+        auto const display = _raceDisplays.find(wearer->GetGUID().GetCounter());
+        if (display != _raceDisplays.end())
+            data.put(pos.UnitFieldDisplayPos, display->second);
+    }
+
     void ShowEquippedItemsToViewer(Player const* wearer, ByteBuffer& data, BuildValuesCachePosPointers const& pos,
         Player* viewer)
     {
@@ -7516,6 +7549,49 @@ public:
   }
 
 private:
+    void LoadRaceCosmetics()
+    {
+        _raceCosmetics.clear();
+        for (RaceCosmetic const& cosmetic : RaceCosmetics)
+        {
+            ChrRacesEntry const* race = sChrRacesStore.LookupEntry(cosmetic.Race);
+            uint32 const display = race ? (cosmetic.Gender == GENDER_MALE ? race->model_m : race->model_f) : 0;
+            if (_appearances.contains(cosmetic.AppearanceId) || !sCreatureDisplayInfoStore.LookupEntry(display) ||
+                sObjectMgr->GetCreatureTemplate(cosmetic.PreviewCreature))
+            {
+                LOG_ERROR("coa", "Skipped race cosmetic appearance {} (preview {}, display {})",
+                    cosmetic.AppearanceId, cosmetic.PreviewCreature, display);
+                continue;
+            }
+
+            AppearanceInfo appearance{0, APPEARANCE_CATEGORY_RACE_COSMETIC};
+            appearance.RaceDisplay = display;
+            _appearances.emplace(cosmetic.AppearanceId, appearance);
+            _raceCosmetics.emplace_back(&cosmetic, display);
+        }
+    }
+
+    void SendRaceCosmetics(Player* player) const
+    {
+        for (auto const& [cosmetic, display] : _raceCosmetics)
+        {
+            WorldPacket preview(SMSG_PATCH_CREATURE, 6 * sizeof(uint32) + cosmetic->Name.size());
+            preview << cosmetic->PreviewCreature << uint32(0) << display << uint32(0) << uint32(0)
+                << uint32(cosmetic->Name.size());
+            preview.append(reinterpret_cast<uint8 const*>(cosmetic->Name.data()), cosmetic->Name.size());
+            player->GetSession()->SendPacket(&preview);
+
+            std::array<uint32, 17> const row{cosmetic->AppearanceId, 0, 0, cosmetic->PreviewCreature, 0,
+                APPEARANCE_CATEGORY_RACE_COSMETIC, 0, 0, cosmetic->PreviewCreature, 0, 0, 100, 1, 1, 1, 1, 1};
+            WorldPacket packet(SMSG_PATCH_APPEARANCES,
+                17 * sizeof(uint32) + sizeof("APPEARANCE_DISPLAY_TYPE_CREATURE"));
+            for (uint32 field : row)
+                packet << field;
+            packet << "APPEARANCE_DISPLAY_TYPE_CREATURE";
+            player->GetSession()->SendPacket(&packet);
+        }
+    }
+
     void LoadServerPetAppearances()
     {
         _serverPetAppearancePatches.clear();
@@ -7859,6 +7935,12 @@ private:
     snapshot.reserve(MAX_APPEARANCE_SNAPSHOT_ENTRIES);
     std::unordered_set<uint32> snapshotIds;
     snapshotIds.reserve(MAX_APPEARANCE_SNAPSHOT_ENTRIES);
+
+    for (auto const& [cosmetic, display] : _raceCosmetics)
+    {
+      snapshot.push_back(cosmetic->AppearanceId);
+      snapshotIds.insert(cosmetic->AppearanceId);
+    }
 
     if (perCategory)
     {
@@ -8340,7 +8422,7 @@ private:
       AppearanceInfo const &appearance = appearanceItr->second;
       auto const petCategory = _petCategories.find(categoryId);
       bool const cosmeticPet = petCategory != _petCategories.end();
-      if ((categoryId <= 14 || categoryId == APPEARANCE_CATEGORY_AMMUNITION ||
+      if ((appearance.RaceDisplay || categoryId <= 14 || categoryId == APPEARANCE_CATEGORY_AMMUNITION ||
           categoryId == APPEARANCE_CATEGORY_SHADOWHOUND || cosmeticPet ||
           IsCosmeticCategory(categoryId) || _incarnationCategories.contains(categoryId)) &&
           appearance.PrimaryCategory != categoryId &&
@@ -8349,7 +8431,7 @@ private:
         SendApplyResult(player, "APPLY_APPEARANCES_INVALID_CATEGORY");
         return;
       }
-      if ((IsCosmeticCategory(categoryId) && !appearance.CosmeticSpell) ||
+      if ((IsCosmeticCategory(categoryId) && !appearance.CosmeticSpell && !appearance.RaceDisplay) ||
           (categoryId == APPEARANCE_CATEGORY_SHADOWHOUND && !appearance.CreatureDisplay) ||
           (cosmeticPet && !appearance.CreatureEntry) ||
           (_incarnationCategories.contains(categoryId) && !appearance.CreatureDisplay &&
@@ -8411,6 +8493,7 @@ private:
     state->ActiveAppearances = requested;
     SaveActiveAppearances(player, *state);
     RefreshCosmetics(player, *state);
+    RefreshRaceCosmetic(player, *state);
     RefreshVisibleItems(player);
     RefreshIncarnations(player);
     SendApplyResult(player, "APPLY_APPEARANCES_OK");
@@ -8963,6 +9046,26 @@ private:
         return player->GetDisplayId() != player->GetNativeDisplayId();
     }
 
+    void RefreshRaceCosmetic(Player* player, PlayerCollectionState const& state)
+    {
+        uint32 const id = state.ActiveAppearances[APPEARANCE_CATEGORY_RACE_COSMETIC];
+        auto const appearance = _appearances.find(id);
+        uint32 const display = appearance != _appearances.end() && state.CollectedAppearances.contains(id)
+            ? appearance->second.RaceDisplay : 0;
+        {
+            std::lock_guard lock(_raceDisplayMutex);
+            uint32 const guid = player->GetGUID().GetCounter();
+            auto const current = _raceDisplays.find(guid);
+            if ((current == _raceDisplays.end() ? 0 : current->second) == display)
+                return;
+            if (display)
+                _raceDisplays[guid] = display;
+            else
+                _raceDisplays.erase(current);
+        }
+        player->ForceValuesUpdateAtIndex(UNIT_FIELD_DISPLAYID);
+    }
+
     void RefreshCosmetics(Player* player, PlayerCollectionState& state)
     {
         std::unordered_set<uint32> desired;
@@ -9056,6 +9159,9 @@ private:
   std::vector<uint32> _allVanityItemIds;
     std::vector<std::array<uint32, 17>> _woodworkingAppearancePatches;
   std::vector<std::array<uint32, 17>> _serverPetAppearancePatches;
+  std::vector<std::pair<RaceCosmetic const*, uint32>> _raceCosmetics;
+    std::mutex _raceDisplayMutex;
+    std::unordered_map<uint32, uint32> _raceDisplays;
     std::vector<std::array<uint32, 17>> _illusionAppearancePatches;
     std::vector<std::array<uint32, 3>> _woodworkingItemAppearancePatches;
     std::mutex _woodworkingRowMutex;
@@ -10578,8 +10684,12 @@ public:
     void OnPatchValuesUpdate(Unit const* unit, ByteBuffer& data, BuildValuesCachePosPointers& pos,
         Player* target) override
     {
-        if (target && !pos.other.empty() && unit->IsPlayer() &&
-            ascensionCompatConfig.GetConfigValue<bool>(AscensionCompatConfig::ENABLED))
+        if (!target || !unit->IsPlayer() ||
+            !ascensionCompatConfig.GetConfigValue<bool>(AscensionCompatConfig::ENABLED))
+            return;
+        if (pos.UnitFieldDisplayPos >= 0)
+            AscensionCollectionService::Instance().ShowRaceCosmeticToViewer(unit->ToPlayer(), data, pos);
+        if (!pos.other.empty())
             AscensionCollectionService::Instance().ShowEquippedItemsToViewer(unit->ToPlayer(), data, pos, target);
     }
 

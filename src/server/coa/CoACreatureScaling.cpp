@@ -256,7 +256,7 @@ public:
 
     void OnBeforeCreatureSelectLevel(CreatureTemplate const*, Creature* creature, uint8& level) override
     {
-        ZoneScaling::SelectLevel(creature, level);
+        ZoneScaling::SelectOutdoorLevel(creature, level);
         DungeonRescale::SelectLevel(creature, level);
     }
 
@@ -282,6 +282,14 @@ public:
             creature->SetHealth(*health);
             creature->ResetPlayerDamageReq();
             return;
+        }
+        if (std::optional<uint32> const health = ZoneScaling::PlaceholderHealth(creature))
+        {
+            creature->SetCreateHealth(*health);
+            creature->SetStatFlatModifier(UNIT_MOD_HEALTH, BASE_VALUE, float(*health));
+            creature->SetMaxHealth(*health);
+            creature->SetHealth(*health);
+            creature->ResetPlayerDamageReq();
         }
         if (!Enabled || !IsEligible(creature) || HasFlexHealth(creature))
             return;

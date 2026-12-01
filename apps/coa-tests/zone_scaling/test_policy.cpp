@@ -6,6 +6,25 @@
 int main()
 {
     using namespace ZoneScaling;
+    static_assert(HasOutdoorLevelCap(530) && HasOutdoorLevelCap(571));
+    static_assert(!HasOutdoorLevelCap(0) && !HasOutdoorLevelCap(615));
+    static_assert(CapOutdoorLevel(75, false) == 60);
+    static_assert(CapOutdoorLevel(75, true) == 63);
+    static_assert(CapOutdoorLevel(58, false) == 58);
+    static_assert(CapOutdoorLevel(61, true) == 61);
+    static_assert(IsHighRank(EliteRank, false) && IsHighRank(RareRank, false));
+    static_assert(!IsHighRank(0, false) && !IsHighRank(5, false) && !IsHighRank(EliteRank, true));
+    static_assert(OutdoorLevel(80, true, false, std::nullopt) == 60);
+    static_assert(OutdoorLevel(80, true, true, std::nullopt) == 63);
+    static_assert(OutdoorLevel(64, true, false, std::optional<std::uint8_t>(63)) == 63);
+    static_assert(OutdoorLevel(70, false, false, std::nullopt) == 70);
+    static_assert(HasPlaceholderHealth(WrathExpansion, 1, 4979));
+    static_assert(!HasPlaceholderHealth(WrathExpansion, 5742, 3989));
+    static_assert(!HasPlaceholderHealth(1, 1, 4979));
+    static_assert(!HasPlaceholderHealth(WrathExpansion, 1, 1));
+    assert(RatedHealth(4979, 1.0f, 1.0f) == 4979);
+    assert(RatedHealth(4979, 3.0f, 1.0f) == 14937);
+    assert(RatedHealth(1, 0.1f, 2.0f) == 2);
     Definition hellfire{3483, 530, 0, 0.2f, 0.2f};
     Budget ordinary{60, 100000, 1.0f, 1.0f};
     assert(Valid(hellfire) && Valid(ordinary));

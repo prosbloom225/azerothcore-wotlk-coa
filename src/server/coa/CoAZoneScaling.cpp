@@ -9,8 +9,10 @@
 #include "Log.h"
 #include "Item.h"
 #include "Map.h"
+#include "ObjectMgr.h"
 #include "QueryResult.h"
 #include "TemporarySummon.h"
+#include "World.h"
 #include <map>
 #include <utility>
 #include <unordered_set>
@@ -32,17 +34,25 @@ std::map<std::uint32_t, std::pair<std::uint32_t, std::uint32_t>> Items;
 std::unordered_set<std::uint32_t> Maps;
 std::map<std::pair<std::uint32_t, std::int32_t>, std::int32_t> Properties;
 
-bool Eligible(Creature const* creature)
+bool OutdoorCombatant(Creature const* creature)
 {
-    if (!creature || !Maps.count(creature->GetMapId()))
-        return false;
-    if (TempSummon const* summon = creature ? creature->ToTempSummon() : nullptr)
+    if (TempSummon const* summon = creature->ToTempSummon())
         if (summon->GetSummonerGUID().IsPlayer() && creature->HasUnitTypeMask(UNIT_MASK_MINION))
             return false;
-    return creature && creature->FindMap() && !creature->FindMap()->IsDungeon() &&
+    return creature->FindMap() && !creature->FindMap()->IsDungeon() &&
         !creature->FindMap()->IsBattlegroundOrArena() && !creature->FindMap()->IsScriptedPrivateInstance() &&
         !creature->IsPet() && !creature->IsTotem() && !creature->IsTrigger() && !creature->IsCritter() &&
         !creature->IsControlledByPlayer() && !creature->GetCharmerOrOwnerPlayerOrPlayerItself();
+}
+
+bool Eligible(Creature const* creature)
+{
+    return creature && Maps.count(creature->GetMapId()) && OutdoorCombatant(creature);
+}
+
+bool LevelCapped(Creature const* creature)
+{
+    return creature && ZoneScaling::HasOutdoorLevelCap(creature->GetMapId()) && OutdoorCombatant(creature);
 }
 
 Runtime const* State(Unit const* attacker)
@@ -118,16 +128,32 @@ void ZoneScaling::Load()
         Zones.size(), Budgets.size(), Items.size(), Properties.size());
 }
 
-void ZoneScaling::SelectLevel(Creature* creature, std::uint8_t& level)
+namespace
+{
+float HealthRate(std::uint32_t rank)
+{
+    switch (rank)
+    {
+        case CREATURE_ELITE_NORMAL:
+            return sWorld->getRate(RATE_CREATURE_NORMAL_HP);
+        case CREATURE_ELITE_RAREELITE:
+            return sWorld->getRate(RATE_CREATURE_ELITE_RAREELITE_HP);
+        case CREATURE_ELITE_WORLDBOSS:
+            return sWorld->getRate(RATE_CREATURE_ELITE_WORLDBOSS_HP);
+        case CREATURE_ELITE_RARE:
+            return sWorld->getRate(RATE_CREATURE_ELITE_RARE_HP);
+        default:
+            return sWorld->getRate(RATE_CREATURE_ELITE_ELITE_HP);
+    }
+}
+
+std::optional<std::uint8_t> BudgetLevel(Creature* creature)
 {
     if (!Eligible(creature))
-        return;
+        return std::nullopt;
     Runtime const* previous = creature->CustomData.Get<Runtime>(RuntimeKey);
     if (previous && previous->entry == creature->GetEntry())
-    {
-        level = previous->budget.level;
-        return;
-    }
+        return previous->budget.level;
     std::uint32_t zoneId = previous ? previous->zone.zone : creature->GetZoneId();
     if (TempSummon const* summon = creature->ToTempSummon())
     {
@@ -137,18 +163,45 @@ void ZoneScaling::SelectLevel(Creature* creature, std::uint8_t& level)
     }
     auto const zone = Zones.find(zoneId);
     if (zone == Zones.end() || zone->second.map != creature->GetMapId())
-        return;
+        return std::nullopt;
     auto const budget = Budgets.find({ zoneId, creature->GetEntry() });
     if (budget == Budgets.end())
     {
         creature->CustomData.Erase(RuntimeKey);
-        return;
+        return std::nullopt;
     }
     Runtime& state = *creature->CustomData.GetDefault<Runtime>(RuntimeKey);
     state.entry = creature->GetEntry();
     state.zone = zone->second;
     state.budget = budget->second;
-    level = state.budget.level;
+    return state.budget.level;
+}
+}
+
+void ZoneScaling::SelectLevel(Creature* creature, std::uint8_t& level)
+{
+    if (std::optional<std::uint8_t> const budget = BudgetLevel(creature))
+        level = *budget;
+}
+
+void ZoneScaling::SelectOutdoorLevel(Creature* creature, std::uint8_t& level)
+{
+    bool const capped = LevelCapped(creature);
+    bool const highRank = capped && IsHighRank(creature->GetCreatureTemplate()->rank,
+        creature->HasNpcFlag(UNIT_NPC_FLAG_QUESTGIVER) && creature->HasUnitFlag(UNIT_FLAG_IMMUNE_TO_PC));
+    level = OutdoorLevel(level, capped, highRank, BudgetLevel(creature));
+}
+
+std::optional<std::uint32_t> ZoneScaling::PlaceholderHealth(Creature const* creature)
+{
+    if (!LevelCapped(creature) || State(creature))
+        return std::nullopt;
+    CreatureTemplate const* info = creature->GetCreatureTemplate();
+    CreatureBaseStats const* stats = sObjectMgr->GetCreatureBaseStats(creature->GetLevel(), info->unit_class);
+    if (!stats || !HasPlaceholderHealth(info->expansion, stats->BaseHealth[WrathExpansion],
+        stats->BaseHealth[WrathExpansion - 1]))
+        return std::nullopt;
+    return RatedHealth(stats->BaseHealth[WrathExpansion - 1], info->ModHealth, HealthRate(info->rank));
 }
 
 std::optional<std::uint32_t> ZoneScaling::Health(Creature const* creature)

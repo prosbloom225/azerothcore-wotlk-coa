@@ -2,6 +2,7 @@
 #ifndef COA_ZONE_SCALING_H
 #define COA_ZONE_SCALING_H
 
+#include "CoAZoneScalingPolicy.h"
 #include <cstdint>
 #include <optional>
 
@@ -14,7 +15,8 @@ namespace ZoneScaling
 void Load();
 void SelectLevel(Creature* creature, std::uint8_t& level);
 void SelectOutdoorLevel(Creature* creature, std::uint8_t& level);
-[[nodiscard]] std::optional<std::uint32_t> PlaceholderHealth(Creature const* creature);
+[[nodiscard]] std::optional<FallbackHealth> UnbudgetedHealth(Creature* creature);
+[[nodiscard]] bool FallbackZoneChanged(Creature const* creature);
 [[nodiscard]] std::optional<std::uint32_t> Health(Creature const* creature);
 [[nodiscard]] float MeleeMultiplier(Unit const* attacker);
 [[nodiscard]] float SpellMultiplier(Unit const* attacker);

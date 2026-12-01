@@ -267,7 +267,7 @@ public:
         uint8 level = creature->GetLevel();
         ZoneScaling::SelectLevel(creature, level);
         DungeonRescale::SelectLevel(creature, level);
-        if (ZoneScaling::Health(creature))
+        if (ZoneScaling::Health(creature) || ZoneScaling::FallbackZoneChanged(creature))
             creature->SelectLevel();
     }
 
@@ -283,13 +283,15 @@ public:
             creature->ResetPlayerDamageReq();
             return;
         }
-        if (std::optional<uint32> const health = ZoneScaling::PlaceholderHealth(creature))
+        if (std::optional<ZoneScaling::FallbackHealth> const fallback = ZoneScaling::UnbudgetedHealth(creature))
         {
-            creature->SetCreateHealth(*health);
-            creature->SetStatFlatModifier(UNIT_MOD_HEALTH, BASE_VALUE, float(*health));
-            creature->SetMaxHealth(*health);
-            creature->SetHealth(*health);
+            creature->SetCreateHealth(fallback->health);
+            creature->SetStatFlatModifier(UNIT_MOD_HEALTH, BASE_VALUE, float(fallback->health));
+            creature->SetMaxHealth(fallback->health);
+            creature->SetHealth(fallback->health);
             creature->ResetPlayerDamageReq();
+            if (fallback->final)
+                return;
         }
         if (!Enabled || !IsEligible(creature) || HasFlexHealth(creature))
             return;

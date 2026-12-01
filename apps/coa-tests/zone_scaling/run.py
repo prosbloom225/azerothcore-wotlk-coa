@@ -21,7 +21,7 @@ def main():
         exe = Path(directory) / 'policy.exe'
         subprocess.run(command(HERE / 'test_policy.cpp', exe), cwd=directory, check=True, timeout=60)
         subprocess.run([str(exe)], cwd=directory, check=True, timeout=15)
-    print('PASS: outdoor level caps under budgets, placeholder health, zone baseline, linear health/damage progression, independent increments, level limits and invalid budgets')
+    print('PASS: outdoor level caps under budgets, placeholder health, Hellfire fallback budgets, zone baseline, linear health/damage progression, independent increments, level limits and invalid budgets')
 
 
 if __name__ == '__main__':

@@ -20,12 +20,18 @@
 namespace
 {
 char const* const RuntimeKey = "CoA.ZoneScaling";
+char const* const FallbackKey = "CoA.ZoneScaling.Fallback";
 
 struct Runtime : DataMap::Base
 {
     std::uint32_t entry = 0;
     ZoneScaling::Definition zone;
     ZoneScaling::Budget budget;
+};
+
+struct FallbackZone : DataMap::Base
+{
+    std::uint32_t zone = 0;
 };
 
 std::map<std::uint32_t, ZoneScaling::Definition> Zones;
@@ -192,16 +198,34 @@ void ZoneScaling::SelectOutdoorLevel(Creature* creature, std::uint8_t& level)
     level = OutdoorLevel(level, capped, highRank, BudgetLevel(creature));
 }
 
-std::optional<std::uint32_t> ZoneScaling::PlaceholderHealth(Creature const* creature)
+std::optional<ZoneScaling::FallbackHealth> ZoneScaling::UnbudgetedHealth(Creature* creature)
 {
     if (!LevelCapped(creature) || State(creature))
         return std::nullopt;
+    std::uint32_t const zone = creature->GetZoneId();
+    creature->CustomData.GetDefault<FallbackZone>(FallbackKey)->zone = zone;
+    bool const converted = !zone || Zones.count(zone);
     CreatureTemplate const* info = creature->GetCreatureTemplate();
     CreatureBaseStats const* stats = sObjectMgr->GetCreatureBaseStats(creature->GetLevel(), info->unit_class);
-    if (!stats || !HasPlaceholderHealth(info->expansion, stats->BaseHealth[WrathExpansion],
-        stats->BaseHealth[WrathExpansion - 1]))
+    if (!stats)
         return std::nullopt;
-    return RatedHealth(stats->BaseHealth[WrathExpansion - 1], info->ModHealth, HealthRate(info->rank));
+    bool const placeholder = HasPlaceholderHealth(info->expansion, stats->BaseHealth[WrathExpansion],
+        stats->BaseHealth[WrathExpansion - 1]);
+    if (converted && !placeholder)
+        return std::nullopt;
+    std::uint32_t const base = stats->BaseHealth[placeholder ? WrathExpansion - 1 : info->expansion];
+    std::uint32_t const rated = RatedHealth(base, info->ModHealth, HealthRate(info->rank));
+    if (converted)
+        return FallbackHealth{ rated, false };
+    return HellfireHealth(info->rank, rated);
+}
+
+bool ZoneScaling::FallbackZoneChanged(Creature const* creature)
+{
+    if (!LevelCapped(creature) || State(creature))
+        return false;
+    FallbackZone const* recorded = creature->CustomData.Get<FallbackZone>(FallbackKey);
+    return !recorded || recorded->zone != creature->GetZoneId();
 }
 
 std::optional<std::uint32_t> ZoneScaling::Health(Creature const* creature)

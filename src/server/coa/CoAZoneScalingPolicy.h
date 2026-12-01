@@ -21,6 +21,8 @@ inline constexpr std::uint8_t CapOutdoorLevel(std::uint8_t level, bool highRank)
 }
 
 inline constexpr std::uint32_t EliteRank = 1;
+inline constexpr std::uint32_t RareEliteRank = 2;
+inline constexpr std::uint32_t WorldBossRank = 3;
 inline constexpr std::uint32_t RareRank = 4;
 
 inline constexpr bool IsHighRank(std::uint32_t rank, bool friendlyQuestGiver)
@@ -44,6 +46,34 @@ inline constexpr bool HasPlaceholderHealth(std::uint32_t expansion, std::uint32_
 inline std::uint32_t RatedHealth(std::uint32_t base, float modHealth, float rate)
 {
     return std::uint32_t(float(std::max<std::uint32_t>(1, std::uint32_t(std::ceil(base * modHealth)))) * rate);
+}
+
+inline constexpr std::uint32_t HellfireOrdinaryMultiplier = 10;
+inline constexpr std::uint32_t HellfireEliteHealth = 1000000;
+inline constexpr std::uint32_t HellfireRareHealth = 300000;
+inline constexpr std::uint32_t HellfireWorldBossHealth = 3600000;
+
+struct FallbackHealth
+{
+    std::uint32_t health = 0;
+    bool final = false;
+};
+
+inline constexpr FallbackHealth HellfireHealth(std::uint32_t rank, std::uint32_t ratedBase)
+{
+    switch (rank)
+    {
+        case EliteRank:
+        case RareEliteRank:
+            return { HellfireEliteHealth, true };
+        case WorldBossRank:
+            return { HellfireWorldBossHealth, true };
+        case RareRank:
+            return { HellfireRareHealth, true };
+        default:
+            return { std::uint32_t(std::min<std::uint64_t>(std::uint64_t(ratedBase) * HellfireOrdinaryMultiplier,
+                std::numeric_limits<std::uint32_t>::max())), false };
+    }
 }
 
 struct Definition

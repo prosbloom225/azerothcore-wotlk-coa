@@ -1,12 +1,13 @@
 {
   "schema": 2,
-  "name": "Outdoor level cap: Outland budgets win, unbudgeted Northrend creatures cap at 60/63",
+  "name": "Outdoor level cap: budgets win, converted zones keep exclusions, unconverted zones use Hellfire's budget",
   "contract": [
-    "Use the real outdoor Zangarmarsh and Icecrown maps, not scripted private instances.",
-    "Lord Klaq (18282) is a normal-rank Zangarmarsh quest boss with a level-63 zone budget; the outdoor cap must not lower it, and its budget health stays 375000.",
-    "Lordaeron Footsoldier (31254, normal, level 80, HealthModifier 1) has no zone budget and caps at 60. Its health derives from the level-60 Burning Crusade base (4979) times the open-world creature scaling multiplier, never the placeholder Wrath column of 1.",
-    "Boneguard Scout (33550, elite, level 80, HealthModifier 1.5873) has no zone budget and caps at 63 with health of at least ceil(5527 * 1.5873) = 8773.",
-    "Health upper bounds allow the open-world multiplier up to 2.5; values are deterministic, not probabilistic."
+    "Use the real outdoor Zangarmarsh and Shattrath City on map 530, not scripted private instances. Zangarmarsh (3521) is a converted zone; Shattrath City (3703) has no coa_zone_scaling row, like Northrend on the realm.",
+    "Lord Klaq (18282) has a level-63 Zangarmarsh budget; the cap must not lower it and its budget health stays 375000.",
+    "Lordaeron Footsoldier (31254, normal, level 80, HealthModifier 1) and Boneguard Scout (33550, elite, level 80, HealthModifier 1.5873) have no budget in any zone. Both cap at 60 and 63.",
+    "In a converted zone an unbudgeted creature keeps its exclusion: Burning Crusade base health instead of the placeholder Wrath column, times the open-world multiplier (Footsoldier 4979 * 1.95 = 9709; Scout ceil(5527 * 1.5873) * 1.989 = 17451).",
+    "In an unconverted zone an unbudgeted creature takes Hellfire's budget: ordinary health is the Hellfire baseline of 10x before the open-world multiplier (4979 * 10 * 1.95 = 97090, allowing rounding), and elites take Hellfire's flat 1000000.",
+    "All values are deterministic."
   ],
   "timeout_ms": 60000,
   "location": {
@@ -58,12 +59,52 @@
       "equals": 375000
     },
     {
+      "action": "summon",
+      "actor": "tester",
+      "as": "converted_normal",
+      "entry": 31254,
+      "distance": 20,
+      "unowned": true
+    },
+    {
+      "action": "assert",
+      "actor": "converted_normal",
+      "metric": "level",
+      "equals": 60
+    },
+    {
+      "action": "assert",
+      "actor": "converted_normal",
+      "metric": "max_health",
+      "equals": 9709
+    },
+    {
+      "action": "summon",
+      "actor": "tester",
+      "as": "converted_elite",
+      "entry": 33550,
+      "distance": 25,
+      "unowned": true
+    },
+    {
+      "action": "assert",
+      "actor": "converted_elite",
+      "metric": "level",
+      "equals": 63
+    },
+    {
+      "action": "assert",
+      "actor": "converted_elite",
+      "metric": "max_health",
+      "equals": 17451
+    },
+    {
       "action": "teleport",
       "actor": "tester",
-      "map": 571,
-      "x": 7678.13,
-      "y": 1556.75,
-      "z": 339.411,
+      "map": 530,
+      "x": -1863.68,
+      "y": 5430.04,
+      "z": -9.60549,
       "o": 0
     },
     {
@@ -79,44 +120,43 @@
     {
       "action": "summon",
       "actor": "tester",
-      "as": "footsoldier",
+      "as": "unconverted_normal",
       "entry": 31254,
       "distance": 15,
       "unowned": true
     },
     {
       "action": "assert",
-      "actor": "footsoldier",
+      "actor": "unconverted_normal",
       "metric": "level",
       "equals": 60
     },
     {
       "action": "assert",
-      "actor": "footsoldier",
+      "actor": "unconverted_normal",
       "metric": "max_health",
-      "min": 4979,
-      "max": 12448
+      "min": 97080,
+      "max": 97100
     },
     {
       "action": "summon",
       "actor": "tester",
-      "as": "scout",
+      "as": "unconverted_elite",
       "entry": 33550,
-      "distance": 25,
+      "distance": 20,
       "unowned": true
     },
     {
       "action": "assert",
-      "actor": "scout",
+      "actor": "unconverted_elite",
       "metric": "level",
       "equals": 63
     },
     {
       "action": "assert",
-      "actor": "scout",
+      "actor": "unconverted_elite",
       "metric": "max_health",
-      "min": 8773,
-      "max": 21933
+      "equals": 1000000
     }
   ]
 }

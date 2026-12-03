@@ -123,7 +123,7 @@ def main() -> None:
     assert "ITEM_MANASTORM_CACHE" not in rewards_cpp
     assert "GetCacheItemEntry" not in bridge_cpp
     assert "GetCacheItemEntry" not in mgr_cpp
-    assert "SELECT level " in rewards_cpp
+    assert "SELECT COALESCE(MAX(depth), 0)" in rewards_cpp
     assert "PrepareStageCompletion" in progression_cpp
     assert "PublishCommitted" in progression_cpp
 
@@ -207,6 +207,19 @@ def main() -> None:
     assert "xpMultiplier *= mapFactor" in mgr_cpp
     assert "segment.NativeExperienceFactor1" in mgr_cpp
     cache_cpp = (SRC / "ManastormCacheLoot.cpp").read_text(encoding="utf-8")
+    mythic_cache_sql = (ROOT / "data/sql/db-world/base/53_manastorm_classic_mythic_dungeon_cache.sql").read_text(encoding="utf-8")
+    mythic_cache_docs = (ROOT / "docs/MYTHIC_DUNGEON_CACHE_CANDIDATES.csv").read_text(encoding="utf-8")
+    ranked_cache_sql = (ROOT / "data/sql/db-world/base/61_manastorm_classic_ranked_dungeon_caches.sql").read_text(encoding="utf-8")
+    assert "tmp_ms_tbc_ranked_candidate" in ranked_cache_sql
+    assert "<> 18120" in ranked_cache_sql
+    assert "BETWEEN 1 AND 10 THEN 9003801" in ranked_cache_sql
+    assert "BETWEEN 11 AND 20 THEN 9003802" in ranked_cache_sql
+    assert "BETWEEN 21 AND 30 THEN 9003803" in ranked_cache_sql
+    assert "MS TBC ranked Mythic cache tier pool" in ranked_cache_sql
+    assert "TBC Keystone 40" in mythic_cache_docs
+    assert "10301001" in mythic_cache_docs and "10319120" in mythic_cache_docs
+    assert "tmp_ms_tbc_mythic64_candidate" not in mythic_cache_sql
+    assert "entry->reference == 9003103" in cache_cpp
     preference = cache_cpp[cache_cpp.index("ResolvePreferredPrimaryStat("):
                            cache_cpp.index("uint32 GetItemPrimaryStatAmount")]
     assert "GetStat(" not in preference

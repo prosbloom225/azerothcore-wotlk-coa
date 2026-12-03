@@ -86,6 +86,9 @@
  *     content exists nowhere in the data.
  *   - the kill-streak auras (First Blood! to Legendary!) at 1, 3, 5, 7 and 10
  *     kills; they are only a counter in the data.
+ *   - he charges at, stares at and leaps to players inside his arena only
+ *     (round 13, 2026-12-01), so his own abilities never carry him out of
+ *     the arena circle and reset the fight.
  */
 
 #include "CreatureScript.h"
@@ -363,8 +366,17 @@ namespace
                 return;
             target->RemoveAurasDueToSpell(SPELL_MENACING_GAZE, me->GetGUID());
             me->CastSpell(target, SPELL_SENTENCED_TO_DIE, true);
-            me->CastSpell(target, SPELL_LEAP, true);
+            if (IsInBoundary(target))
+                me->CastSpell(target, SPELL_LEAP, true);
             me->CastSpell(target, SPELL_DECAPITATE, true);
+        }
+
+        void EnterEvadeMode(EvadeReason why) override
+        {
+            if (ResetEncounter(me, why))
+                if (Creature* ohgan = ObjectAccessor::GetCreature(*me, _ohganGUID))
+                    ohgan->DespawnOrUnsummon();
+            BossAI::EnterEvadeMode(why);
         }
 
         void JustDied(Unit* /*killer*/) override
@@ -453,7 +465,7 @@ namespace
                 return nullptr;
             return SelectTarget(SelectTargetMethod::Random, 0, [this](Unit const* u)
             {
-                return u->IsPlayer() && !me->IsWithinMeleeRange(u) && me->IsWithinLOSInMap(u);
+                return u->IsPlayer() && !me->IsWithinMeleeRange(u) && me->IsWithinLOSInMap(u) && IsInBoundary(u);
             });
         }
 
@@ -609,7 +621,10 @@ namespace
                             events.ScheduleEvent(EVENT_MORTAL_STRIKE, 1s);
                         break;
                     case EVENT_GAZE:
-                        if (Unit* player = SelectTarget(SelectTargetMethod::Random, 0, 100.0f, true))
+                        if (Unit* player = SelectTarget(SelectTargetMethod::Random, 0, [this](Unit const* u)
+                            {
+                                return u->IsPlayer() && me->IsWithinCombatRange(u, 100.0f) && IsInBoundary(u);
+                            }))
                         {
                             me->CastSpell(player, SPELL_THREATENING_GAZE, true);
                             Talk(SAY_WATCH, player);

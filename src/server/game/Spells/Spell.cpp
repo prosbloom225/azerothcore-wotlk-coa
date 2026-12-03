@@ -17,6 +17,7 @@
 
 #include "Spell.h"
 #include "ArenaSpectator.h"
+#include "AscensionBattlegroundCombat.h"
 #include "AscensionPooledVitality.h"
 #include "BattlefieldMgr.h"
 #include "Battleground.h"
@@ -2893,6 +2894,7 @@ void Spell::DoAllEffectOnTarget(TargetInfo* target)
 
         // Fill base damage struct (unitTarget - is real spell target)
         SpellNonMeleeDamage damageInfo(caster, unitTarget, m_spellInfo, m_spellSchoolMask);
+        damageInfo.reflected = reflectionSource != nullptr;
 
         // Check damage immunity
         if (unitTarget->IsImmunedToDamage(caster, m_spellInfo))
@@ -3246,6 +3248,8 @@ SpellMissInfo Spell::DoSpellHitOnUnit(Unit* unit, uint32 effectMask, bool scaleA
 
             if (m_spellAura)
             {
+                m_spellAura->SetReflected(m_reflectionTarget != nullptr);
+
                 // Set aura stack amount to desired value
                 if (m_spellValue->AuraStackAmount > 1)
                 {
@@ -3763,6 +3767,11 @@ SpellCastResult Spell::prepare(SpellCastTargets const* targets, AuraEffect const
             if (m_spellInfo->HasEffect(SPELL_EFFECT_ADD_FARSIGHT))
             {
                 exceptSpellId = m_spellInfo->Id;
+            }
+            // CoA: gathering and opening keep a Venomancer's Sea Serpent Form; only combat casts end it.
+            else if (m_spellInfo->HasEffect(SPELL_EFFECT_OPEN_LOCK))
+            {
+                exceptSpellId = 803212;
             }
 
             m_caster->RemoveAurasWithInterruptFlags(AURA_INTERRUPT_FLAG_CAST, exceptSpellId, m_spellInfo->Id == 75, m_spellInfo);
@@ -5797,6 +5806,8 @@ void Spell::HandleEffects(Unit* pUnitTarget, Item* pItemTarget, GameObject* pGOT
 
     LOG_DEBUG("spells.aura", "Spell: {} Effect : {}", m_spellInfo->Id, eff);
 
+    AscensionBattlegroundCombat::StatTermScope const statTerms(m_caster, m_originalCaster, unitTarget, m_spellInfo,
+        uint8(i));
     // we do not need DamageMultiplier here.
     damage = CalculateSpellDamage(i, nullptr);
 
@@ -6433,7 +6444,8 @@ SpellCastResult Spell::CheckCast(bool strict, uint32* /*param1*/, uint32* /*para
             case SPELL_EFFECT_POWER_DRAIN:
                 {
                     // Can be area effect, Check only for players and not check if target - caster (spell can have multiply drain/burn effects)
-                    if (m_caster->IsPlayer())
+                    // A burn riding on direct damage must not block the damage against targets without that power
+                    if (m_caster->IsPlayer() && !m_spellInfo->HasEffect(SPELL_EFFECT_SCHOOL_DAMAGE))
                         if (Unit* target = m_targets.GetUnitTarget())
                             if (target != m_caster && !target->CanLosePowerToSpell(Powers(m_spellInfo->Effects[i].MiscValue)))
                                 return SPELL_FAILED_BAD_TARGETS;

@@ -2,7 +2,9 @@
 #include "ScriptMgr.h"
 #include "ManastormExperience.h"
 
+#include "AscensionRaidReleasePolicy.h"
 #include "CharacterCache.h"
+#include "CoAEconomyLog.h"
 #include "Creature.h"
 #include "Field.h"
 #include "GameTime.h"
@@ -410,11 +412,15 @@ void ManastormRewards::LoadReleasedItemLevelCaps()
 
     for (uint32 stage = 0; stage < caps.size(); ++stage)
     {
+        uint32 const policyCap = RaidRelease::MaxClassicLootItemLevel(stage);
         if (caps[stage])
-            _releasedItemLevelCaps[stage] = caps[stage];
+            _releasedItemLevelCaps[stage] = std::min(caps[stage], policyCap);
         else
+        {
+            _releasedItemLevelCaps[stage] = policyCap;
             LOG_WARN(LOG_FILTER, "No Manastorm endgame cache loot found up to release stage {}; "
-                "Greedy Demon loot is not item-level capped at that stage.", stage);
+                "Greedy Demon loot is capped at item level {}.", stage, _releasedItemLevelCaps[stage]);
+        }
     }
 
     if (!ManastormModuleConfig::FollowReleaseStage())
@@ -1193,6 +1199,8 @@ bool ManastormRewards::AwardCoAGreedyReward(Player* player, ManastormRun const& 
     if (!player->ModifyMoney(int32(gold)))
         return false;
     player->SaveGoldToDB(transaction);
+    CoAEconomyLog::GainedInto(transaction, guid,
+        CoAEconomyLog::Tag(CoAEconomyEvent::Reward, CoAGrantSource::Manastorm, 0, 0, int64(gold)), nullptr, 0);
     if (!CharacterDatabase.AsyncCommitTransaction(transaction).m_future.get())
     {
         player->SetMoney(previousGold);
@@ -2193,6 +2201,9 @@ bool ManastormRewards::PrepareItemDelivery(
 
             item->SaveToDB(
                 transaction);
+
+            CoAEconomyLog::GainedInto(transaction, characterGuid,
+                CoAEconomyLog::Tag(CoAEconomyEvent::Reward, CoAGrantSource::Manastorm), item.get(), count);
 
             mail.AddItem(
                 item->GetGUID()

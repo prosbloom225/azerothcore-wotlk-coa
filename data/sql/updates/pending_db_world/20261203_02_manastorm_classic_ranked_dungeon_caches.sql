@@ -9,6 +9,7 @@
 -- Does not activate these caches or change Classic depth brackets.
 -- Keeps scriptless HAS_LOOT opening and existing stat preference.
 -- Grouped roots plus scoped C++ guard stabilize the one-item count.
+-- One-time core world update tracked by the world updater history; reruns replace only owned cache rows.
 -- Rebuild the module, apply to acore_world and restart worldserver.
 
 DROP TEMPORARY TABLE IF EXISTS `tmp_ms_tbc_ranked_candidate`;

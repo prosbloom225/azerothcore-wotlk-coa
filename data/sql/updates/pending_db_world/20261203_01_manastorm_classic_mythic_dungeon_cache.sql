@@ -6,6 +6,8 @@
 -- Pool 9003101 Normal: 611, 9003102 Heroic: 611, 9003103 Mythic: 611 Classic items.
 -- Source identities and descriptions: docs/MYTHIC_DUNGEON_CACHE_CANDIDATES.csv.
 -- Keeps the existing scriptless HAS_LOOT container; no template writes.
+-- This is a one-time core world update, tracked by the world updater history.
+-- Reruns are safe: owned loot roots and pools are validated and replaced transactionally.
 -- Apply to acore_world after rebuilding the changed module; restart worldserver.
 -- Requires InnoDB loot tables and CREATE ROUTINE permission.
 

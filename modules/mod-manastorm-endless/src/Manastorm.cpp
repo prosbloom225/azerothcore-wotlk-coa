@@ -880,6 +880,9 @@ public:
             return true;
         }
 
+        if (Map const* map = player->FindMap(); map && map->IsScriptedPrivateInstance())
+            return false;
+
         ManastormRun const* run =
             ManastormMgr::Instance()
                 .GetRunFor(player);
@@ -916,6 +919,9 @@ public:
         {
             return true;
         }
+
+        if (Map const* map = player->FindMap(); map && map->IsScriptedPrivateInstance())
+            return false;
 
         ManastormRun const* run =
             ManastormMgr::Instance()
@@ -1196,7 +1202,8 @@ public:
             return;
         }
 
-        if (!run->IsGadgetEquipped(
+        if (Ascension::Manastorm::IsLoadoutGadget(*gadget) &&
+            !run->IsGadgetEquipped(
                 player->GetGUID()
                     .GetCounter(),
                 gadget->spell))

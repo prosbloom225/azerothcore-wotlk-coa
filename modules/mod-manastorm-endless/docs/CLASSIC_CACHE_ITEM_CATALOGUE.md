@@ -79,7 +79,7 @@ below remains the historical supplied snapshot. Reuse the linked family reports 
 | --- | --- | --- |
 | Normal Dungeon | 1278050 | SQL 49 |
 | Heroic Dungeon | 1278051 | SQL 50 |
-| Plain Mythic Dungeon | 1278054 | 20261203_01 |
+| Plain Mythic Dungeon | 1278054 | SQL 53 |
 | ZG Normal/Heroic/Mythic | 1278052, 1278053, 1278055 | SQL 54 |
 | MC Normal/Heroic/Mythic | 1278056, 1278058, 1278060 | SQL 26, then SQL 55 |
 | Later MC/Onyxia | 1278061, 1278062, 1278063, 1278065, 1278067 | SQL 26, then SQL 62 |
@@ -87,7 +87,7 @@ below remains the historical supplied snapshot. Reuse the linked family reports 
 | AQ20 Normal/Heroic/Mythic | 1278070, 1278072, 1278074 | SQL 58 |
 | AQ40 Normal/Heroic/Mythic | 1278075, 1278077, 1278078 | SQL 59 |
 | Naxx Normal/Heroic/Mythic | 1278079, 1278081, 1278083 | SQL 60 |
-| Dungeon rank bands 1-40 | 1278059, 1278064, 1278073, 1278082 | 20261203_02 |
+| Dungeon rank bands 1-40 | 1278059, 1278064, 1278073, 1278082 | SQL 61 |
 | Remaining Ascended raids | 1278057, 1278071, 1278076, 1278080, 1278084 | SQL 63 |
 
 SQL 57-61 and SQL 63 are self-contained. SQL 55/62 validate and reuse installed SQL 26 pools.

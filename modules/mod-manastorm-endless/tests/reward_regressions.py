@@ -207,9 +207,9 @@ def main() -> None:
     assert "xpMultiplier *= mapFactor" in mgr_cpp
     assert "segment.NativeExperienceFactor1" in mgr_cpp
     cache_cpp = (SRC / "ManastormCacheLoot.cpp").read_text(encoding="utf-8")
-    mythic_cache_sql = (ROOT / "data/sql/db-world/base/53_manastorm_classic_mythic_dungeon_cache.sql").read_text(encoding="utf-8")
+    mythic_cache_sql = (ROOT / "data/sql/updates/pending_db_world/20261203_01_manastorm_classic_mythic_dungeon_cache.sql").read_text(encoding="utf-8")
     mythic_cache_docs = (ROOT / "docs/MYTHIC_DUNGEON_CACHE_CANDIDATES.csv").read_text(encoding="utf-8")
-    ranked_cache_sql = (ROOT / "data/sql/db-world/base/61_manastorm_classic_ranked_dungeon_caches.sql").read_text(encoding="utf-8")
+    ranked_cache_sql = (ROOT / "data/sql/updates/pending_db_world/20261203_02_manastorm_classic_ranked_dungeon_caches.sql").read_text(encoding="utf-8")
     assert "tmp_ms_tbc_ranked_candidate" in ranked_cache_sql
     assert "<> 18120" in ranked_cache_sql
     assert "BETWEEN 1 AND 10 THEN 9003801" in ranked_cache_sql

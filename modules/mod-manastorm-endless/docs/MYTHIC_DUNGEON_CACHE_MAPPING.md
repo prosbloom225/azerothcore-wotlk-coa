@@ -33,7 +33,7 @@ Normal and Heroic cache behavior, Mode 1/2 transport, depth brackets and progres
 
 ## Migration and validation
 
-Apply SQL 53 to acore_world after rebuilding the changed module, then restart worldserver. Its preflight
+Apply 20261203_01 to acore_world after rebuilding the changed module, then restart worldserver. Its preflight
 checks the scriptless HAS_LOOT cache, all 1833 Classic candidates against their exact
 item identities and mapping metadata, level at most 60,
 InnoDB loot tables, conditions, and reserved-reference ownership/consumers across all loot stores.

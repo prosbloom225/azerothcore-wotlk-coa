@@ -1,6 +1,6 @@
 # Dedicated Classic ranked dungeon cache restoration
 
-SQL 61 restores four scriptless HAS_LOOT containers and extends each rank-band pool with the TBC keystone
+20261203_02 restores four scriptless HAS_LOOT containers and extends each rank-band pool with the TBC keystone
 variants whose key levels fall in that band. Each of ranks 1-40 is included once, in exactly one corresponding
 cache. The migration is self-contained; previous cache migrations are not prerequisites.
 These four caches were outside SQL 47's historical Classic award catalogue. The selected S9-based S10 progression
@@ -86,7 +86,7 @@ guard preserves one selected item regardless of global reference amount rates wh
 Existing stat preference selects within that pool. The four cache IDs are recognized outside active
 brackets so already-owned or manually granted copies retain personalized opening.
 
-SQL 61 owns roots 1278059/1278064/1278073/1278082 and references 9003801-9003804. It adds each TBC
+20261203_02 owns roots 1278059/1278064/1278073/1278082 and references 9003801-9003804. It adds each TBC
 key-level variant exactly once to the reference matching its rank band. It does not update item templates,
 scripts, names/descriptions, depth brackets, progression, other loot pools or Mode 1/2 transport.
 Preflight checks InnoDB loot tables, four scriptless HAS_LOOT containers, all 24439 Classic and 18120 mapped TBC item
@@ -94,7 +94,7 @@ assignments and their exact metadata, four combined Classic/TBC pool counts (106
 all loot stores and existing loot conditions. Persistent changes are transactional and idempotent.
 Each temporary table appears once per statement, avoiding MySQL 1137.
 
-Rebuild the module, apply SQL 61 to acore_world, then restart worldserver. CREATE ROUTINE permission is
+Rebuild the module, apply 20261203_02 to acore_world, then restart worldserver. CREATE ROUTINE permission is
 required. The migration was applied twice successfully to the isolated `coa-test-server` database on
 127.0.0.1:58709; the production database was not modified. Previous cache migrations do not need rerunning.
 

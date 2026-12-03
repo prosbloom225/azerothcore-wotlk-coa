@@ -10,12 +10,10 @@ RequiredLevel 60, with no recovered item-loot conditions. This describes the exp
 
 ## Candidate mapping
 
-[MYTHIC_DUNGEON_CACHE_CANDIDATES.csv](MYTHIC_DUNGEON_CACHE_CANDIDATES.csv) records 1833 unique item IDs,
-their exact descriptions, metadata, source lines and base relationships: 611 Normal, 611 Heroic and 611 Mythic.
-The Normal and Heroic tiers reuse the documented SQL 49/50 mappings and their reconstruction caveats.
-Each Mythic variant matches its base name, class, subclass, equipment slot and display model exactly.
-All 611 Mythic variants have the exact description @Mythic Dungeon@, epic quality and RequiredLevel 60.
-No @Mythic 1@, @Mythic 2@ or other ranked Mythic+ variants are included.
+[MYTHIC_DUNGEON_CACHE_CANDIDATES.csv](MYTHIC_DUNGEON_CACHE_CANDIDATES.csv) records the 1833 Classic candidate
+IDs and all 18120 mapped TBC keystone variants. The current generated TBC keystone variants begin at item level 65, so there are no TBC item-level 64 variants
+to add to the plain Mythic Dungeon cache. They are included rank-for-rank in the four ranked cache bands. TBC Mythic ranks 1-40 are placed only in their corresponding
+Classic rank-band cache: 1-10, 11-20, 21-30 or 31-40.
 
 610 Mythic items have ItemLevel 64. The explicit exception is 523198, Idol of Brutality, ItemLevel 70,
 mapped from base 23198. Its plain Mythic Dungeon description and identity are retained; item level alone
@@ -25,8 +23,8 @@ is not a tier classifier. Normal items have ItemLevel 57; Heroic items have Item
 
 One guaranteed item while the module is enabled: 75% Mythic, 20% Heroic, 5% Normal. These are CoA policy odds,
 not recovered Ascension odds. Three explicit-chance root rows share GroupId 1, selecting exactly one tier.
-Dedicated reference pools 9003101 (Normal), 9003102 (Heroic) and 9003103 (Mythic) each contain 611 pure gear
-leaves. Existing primary-stat preference applies after tier selection and does not alter the tier split.
+Dedicated reference pools 9003101 (Normal) and 9003102 (Heroic) each contain 611 pure gear leaves.
+Reference 9003103 (Mythic) contains the 611 Classic Mythic items. The TBC keystone ladder starts at item level 65 and is paired in the corresponding ranked caches instead. Existing primary-stat preference applies after tier selection and does not alter the tier split.
 
 ManastormRewards recognizes 1278054 even outside the active depth catalogue, allowing existing or granted
 copies to use stat preference. The existing OnAfterRefCount guard now also covers this cache's three pools,
@@ -36,12 +34,13 @@ Normal and Heroic cache behavior, Mode 1/2 transport, depth brackets and progres
 ## Migration and validation
 
 Apply SQL 53 to acore_world after rebuilding the changed module, then restart worldserver. Its preflight
-checks the scriptless HAS_LOOT cache, all 1833 exact candidate identities and descriptions, level at most 60,
+checks the scriptless HAS_LOOT cache, all 1833 Classic candidates against their exact
+item identities and mapping metadata, level at most 60,
 InnoDB loot tables, conditions, and reserved-reference ownership/consumers across all loot stores.
 Persistent loot changes are transactional. Tier counts use one temporary-table reference per statement,
 avoiding the MySQL error 1137 encountered in the initial SQL 50.
 
-SQLite model checks passed for generated candidate identity, 611 leaves per tier, actual migration mutation,
+SQLite model checks passed for generated candidate identity, 611 leaves in each Classic tier, actual migration mutation,
 75/20/5 exclusive root group, unchanged Heroic cache and idempotent reapplication. Missing-tier and empty
 fixtures fail the count checks. All Mythic candidates were verified to have the exact unranked marker.
 MySQL procedure execution, C++ compilation and in-game opening remain untested.

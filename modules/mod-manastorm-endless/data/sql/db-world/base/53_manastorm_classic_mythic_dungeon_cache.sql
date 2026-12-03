@@ -1,8 +1,9 @@
 -- Restore Classic Mythic Dungeon cache 1278054 (Manastorm levels 201-250).
 -- One reward: 75% Mythic, 20% Heroic, 5% Normal, then primary-stat preference.
 -- CoA reconstruction policy, not recovered Ascension membership or odds.
--- Exact plain @Mythic Dungeon@ candidates only; no Mythic+ ranks.
--- Pool 9003101 Normal, 9003102 Heroic, 9003103 Mythic: 611 items each.
+-- Classic plain @Mythic Dungeon@ candidates only; available TBC Mythic starts at item level 65.
+-- Keystone-rank TBC variants belong in the matching dedicated rank-band caches (SQL 61).
+-- Pool 9003101 Normal: 611, 9003102 Heroic: 611, 9003103 Mythic: 611 Classic items.
 -- Source identities and descriptions: docs/MYTHIC_DUNGEON_CACHE_CANDIDATES.csv.
 -- Keeps the existing scriptless HAS_LOOT container; no template writes.
 -- Apply to acore_world after rebuilding the changed module; restart worldserver.
@@ -3713,7 +3714,7 @@ BEGIN
     END IF;
     START TRANSACTION;
     IF (SELECT COUNT(*) FROM `tmp_ms_mythic_candidate`) <> 1833 THEN
-        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Mythic cache: expected 1833 candidate IDs';
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Mythic cache: expected 1833 Classic candidate IDs';
     END IF;
     IF (SELECT COUNT(*) FROM `item_template`
         WHERE `entry` = 1278054 AND (`Flags` & 4) <> 0 AND `ScriptName` = '') <> 1 THEN
@@ -3743,8 +3744,9 @@ BEGIN
         COUNT(CASE WHEN `Description` = '@Mythic Dungeon@' THEN 1 END)
     INTO `normal_count`, `heroic_count`, `mythic_count`
     FROM `tmp_ms_mythic_candidate`;
-    IF `normal_count` <> 611 OR `heroic_count` <> 611 OR `mythic_count` <> 611 THEN
-        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Mythic cache: expected 611 items per tier';
+    IF `normal_count` <> 611 OR `heroic_count` <> 611 OR `mythic_count` <> 611
+        THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Mythic cache: candidate tier count mismatch';
     END IF;
     IF EXISTS (SELECT 1 FROM `reference_loot_template`
         WHERE `Entry` IN (9003101, 9003102, 9003103) AND `Comment` <> 'MS Classic Mythic cache tier pool')
@@ -3799,7 +3801,7 @@ DELIMITER ;
 CALL `ms_mythic_cache_restore_20261007`();
 DROP PROCEDURE `ms_mythic_cache_restore_20261007`;
 
--- Expected: three root rows (75/20/5), 611 candidates in each tier.
+-- Expected: three root rows (75/20/5), 611 candidates in each Classic tier.
 SELECT `Reference`, `Chance`, `GroupId`, `MinCount`, `MaxCount`
 FROM `item_loot_template` WHERE `Entry` = 1278054;
 SELECT `Entry`, COUNT(*) AS `Candidates`

@@ -65,3 +65,5 @@ uses 201–300. Other old tooltips reflect Chapter-2 ranges. Item descriptions, 
 preserved as evidence and are not silently rewritten. Existing Ascended variants are not assigned guessed
 award depths. The default five regular endgame caches per week, shared across tiers, remains independent of
 this table; no counter reset or cadence change is introduced.
+
+Keystone loot follows its exact rank band: TBC Mythic 1-10, 11-20, 21-30 and 31-40 variants join only the corresponding Classic ranked-cache pools. The current generated TBC keystone variants begin at item level 65, so none join the plain Mythic Dungeon cache; all ranks 1-40 join their matching ranked-cache bands.

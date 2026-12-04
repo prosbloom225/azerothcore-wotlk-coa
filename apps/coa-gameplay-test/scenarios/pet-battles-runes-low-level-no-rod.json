@@ -5,7 +5,9 @@
     "A level-20 GM with three level-5 pets wins an Elwynn wild pet battle (wild pets level 1-2) through",
     "pbt|cmd|A1. Every won wild battle rolls one rune for the account, but Runes of Descension (item 375250)",
     "are only paid when the highest enemy level is at least CoAPetBattles.Runes.RodMinEnemyLevel (20), so",
-    "none arrive. The scenario enters the normal world phase, where wild pets live, and so runs alone."
+    "none arrive. The scenario enters the normal world phase, where wild pets live, and so runs alone.",
+    "Wild pets wear rolled runes, so a level 1-2 wild pet can beat the level-5 lead pet: the team swaps in",
+    "S2 and S3 between attack runs, as in pet-battles-runes-drop, so a fainted pet does not stall the battle."
   ],
   "timeout_ms": 240000,
   "vanity_ownership": {
@@ -217,7 +219,7 @@
     {
       "action": "command",
       "actor": "gm",
-      "command": ".petbattle send pbt|cmd|A1"
+      "command": ".petbattle send pbt|cmd|S2"
     },
     {
       "action": "wait",
@@ -308,6 +310,24 @@
       "action": "command",
       "actor": "gm",
       "command": ".petbattle send pbt|cmd|A1"
+    },
+    {
+      "action": "wait",
+      "ms": 2500
+    },
+    {
+      "action": "command",
+      "actor": "gm",
+      "command": ".petbattle send pbt|cmd|A1"
+    },
+    {
+      "action": "wait",
+      "ms": 2500
+    },
+    {
+      "action": "command",
+      "actor": "gm",
+      "command": ".petbattle send pbt|cmd|S3"
     },
     {
       "action": "wait",

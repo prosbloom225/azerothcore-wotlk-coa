@@ -8,7 +8,9 @@
     "level is at least CoAPetBattles.Runes.RodMinEnemyLevel (20). The scenario enters the normal world phase,",
     "where wild pets live, and so runs alone. The rare team attacks with A1 and swaps in S2 and S3 between",
     "attack runs, so a fainted pet does not stall the battle. Wild pets get 36 s to spawn around the GM",
-    "before the challenge, and the walk to the challenged pet gets 22 s on the uneven fjord ground."
+    "before the challenge, and the walk to the challenged pet gets 22 s on the uneven fjord ground.",
+    "Every wild enemy wears a rolled rune build (CoAPetBattles.Runes.WildRunes = 1), so .petbattle enemies",
+    "lists no enemy with runes none."
   ],
   "timeout_ms": 360000,
   "vanity_ownership": {
@@ -141,6 +143,31 @@
       "actor": "gm",
       "metric": "system_message_contains",
       "text": "Pet battle: active",
+      "equals": 1
+    },
+    {
+      "action": "command",
+      "actor": "gm",
+      "command": ".petbattle enemies"
+    },
+    {
+      "action": "wait",
+      "ms": 300
+    },
+    {
+      "action": "assert",
+      "label": "every wild enemy wears a rolled rune build",
+      "actor": "gm",
+      "metric": "system_message_contains",
+      "text": ", runes none",
+      "equals": 0
+    },
+    {
+      "action": "assert",
+      "label": "the wild team is listed",
+      "actor": "gm",
+      "metric": "system_message_contains",
+      "text": "Enemy 1: ",
       "equals": 1
     },
     {

@@ -36,6 +36,11 @@ constexpr std::array<char const*, TierFourVendorEntries.size()> TierFourVendorLa
     "Tokens T4 Normal", "Tokens T4 Heroic", "Tokens T4 Mythic", "Tokens T4 Ascended",
 };
 
+constexpr std::array<uint32, 4> TierTwoPointFiveVendorEntries = { 91000018, 91000019, 91000020, 91000021 };
+constexpr std::array<char const*, TierTwoPointFiveVendorEntries.size()> TierTwoPointFiveVendorLabels = {
+    "Tokens T2.5 Normal", "Tokens T2.5 Heroic", "Tokens T2.5 Mythic", "Tokens T2.5 Ascended",
+};
+
 class npc_coa_tier_token_vendor : public CreatureScript
 {
 public:
@@ -50,6 +55,9 @@ public:
         for (uint32 i = 0; i < TierFourVendorEntries.size(); ++i)
             AddGossipItemFor(player, GOSSIP_ICON_VENDOR, TierFourVendorLabels[i],
                 GOSSIP_SENDER_MAIN, TierVendorEntryCount + i + 1);
+        for (uint32 i = 0; i < TierTwoPointFiveVendorEntries.size(); ++i)
+            AddGossipItemFor(player, GOSSIP_ICON_VENDOR, TierTwoPointFiveVendorLabels[i],
+                GOSSIP_SENDER_MAIN, TierVendorEntryCount + TierFourVendorEntries.size() + i + 1);
         SendGossipMenuFor(player, DEFAULT_GOSSIP_MESSAGE, creature->GetGUID());
         return true;
     }
@@ -63,6 +71,10 @@ public:
         else if (action > TierVendorEntryCount && action <= TierVendorEntryCount + TierFourVendorEntries.size())
             player->GetSession()->SendListInventory(creature->GetGUID(),
                 TierFourVendorEntries[action - TierVendorEntryCount - 1]);
+        else if (action > TierVendorEntryCount + TierFourVendorEntries.size() &&
+            action <= TierVendorEntryCount + TierFourVendorEntries.size() + TierTwoPointFiveVendorEntries.size())
+            player->GetSession()->SendListInventory(creature->GetGUID(),
+                TierTwoPointFiveVendorEntries[action - TierVendorEntryCount - TierFourVendorEntries.size() - 1]);
         return true;
     }
 };

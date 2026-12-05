@@ -1,4 +1,5 @@
 #include "Battle.h"
+#include "Engine/RuneBattle.h"
 #include "Describe.h"
 #include "LuaNumber.h"
 #include "Rules.h"
@@ -68,7 +69,8 @@ namespace CoAPetBattles::Engine
         for (Aura const& aura : pet.auras)
             total += Get(aura.states, state);
         States const* weather = battle ? battle->WeatherStates() : nullptr;
-        if (weather && Has(*weather, state) && state.rfind("Mechanic_Is", 0) == 0 && pet.family != "Elemental")
+        if (weather && Has(*weather, state) && state.rfind("Mechanic_Is", 0) == 0 &&
+            (pet.family != "Elemental" || !PassiveActive(pet)))
             total += weather->at(state);
         return total;
     }
@@ -133,7 +135,7 @@ namespace CoAPetBattles::Engine
     double Speed(Battle const* battle, Pet const& pet)
     {
         double speed = pet.speed * (1 + Mod(battle, pet, "Mod_SpeedPercent") / 100);
-        if (pet.family == "Flying" && pet.hp > pet.max * 0.5)
+        if (pet.family == "Flying" && PassiveActive(pet) && pet.hp > pet.max * 0.5)
             speed = speed * 1.5;
         return speed;
     }
@@ -150,6 +152,8 @@ namespace CoAPetBattles::Engine
             return "Burrowed";
         if (id == 311)
             return "Dodge";
+        if (IsRuneAura(id))
+            return RuneAuraName(id);
         if (AbilityDef const* ability = catalog.Ability(id))
             return ability->name;
         return "Effect " + LuaNumber(static_cast<double>(id));
@@ -238,12 +242,15 @@ namespace CoAPetBattles::Engine
         static States const empty;
         States const* found = catalog.StatesOf(id);
         States const& states = found ? *found : empty;
-        if (pet.family == "Critter" && source && source != &pet &&
+        if (pet.family == "Critter" && PassiveActive(pet) && source && source != &pet &&
             (Has(states, "Mechanic_IsStunned") || Has(states, "swapOutLock")))
+            return;
+        if (source && !Beneficial(states) && std::none_of(battle.Team(side).begin(), battle.Team(side).end(),
+            [source](Pet const& q) { return &q == source; }) && RuneBlocksAura(battle, events, side, index, *source))
             return;
         bool const lingering = AuraHostile(catalog, id) || Has(states, "Mechanic_IsBleeding") ||
             Has(states, "Mechanic_IsBurning") || Has(states, "Mechanic_IsPoisoned");
-        if (pet.family == "Aquatic" && duration > 1 && lingering)
+        if (pet.family == "Aquatic" && PassiveActive(pet) && duration > 1 && lingering)
             duration = duration - 1;
         if (States const* weather = battle.WeatherStates())
             if (Has(*weather, "Weather_Rain") && duration > 1 && lingering)
@@ -324,7 +331,7 @@ namespace CoAPetBattles::Engine
         std::map<uint32_t, size_t> seen;
         for (Aura const& aura : pet.auras)
         {
-            if (AuraName(catalog, aura.id).find("Server Only") != std::string::npos)
+            if (IsRuneAura(aura.id) || AuraName(catalog, aura.id).find("Server Only") != std::string::npos)
                 continue;
             auto const previous = seen.find(aura.id);
             if (previous != seen.end())

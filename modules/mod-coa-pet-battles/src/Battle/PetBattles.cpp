@@ -18,14 +18,20 @@
 #include "GameObject.h"
 #include "Group.h"
 #include "Item.h"
+#include "Battle/RuneRewards.h"
+#include "Chat.h"
 #include "Engine/PetFactory.h"
+#include "Engine/RuneFactory.h"
+#include "Mail.h"
 #include "PetBattleDataStore.h"
 #include "Present/Packets.h"
 #include "Player.h"
 #include "Protocol/AddonChannel.h"
+#include "Protocol/RuneMessages.h"
 #include "SpellInfo.h"
 #include "SpellMgr.h"
 #include "Store/PetJournalStore.h"
+#include "Store/PetRuneStore.h"
 #include "TemporarySummon.h"
 #include "World.h"
 #include "WorldSession.h"
@@ -90,6 +96,54 @@ namespace CoAPetBattles::Battle
         size_t Index(Side side)
         {
             return side == Side::P ? 0 : 1;
+        }
+    }
+
+    namespace
+    {
+        uint32_t StoreInBags(Player* player, uint32_t item, uint32_t count)
+        {
+            ItemPosCountVec dest;
+            uint32 noSpace = 0;
+            player->CanStoreNewItem(NULL_BAG, NULL_SLOT, dest, item, count, &noSpace);
+            uint32_t const stored = count - std::min(count, noSpace);
+            if (!stored || dest.empty())
+                return 0;
+            Item* added = player->StoreNewItem(dest, item, true);
+            if (!added)
+                return 0;
+            player->SendNewItem(added, stored, true, false);
+            return stored;
+        }
+
+        void MailItems(Player* player, uint32_t item, uint32_t count)
+        {
+            ItemTemplate const* proto = sObjectMgr->GetItemTemplate(item);
+            if (!proto)
+                return;
+            CharacterDatabaseTransaction transaction = CharacterDatabase.BeginTransaction();
+            MailDraft draft("Runes of Descension", "Your bags were full after your pet battle, so your Runes of "
+                "Descension are enclosed.");
+            while (count)
+            {
+                uint32_t const stack = std::min(count, std::max<uint32_t>(1, proto->GetMaxStackSize()));
+                if (Item* mailed = Item::CreateItem(item, stack, player))
+                {
+                    mailed->SaveToDB(transaction);
+                    draft.AddItem(mailed);
+                }
+                count -= stack;
+            }
+            draft.SendMailTo(transaction, MailReceiver(player), MailSender(MAIL_NORMAL, 0), MAIL_CHECK_MASK_COPIED);
+            CharacterDatabase.CommitTransaction(transaction);
+        }
+
+        void GiveRod(Player* player, uint32_t item, uint32_t count)
+        {
+            if (!sObjectMgr->GetItemTemplate(item))
+                return;
+            DeliverRod(count, [player, item](uint32_t want) { return StoreInBags(player, item, want); },
+                [player, item](uint32_t rest) { MailItems(player, item, rest); });
         }
     }
 
@@ -406,6 +460,115 @@ namespace CoAPetBattles::Battle
             Creature* target = StandIn(entry.target);
             if (player && source && target)
                 Present::SendCombatLog(player, source, target, entry);
+        }
+
+        std::vector<Engine::PetRuneBonus> RuneBonuses(uint64_t character,
+            std::vector<uint32_t> const& petIds) override
+        {
+            Player* player = Find(character);
+            Store::RuneCollection* runes = sPetRunes->For(player);
+            Store::Journal* journal = sPetJournals->For(player);
+            std::vector<Engine::PetRuneBonus> bonuses;
+            if (!runes || !journal)
+                return bonuses;
+            for (uint32_t petId : petIds)
+            {
+                Store::OwnedPet const* pet = journal->Pet(petId);
+                bonuses.push_back(pet ? Engine::ComputeBonus(sPetBattleData->Data().runes, sPetBattleData->Runes(),
+                    runes->EquippedOn(petId)) : Engine::PetRuneBonus {});
+            }
+            return bonuses;
+        }
+
+        void RuneVictory(uint64_t character, std::vector<uint8_t> const& defeatedEnemyLevels, bool boss) override
+        {
+            Player* player = Find(character);
+            Store::RuneCollection* runes = sPetRunes->For(player);
+            Engine::RuneData const& data = sPetBattleData->Data().runes;
+            if (!player || !runes || data.Empty() || defeatedEnemyLevels.empty())
+                return;
+            Engine::RuneSettings const& settings = sPetBattleData->Runes();
+            static Engine::SeededRng rng(std::random_device {}());
+            uint32_t refund = 0;
+            std::vector<std::pair<std::string, uint8_t>> titles;
+            uint8_t highestEnemyLevel = 0;
+            for (uint8_t enemyLevel : defeatedEnemyLevels)
+            {
+                highestEnemyLevel = std::max(highestEnemyLevel, enemyLevel);
+                Engine::Rune const rolled = Engine::RollRune(data, settings, enemyLevel, boss, rng);
+                if (!rolled.grade)
+                    continue;
+                std::string const title = Engine::RuneTitle(data, rolled);
+                Store::RuneAdd const added = runes->Add(rolled, settings);
+                if (Engine::Rune const* stored = runes->Find(added.id))
+                    Send(character, "pbj", "rdrop2", Protocol::RuneMessage(data, *stored));
+                refund += added.refund;
+                if (added.id)
+                    titles.emplace_back(title, rolled.grade);
+                else
+                    ChatHandler(player->GetSession()).SendSysMessage("Your rune storage is full: " + title +
+                        " was sold for " + std::to_string(refund) + " Runes of Descension.");
+            }
+            sPetRunes->Flush(*runes);
+            if (!titles.empty())
+                ChatHandler(player->GetSession()).SendSysMessage("Your pets found " + std::to_string(titles.size()) +
+                    (titles.size() == 1 ? " rune: " : " runes: ") + [&titles]
+                    {
+                        std::string message;
+                        for (auto const& [title, grade] : titles)
+                            message += (message.empty() ? "" : ", ") + std::to_string(grade) + "-star " + title;
+                        return message + ".";
+                    }());
+            GiveRod(player, settings.rodItem, RodForWin(settings, highestEnemyLevel, boss) + refund);
+            Send(character, "pbj", "rod2", std::to_string(player->GetItemCount(settings.rodItem)));
+        }
+
+        Store::RuneCollection* RunesOf(uint64_t character) override
+        {
+            return sPetRunes->For(Find(character));
+        }
+
+        void FlushRunes(Store::RuneCollection& runes) override
+        {
+            sPetRunes->Flush(runes);
+        }
+
+        Engine::RuneData const* RuneDataOf() const override
+        {
+            return &sPetBattleData->Data().runes;
+        }
+
+        Engine::RuneSettings const* RuneSettingsOf() const override
+        {
+            return &sPetBattleData->Runes();
+        }
+
+        uint32_t ItemCount(uint64_t character, uint32_t item) override
+        {
+            Player* player = Find(character);
+            return player ? player->GetItemCount(item) : 0;
+        }
+
+        bool TakeItems(uint64_t character, uint32_t item, uint32_t count) override
+        {
+            Player* player = Find(character);
+            if (!player || player->GetItemCount(item) < count)
+                return false;
+            player->DestroyItemCount(item, count, true);
+            return true;
+        }
+
+        void GiveItems(uint64_t character, uint32_t item, uint32_t count) override
+        {
+            if (Player* player = Find(character))
+                GiveRod(player, item, count);
+        }
+
+        void RunesInBattle(uint64_t character, bool inBattle) override
+        {
+            if (uint32_t const account = Account(character))
+                if (Store::RuneCollection* runes = sPetRunes->Get(account))
+                    runes->SetInBattle(inBattle);
         }
 
         void BossVictory(uint64_t character, uint32_t bossEntry) override
@@ -806,6 +969,33 @@ namespace CoAPetBattles::Battle
             return pet ? std::make_pair(double(pet->level), double(pet->quality)) : std::make_pair(1.0, 1.0);
         }
 
+        Ally::AllyRuneMods Runes(uint64_t character) const override
+        {
+            Ally::AllyRuneMods mods;
+            Store::OwnedPet const* pet = OwnedFollower(character);
+            Store::RuneCollection* runes = sPetRunes->For(Find(character));
+            std::shared_ptr<Engine::Catalog const> catalog = sPetBattleData->Catalog();
+            Engine::SpeciesDef const* def = pet && catalog ? catalog->Species(pet->species) : nullptr;
+            if (!runes || !def)
+                return mods;
+            uint8_t const maxLevel = catalog->Config().maxLevel;
+            uint8_t const level = std::min<uint8_t>(pet->level, maxLevel);
+            Engine::PetRuneBonus const bonus = Engine::ComputeBonus(sPetBattleData->Data().runes,
+                sPetBattleData->Runes(), runes->EquippedOn(pet->id));
+            if (bonus.Empty())
+                return mods;
+            Engine::Stats const base = Engine::StatsForPet(*def, level, pet->quality, maxLevel, pet->breed);
+            Engine::Stats const runed = Engine::ApplyStats(base, bonus, {});
+            auto const ratio = [](double after, double before) { return before > 0 ? after / before : 1.0; };
+            mods.powerRatio = ratio(runed.power, base.power);
+            mods.speedRatio = ratio(runed.speed, base.speed);
+            mods.healthRatio = ratio(runed.health, base.health);
+            mods.critChance = bonus.critChance;
+            mods.critDamage = bonus.critDamage;
+            mods.accuracy = bonus.accuracy;
+            return mods;
+        }
+
         void Strike(uint64_t character, uint64_t handle, uint64_t target, uint32_t amount, bool crit,
             uint32_t visualSpell, bool ranged, bool closeIn) override
         {
@@ -1038,6 +1228,11 @@ namespace CoAPetBattles::Battle
         return player && _battles && _battles->InBattle(Character(player));
     }
 
+    bool PetBattles::ToggleAutoplay(Player* player)
+    {
+        return player && _battles && _battles->ToggleAutoplay(Character(player));
+    }
+
     FeedOutcome PetBattles::FeedHurtPets(Player* player, std::optional<uint32_t> onlyItem)
     {
         if (!player || !_battles)
@@ -1066,5 +1261,10 @@ namespace CoAPetBattles::Battle
     size_t PetBattles::StandIns(Player* player) const
     {
         return player ? _world->StandIns(Character(player)) : 0;
+    }
+
+    std::vector<Engine::Pet> PetBattles::Enemies(Player* player) const
+    {
+        return player && _battles ? _battles->EnemiesOf(Character(player)) : std::vector<Engine::Pet>();
     }
 }

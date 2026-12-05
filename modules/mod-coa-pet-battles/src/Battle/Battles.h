@@ -1,12 +1,15 @@
 #ifndef COA_PET_BATTLE_BATTLE_BATTLES_H
 #define COA_PET_BATTLE_BATTLE_BATTLES_H
 
+#include "Engine/RuneBonus.h"
+#include "Store/Runes.h"
 #include "Engine/Battle.h"
 #include "Engine/Catalog.h"
 #include "PetScale.h"
 #include "Protocol/JournalMessages.h"
 #include "Scheduler.h"
 #include "Store/Journal.h"
+#include <random>
 #include <map>
 #include <memory>
 #include <optional>
@@ -93,6 +96,19 @@ namespace CoAPetBattles::Battle
         virtual void Refused(uint64_t, std::string const&) { }
         virtual void BossVictory(uint64_t, uint32_t) { }
         virtual void WildVictory(uint64_t) { }
+        virtual std::vector<Engine::PetRuneBonus> RuneBonuses(uint64_t, std::vector<uint32_t> const&)
+        {
+            return {};
+        }
+        virtual void RunesInBattle(uint64_t, bool) { }
+        virtual void RuneVictory(uint64_t, std::vector<uint8_t> const&, bool) { }
+        virtual Store::RuneCollection* RunesOf(uint64_t) { return nullptr; }
+        virtual void FlushRunes(Store::RuneCollection&) { }
+        virtual Engine::RuneData const* RuneDataOf() const { return nullptr; }
+        virtual Engine::RuneSettings const* RuneSettingsOf() const { return nullptr; }
+        virtual uint32_t ItemCount(uint64_t, uint32_t) { return 0; }
+        virtual bool TakeItems(uint64_t, uint32_t, uint32_t) { return false; }
+        virtual void GiveItems(uint64_t, uint32_t, uint32_t) { }
         virtual void Log(uint64_t, CombatLogEntry const&) { }
     };
 
@@ -145,6 +161,9 @@ namespace CoAPetBattles::Battle
         uint32_t Clean(uint64_t character);
         void Watchdog();
         bool InBattle(uint64_t character) const;
+        bool ToggleAutoplay(uint64_t character);
+        bool Autoplays(uint64_t character) const { return _autoplay.contains(character); }
+        std::vector<Engine::Pet> EnemiesOf(uint64_t character) const;
         void EndAll();
         void UseCatalog(std::shared_ptr<Engine::Catalog const> catalog);
 
@@ -170,15 +189,19 @@ namespace CoAPetBattles::Battle
         void NotifyRelease(uint32_t account, uint32_t petId);
         void FedRefresh(uint64_t character, uint32_t petId, uint32_t remaining, uint64_t stepMs);
         Protocol::JournalReply JournalReplyFor(uint64_t character, Store::Journal* journal, bool ownedIds);
+        void RuneMessage(uint64_t character, Store::Journal const& journal, std::string const& action,
+            std::string const& payload);
 
         std::shared_ptr<Engine::Catalog const> _catalog;
         PetScale _scale;
         World& _world;
         Scheduler& _scheduler;
         Engine::Rng& _rng;
+        Engine::SeededRng _wildRuneRng { std::random_device {}() };
         XpRule _xpRule = XpRule::Encounter;
         bool _oneCapturePerBattle = true;
         std::set<uint64_t> _ownedIdClients;
+        std::set<uint64_t> _autoplay;
         std::map<uint64_t, std::shared_ptr<Session>> _sessions;
         std::multimap<uint64_t, std::weak_ptr<Session>> _lingering;
     };

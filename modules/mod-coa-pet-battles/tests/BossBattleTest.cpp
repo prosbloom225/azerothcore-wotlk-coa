@@ -1,8 +1,11 @@
 #include "Battle/Battles.h"
 #include "Engine/PetFactory.h"
+#include "Engine/RuneBattle.h"
+#include "RuneFixture.h"
 #include "FixtureReader.h"
 #include "Store/Journal.h"
 #include <gtest/gtest.h>
+#include <tuple>
 #include <algorithm>
 #include <cmath>
 #include <map>
@@ -99,6 +102,12 @@ namespace
             victories.emplace_back(character, bossEntry);
         }
         void WildVictory(uint64_t character) override { wildVictories.push_back(character); }
+        void RuneVictory(uint64_t character, std::vector<uint8_t> const& enemyLevels, bool boss) override
+        {
+            runeVictories.emplace_back(character, enemyLevels, boss);
+        }
+
+        std::vector<std::tuple<uint64_t, std::vector<uint8_t>, bool>> runeVictories;
         void Log(uint64_t, CombatLogEntry const& entry) override { logged.push_back(entry); }
 
         std::vector<CombatLogEntry> logged;
@@ -254,6 +263,33 @@ TEST(CoAPetBattlesBoss, BossHealthScaled)
     EXPECT_DOUBLE_EQ(doubled.max, std::floor(normal.max * 2 + 0.5));
     EXPECT_DOUBLE_EQ(doubled.baseMax, std::floor(normal.baseMax * 2 + 0.5));
     EXPECT_DOUBLE_EQ(doubled.hp, doubled.max);
+}
+
+TEST(CoAPetBattlesBoss, CuratedBossRunesApplySetEffects)
+{
+    BossArena arena;
+    Engine::Pet boss = BuildEnemy(*BossCatalog(), arena.Boss(), arena.rng);
+    Engine::ApplyBossRunes(boss, CoAPetBattles::Testing::LoadRuneData(), Engine::RuneSettings(), BossEntry);
+    EXPECT_TRUE(std::any_of(boss.auras.begin(), boss.auras.end(), [](Engine::Aura const& aura)
+    {
+        return aura.id == Engine::RuneAuraId || aura.id == Engine::RuneWillAuraId;
+    }));
+    EXPECT_TRUE(Engine::WearsRunes(boss));
+    EXPECT_GT(boss.max, 0);
+}
+
+TEST(CoAPetBattlesBoss, BossRunesOffLeavesBossAlone)
+{
+    BossArena arena;
+    Engine::Pet const plain = BuildEnemy(*BossCatalog(), arena.Boss(), arena.rng);
+    Engine::Pet boss = plain;
+    Engine::RuneSettings settings;
+    settings.bossRunes = false;
+    Engine::ApplyBossRunes(boss, CoAPetBattles::Testing::LoadRuneData(), settings, BossEntry);
+    EXPECT_EQ(boss.auras.size(), plain.auras.size());
+    EXPECT_FALSE(Engine::WearsRunes(boss));
+    EXPECT_DOUBLE_EQ(boss.max, plain.max);
+    EXPECT_DOUBLE_EQ(boss.power, plain.power);
 }
 
 TEST(CoAPetBattlesBoss, BossUsesFirstOptions)
@@ -553,4 +589,35 @@ TEST(CoAPetBattlesBoss, OnlyOnePetCanBeCapturedPerBattle)
     battle.captured.push_back(2);
     EXPECT_TRUE(CanCapture(battle, false));
     EXPECT_FALSE(CanCapture(battle, true));
+}
+
+TEST(CoAPetBattlesBoss, RuneVictoryReportsEachDefeatedWildPet)
+{
+    BossArena arena;
+    arena.WinAgainst({ arena.Wild(8), arena.Wild(12), arena.Wild(16) });
+    ASSERT_TRUE(arena.world.SentStartingWith("pbt|end|win"));
+    ASSERT_EQ(arena.world.runeVictories.size(), 1u);
+    EXPECT_EQ(arena.world.runeVictories.front(), std::make_tuple(uint64_t(7), std::vector<uint8_t> { 8, 12, 16 }, false));
+}
+
+TEST(CoAPetBattlesBoss, RuneVictoryReportsHighestBossLevel)
+{
+    BossArena arena;
+    arena.WinAgainst({ arena.Feeble(10), arena.Feeble(12) });
+    ASSERT_TRUE(arena.world.SentStartingWith("pbt|end|win"));
+    ASSERT_EQ(arena.world.runeVictories.size(), 1u);
+    EXPECT_EQ(arena.world.runeVictories.front(), std::make_tuple(uint64_t(7), std::vector<uint8_t> { 10, 12 }, true));
+}
+
+TEST(CoAPetBattlesBoss, NoRuneVictoryOnForfeit)
+{
+    BossArena arena;
+    EnemySpec wild = arena.Feeble(22);
+    wild.boss = 0;
+    wild.wild = true;
+    ASSERT_TRUE(arena.battles.Start(7, std::vector<EnemySpec> { wild }));
+    arena.RunFor(1000);
+    arena.battles.Message(7, "pbt", "quit", "");
+    arena.RunFor(10000);
+    EXPECT_TRUE(arena.world.runeVictories.empty());
 }

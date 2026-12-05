@@ -1,0 +1,177 @@
+{
+  "schema": 1,
+  "name": "Pet battles: runes are equipped, powered up, kept across a relog and sold through the journal channel",
+  "contract": [
+    "A level-60 GM is granted a 6-star Swift rune (rune 1), a +15 6-star Fatal rune (rune 2) and a level-25",
+    "Timber Wolf (journal pet 2147483648, the first id of a fresh account). requip2 puts rune 2 on the pet.",
+    "rup2 takes rune 1 from +0 to +9 for 180 Runes of Descension (levels 1 to 9 at the 6-star base of 4).",
+    "The rune survives a relog, and rsell2 sells it for 23 (10% of 180, plus the 6-star token of 5)."
+  ],
+  "timeout_ms": 120000,
+  "vanity_ownership": {
+    "unlock_all": false
+  },
+  "location": {
+    "map": 0,
+    "x": -8914.0,
+    "y": -133.0,
+    "z": 80.6
+  },
+  "players": [
+    {
+      "id": "gm",
+      "race": 1,
+      "class": 1,
+      "level": 60,
+      "security": 2
+    }
+  ],
+  "steps": [
+    {
+      "action": "wait",
+      "ms": 1000
+    },
+    {
+      "action": "command",
+      "actor": "gm",
+      "command": ".petbattle grant 69 25"
+    },
+    {
+      "action": "wait",
+      "ms": 300
+    },
+    {
+      "action": "command",
+      "actor": "gm",
+      "command": ".petbattle runegrant 4 2 6"
+    },
+    {
+      "action": "wait",
+      "ms": 300
+    },
+    {
+      "action": "command",
+      "actor": "gm",
+      "command": ".petbattle runegrant 2 1 6 15"
+    },
+    {
+      "action": "wait",
+      "ms": 300
+    },
+    {
+      "action": "command",
+      "actor": "gm",
+      "command": ".petbattle send pbj|requip2|2,2147483648"
+    },
+    {
+      "action": "wait",
+      "ms": 1000
+    },
+    {
+      "action": "command",
+      "actor": "gm",
+      "command": ".additem 375250 180"
+    },
+    {
+      "action": "wait",
+      "ms": 300
+    },
+    {
+      "action": "assert",
+      "label": "the GM holds 180 Runes of Descension",
+      "actor": "gm",
+      "metric": "item_count",
+      "item": 375250,
+      "equals": 180
+    },
+    {
+      "action": "command",
+      "actor": "gm",
+      "command": ".petbattle send pbj|rup2|1,9"
+    },
+    {
+      "action": "wait",
+      "ms": 1000
+    },
+    {
+      "action": "assert",
+      "label": "the power-up cost 180",
+      "actor": "gm",
+      "metric": "item_count",
+      "item": 375250,
+      "equals": 0
+    },
+    {
+      "action": "command",
+      "actor": "gm",
+      "command": ".petbattle runes"
+    },
+    {
+      "action": "wait",
+      "ms": 300
+    },
+    {
+      "action": "assert",
+      "label": "rune 1 is at +9",
+      "actor": "gm",
+      "metric": "system_message_contains",
+      "text": "+9 Swift Rune (2)",
+      "equals": 1
+    },
+    {
+      "action": "assert",
+      "label": "rune 2 is on the pet",
+      "actor": "gm",
+      "metric": "system_message_contains",
+      "text": "on pet 2147483648",
+      "equals": 1
+    },
+    {
+      "action": "wait",
+      "ms": 2000
+    },
+    {
+      "action": "relog",
+      "label": "the runes are saved",
+      "actor": "gm"
+    },
+    {
+      "action": "wait",
+      "ms": 3000
+    },
+    {
+      "action": "command",
+      "actor": "gm",
+      "command": ".petbattle send pbj|rsell2|1"
+    },
+    {
+      "action": "wait",
+      "ms": 1000
+    },
+    {
+      "action": "assert",
+      "label": "the sale refunded 23",
+      "actor": "gm",
+      "metric": "item_count",
+      "item": 375250,
+      "equals": 23
+    },
+    {
+      "action": "command",
+      "actor": "gm",
+      "command": ".petbattle runes"
+    },
+    {
+      "action": "wait",
+      "ms": 300
+    },
+    {
+      "action": "assert",
+      "label": "only the equipped rune is left",
+      "actor": "gm",
+      "metric": "system_message_contains",
+      "text": "1 rune",
+      "min": 1
+    }
+  ]
+}

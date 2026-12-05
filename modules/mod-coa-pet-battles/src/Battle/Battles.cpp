@@ -2,7 +2,9 @@
 #include "Engine/LuaNumber.h"
 #include "Engine/PetFactory.h"
 #include "Engine/Round.h"
+#include "Engine/RuneBattle.h"
 #include "Protocol/JournalMessages.h"
+#include "Protocol/RuneMessages.h"
 #include "Protocol/WireText.h"
 #include <algorithm>
 #include <cmath>
@@ -12,6 +14,7 @@ namespace CoAPetBattles::Battle
     namespace
     {
         constexpr uint32_t IdleTimeoutSeconds = 300;
+constexpr uint64_t AutoplayDelayMs = 1000;
         constexpr uint32_t PreviewBase = 9100000;
         constexpr uint32_t SpawnEffect = 52096;
         constexpr uint32_t PoofEffect = 12244;
@@ -453,6 +456,7 @@ namespace CoAPetBattles::Battle
             }
             Engine::Pet const& pet = _eng.Current(Side::P);
             _waiting = true;
+            ++_turnSerial;
             _lastAct = _world.UnixNow();
             SendInfo();
             if (!force && pet.hp > 0 && (pet.channel || Engine::CantAct(nullptr, pet)))
@@ -485,6 +489,23 @@ namespace CoAPetBattles::Battle
             _turn = std::string(force ? "force" : "go") + ";" + N(pet.cd[0]) + "," + N(pet.cd[1]) + "," +
                 N(pet.cd[2]) + ";" + (trap ? "1" : "0");
             Send("turn", _turn);
+            ScheduleAutoplay();
+        }
+
+        void ScheduleAutoplay()
+        {
+            if (_over || !_waiting || !_battles.Autoplays(_character))
+                return;
+            std::shared_ptr<Session> self = shared_from_this();
+            uint32_t const serial = _turnSerial;
+            _battles.GetScheduler().After(AutoplayDelayMs, [self, serial]
+            {
+                if (self->_over || !self->_waiting || self->_turnSerial != serial ||
+                    !self->_battles.Autoplays(self->_character))
+                    return;
+                if (std::optional<std::string> const move = self->AutoplayMove())
+                    self->Command(*move);
+            });
         }
 
         void PlayRound(Engine::RoundResult result)
@@ -789,7 +810,7 @@ namespace CoAPetBattles::Battle
             {
                 uint32_t const now = _world.UnixNow();
                 for (Engine::Pet const& pet : _eng.Team(Side::P))
-                    journal->SetHealth(pet.ownedPetId, static_cast<uint32_t>((!forfeit && pet.hp > 0) ? pet.hp : 1), now);
+                    journal->SetHealth(pet.ownedPetId, (!forfeit && pet.hp > 0) ? Engine::SavedHealth(pet) : 1u, now);
                 _world.Flush(*journal);
                 for (Engine::Pet const& pet : _eng.Team(Side::P))
                     if (Store::OwnedPet const* stored = journal->Pet(pet.ownedPetId))
@@ -802,6 +823,15 @@ namespace CoAPetBattles::Battle
                 _world.BossVictory(_character, _boss);
             if (win && _wild)
                 _world.WildVictory(_character);
+            if (win && (_wild || _boss))
+            {
+                std::vector<uint8_t> defeatedLevels;
+                for (size_t enemy = 0; enemy < _eng.Team(Side::E).size(); ++enemy)
+                    if (_enemyDefeated[enemy + 1])
+                        defeatedLevels.push_back(static_cast<uint8_t>(_eng.Team(Side::E)[enemy].level));
+                if (!defeatedLevels.empty())
+                    _world.RuneVictory(_character, defeatedLevels, _boss != 0);
+            }
             std::shared_ptr<Session> self = shared_from_this();
             _battles.GetScheduler().After(win ? 600 : 1200, [self, win]
             {
@@ -940,6 +970,29 @@ namespace CoAPetBattles::Battle
             return std::nullopt;
         }
 
+        std::optional<std::string> HealthiestSwap() const
+        {
+            std::vector<Engine::Pet> const& team = _eng.Team(Side::P);
+            std::optional<int32_t> best;
+            for (int32_t slot = 1; slot <= static_cast<int32_t>(team.size()); ++slot)
+                if (slot != _eng.Active(Side::P) && team[slot - 1].hp > 0 &&
+                    (!best || team[slot - 1].hp > team[*best - 1].hp))
+                    best = slot;
+            return best ? Legal("S" + std::to_string(*best)) : std::nullopt;
+        }
+
+        std::optional<std::string> AutoplayMove()
+        {
+            if (_eng.Current(Side::P).hp <= 0)
+                return HealthiestSwap();
+            if (std::optional<std::string> const chosen = Legal(Engine::AI(_eng, Side::P)))
+                return chosen;
+            for (std::string const ability : { "A1", "A2", "A3" })
+                if (std::optional<std::string> const legal = Legal(ability))
+                    return legal;
+            return HealthiestSwap();
+        }
+
         void Command(std::string const& payload)
         {
             if (_over || !_waiting)
@@ -1017,6 +1070,7 @@ namespace CoAPetBattles::Battle
         bool _wild = false;
         bool _over = false;
         bool _waiting = false;
+        uint32_t _turnSerial = 0;
         std::string _turn;
         uint32_t _lastAct = 0;
         std::array<uint64_t, 2> _handles { 0, 0 };
@@ -1050,6 +1104,14 @@ namespace CoAPetBattles::Battle
         return _sessions.count(character) != 0;
     }
 
+    std::vector<Engine::Pet> Battles::EnemiesOf(uint64_t character) const
+    {
+        auto const found = _sessions.find(character);
+        if (found == _sessions.end())
+            return {};
+        return found->second->Eng().pets[1];
+    }
+
     void Battles::Unregister(uint64_t character, Session const* session)
     {
         auto const found = _sessions.find(character);
@@ -1058,6 +1120,7 @@ namespace CoAPetBattles::Battle
         if (found->second->HoldsStandIns())
             _lingering.emplace(character, found->second);
         _sessions.erase(found);
+        _world.RunesInBattle(character, false);
     }
 
     void Battles::ClearLingering(uint64_t character)
@@ -1181,6 +1244,7 @@ namespace CoAPetBattles::Battle
             std::shared_ptr<Session> const previous = old->second;
             _sessions.erase(old);
             previous->Abandon(false, true);
+            _world.RunesInBattle(character, false);
         }
         if (_world.InCombat(character) || !_world.Alive(character))
         {
@@ -1219,6 +1283,17 @@ namespace CoAPetBattles::Battle
                 built.ownedPetId = pet->id;
                 mine.push_back(std::move(built));
             }
+            std::vector<uint32_t> petIds;
+            for (Engine::Pet const& pet : mine)
+                petIds.push_back(pet.ownedPetId);
+            std::vector<Engine::PetRuneBonus> const bonuses = _world.RuneBonuses(character, petIds);
+            if (bonuses.size() == mine.size())
+            {
+                Engine::TeamRuneAura const team = Engine::SumTeam(bonuses);
+                for (size_t i = 0; i < mine.size(); ++i)
+                    Engine::ApplyRunes(mine[i], bonuses[i], team);
+                Engine::ApplyTeamRunes(mine);
+            }
         }
         if (mine.empty())
         {
@@ -1252,6 +1327,16 @@ namespace CoAPetBattles::Battle
                 theirs.push_back(Engine::NewPet(*_catalog, species, level, std::nullopt, _rng, quality, std::nullopt));
             }
         }
+        if (wild && !boss)
+            if (Engine::RuneData const* data = _world.RuneDataOf())
+                if (Engine::RuneSettings const* settings = _world.RuneSettingsOf())
+                    Engine::ApplyWildRunes(theirs, *data, *settings, _wildRuneRng);
+        if (boss && enemies)
+            if (Engine::RuneData const* data = _world.RuneDataOf())
+                if (Engine::RuneSettings const* settings = _world.RuneSettingsOf())
+                    for (size_t i = 0; i < theirs.size() && i < enemies->size(); ++i)
+                        if ((*enemies)[i].boss)
+                            Engine::ApplyBossRunes(theirs[i], *data, *settings, (*enemies)[i].boss);
         auto session = std::make_shared<Session>(*this, character, std::move(mine), std::move(theirs));
         session->SetBoss(boss);
         session->SetWild(wild && !boss);
@@ -1274,6 +1359,7 @@ namespace CoAPetBattles::Battle
         _world.MarkOrigin(character);
         _world.Suppress(character, true);
         _sessions[character] = session;
+        _world.RunesInBattle(character, true);
         session->Begin(journal);
         return true;
     }
@@ -1295,9 +1381,21 @@ namespace CoAPetBattles::Battle
         session->End("loss", true);
     }
 
+    bool Battles::ToggleAutoplay(uint64_t character)
+    {
+        if (_autoplay.erase(character))
+            return false;
+        _autoplay.insert(character);
+        auto const found = _sessions.find(character);
+        if (found != _sessions.end())
+            found->second->ScheduleAutoplay();
+        return true;
+    }
+
     void Battles::Logout(uint64_t character)
     {
         _ownedIdClients.erase(character);
+        _autoplay.erase(character);
         auto const found = _sessions.find(character);
         if (found != _sessions.end())
         {
@@ -1382,6 +1480,11 @@ namespace CoAPetBattles::Battle
             _ownedIdClients.insert(character);
         if (action == "hello2")
             return;
+        if (Protocol::IsRuneAction(action))
+        {
+            RuneMessage(character, *journal, action, payload);
+            return;
+        }
         Protocol::JournalReply const reply = JournalReplyFor(character, journal, ownedIds);
         Protocol::HandleJournalMessage(*_catalog, *journal, ownedIds ? action.substr(0, action.size() - 1) : action,
             payload, reply);
@@ -1417,6 +1520,35 @@ namespace CoAPetBattles::Battle
         return outcome;
     }
 
+    void Battles::RuneMessage(uint64_t character, Store::Journal const& journal, std::string const& action,
+        std::string const& payload)
+    {
+        Store::RuneCollection* runes = _world.RunesOf(character);
+        Engine::RuneData const* data = _world.RuneDataOf();
+        Engine::RuneSettings const* settings = _world.RuneSettingsOf();
+        if (!runes || !data || !settings)
+            return;
+        uint32_t const item = settings->rodItem;
+        Protocol::RuneReply reply;
+        reply.send = [this, character](std::string_view replyAction, std::string const& replyPayload)
+        {
+            _world.Send(character, "pbj", replyAction, replyPayload);
+        };
+        reply.rodCount = [this, character, item] { return _world.ItemCount(character, item); };
+        reply.spendRod = [this, character, item](uint32_t count)
+        {
+            return count == 0 || _world.TakeItems(character, item, count);
+        };
+        reply.giveRod = [this, character, item](uint32_t count)
+        {
+            if (count)
+                _world.GiveItems(character, item, count);
+        };
+        reply.inBattle = [this, character] { return InBattle(character) || OtherCharacterFighting(character); };
+        if (Protocol::HandleRuneMessage(*_catalog, *data, *settings, *runes, journal, _rng, action, payload, reply))
+            _world.FlushRunes(*runes);
+    }
+
     Protocol::JournalReply Battles::JournalReplyFor(uint64_t character, Store::Journal* journal, bool ownedIds)
     {
         Protocol::JournalReply reply;
@@ -1432,6 +1564,17 @@ namespace CoAPetBattles::Battle
         reply.releaseBlocked = [this, character] { return InBattle(character) || OtherCharacterFighting(character); };
         reply.released = [this, character, journal](uint32_t petId)
         {
+            Store::RuneCollection* runes = _world.RunesOf(character);
+            Engine::RuneData const* data = _world.RuneDataOf();
+            if (runes && data)
+            {
+                std::vector<uint32_t> const freed = runes->UnequipPet(petId);
+                if (!freed.empty())
+                    _world.FlushRunes(*runes);
+                for (uint32_t id : freed)
+                    if (Engine::Rune const* rune = runes->Find(id))
+                        _world.Send(character, "pbj", "rune2", Protocol::RuneMessage(*data, *rune));
+            }
             uint32_t const account = journal->Account();
             _world.FlushRelease(*journal, [this, character, account, petId](bool success)
             {

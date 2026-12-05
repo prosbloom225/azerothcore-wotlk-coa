@@ -1,14 +1,19 @@
 #include "Battle/PetBattles.h"
 #include "Boss/BossPets.h"
 #include "Chat.h"
+#include "Protocol/AddonChannel.h"
 #include "Protocol/AddonMessage.h"
+#include "Protocol/RuneMessages.h"
 #include "CommandScript.h"
 #include "DatabaseEnv.h"
 #include "Engine/Sim.h"
 #include "GameTime.h"
 #include "PetBattleDataStore.h"
 #include "Player.h"
+#include "Engine/RuneBattle.h"
+#include "Engine/RuneFactory.h"
 #include "Store/PetJournalStore.h"
+#include "Store/PetRuneStore.h"
 #include "StringFormat.h"
 #include "Wild/WildPets.h"
 #include "WorldSession.h"
@@ -86,14 +91,18 @@ namespace
                 { "fight", HandleFight, SEC_GAMEMASTER, Console::No },
                 { "send", HandleSend, SEC_GAMEMASTER, Console::No },
                 { "state", HandleState, SEC_GAMEMASTER, Console::No },
+                { "enemies", HandleEnemies, SEC_GAMEMASTER, Console::No },
                 { "wild", HandleWild, SEC_GAMEMASTER, Console::No },
                 { "follower", HandleFollower, SEC_GAMEMASTER, Console::No },
                 { "ally", HandleAlly, SEC_GAMEMASTER, Console::No },
                 { "challenge", HandleChallenge, SEC_PLAYER, Console::No },
                 { "feed", HandleFeed, SEC_PLAYER, Console::No },
+                { "auto", HandleAuto, SEC_PLAYER, Console::No },
                 { "boss", HandleBoss, SEC_GAMEMASTER, Console::No },
                 { "bosschallenge", HandleBossChallenge, SEC_GAMEMASTER, Console::No },
                 { "bossvictories", HandleBossVictories, SEC_GAMEMASTER, Console::No },
+                { "runes", HandleRunes, SEC_GAMEMASTER, Console::No },
+                { "runegrant", HandleRuneGrant, SEC_GAMEMASTER, Console::No },
             };
             static ChatCommandTable commands =
             {
@@ -341,6 +350,24 @@ namespace
             return true;
         }
 
+        static bool HandleEnemies(ChatHandler* handler)
+        {
+            Player* player = handler->getSelectedPlayerOrSelf();
+            if (!player)
+                return false;
+            std::vector<CoAPetBattles::Engine::Pet> const enemies = sPetBattles->Enemies(player);
+            handler->SendSysMessage("Enemy pets: " + std::to_string(enemies.size()));
+            for (size_t i = 0; i < enemies.size(); ++i)
+            {
+                CoAPetBattles::Engine::Pet const& pet = enemies[i];
+                handler->SendSysMessage(Acore::StringFormat("Enemy {}: {} level {} health {}/{} power {} speed {}, "
+                    "runes {}", i + 1, pet.name, uint32(pet.level), uint32(pet.hp), uint32(pet.max),
+                    uint32(pet.power), uint32(pet.speed),
+                    CoAPetBattles::Engine::WearsRunes(pet) ? "worn" : "none"));
+            }
+            return true;
+        }
+
         static bool HandleWild(ChatHandler* handler)
         {
             Player* player = handler->GetSession() ? handler->GetSession()->GetPlayer() : nullptr;
@@ -383,6 +410,9 @@ namespace
             handler->SendSysMessage(Acore::StringFormat("Ally: {} ilvl {:.1f} dps {:.0f} heal/point {:.2f} target {}",
                 species ? std::to_string(species) : std::string("none"), status.itemLevel, status.dps,
                 status.healPerPoint, status.target ? ObjectGuid(*status.target).ToString() : std::string("none")));
+            handler->SendSysMessage(Acore::StringFormat("Ally runes: power x{:.2f} speed x{:.2f} health x{:.2f} "
+                "crit +{:.1f} crit damage +{:.1f} accuracy +{:.1f}", status.runes.powerRatio, status.runes.speedRatio,
+                status.runes.healthRatio, status.runes.critChance, status.runes.critDamage, status.runes.accuracy));
             return true;
         }
 
@@ -448,6 +478,15 @@ namespace
             return false;
         }
 
+        static bool HandleAuto(ChatHandler* handler)
+        {
+            Player* player = handler->GetSession() ? handler->GetSession()->GetPlayer() : nullptr;
+            if (!player)
+                return false;
+            handler->SendSysMessage(sPetBattles->ToggleAutoplay(player) ? "Auto battle on." : "Auto battle off.");
+            return true;
+        }
+
         static bool HandleBoss(ChatHandler* handler)
         {
             Player* player = handler->GetSession() ? handler->GetSession()->GetPlayer() : nullptr;
@@ -470,6 +509,66 @@ namespace
                 handler->SendErrorMessage("no boss pet here", false);
                 return false;
             }
+            return true;
+        }
+
+        static bool HandleRunes(ChatHandler* handler)
+        {
+            Player* player = handler->getSelectedPlayerOrSelf();
+            CoAPetBattles::Store::RuneCollection* runes = sPetRunes->For(player);
+            if (!runes)
+            {
+                handler->SendErrorMessage("No rune collection is loaded for that player.", false);
+                return false;
+            }
+            CoAPetBattles::Engine::RuneData const& data = sPetBattleData->Data().runes;
+            std::vector<CoAPetBattles::Engine::Rune const*> const all = runes->All();
+            handler->SendSysMessage(std::to_string(all.size()) + (all.size() == 1 ? " rune" : " runes"));
+            for (CoAPetBattles::Engine::Rune const* rune : all)
+                handler->SendSysMessage("#" + std::to_string(rune->id) + " " + std::to_string(rune->grade) + "* " +
+                    CoAPetBattles::Engine::RuneTitle(data, *rune) + " main " + std::to_string(uint32_t(rune->main)) +
+                    "=" + Acore::StringFormat("{:.1f}", CoAPetBattles::Engine::MainValue(data, rune->main, rune->grade,
+                    rune->level) / 10.0) +
+                    " subs " + std::to_string(rune->subs.size()) + (rune->petId ? " on pet " +
+                    std::to_string(rune->petId) : std::string()) + (rune->locked ? " locked" : ""));
+            return true;
+        }
+
+        static bool HandleRuneGrant(ChatHandler* handler, uint8 set, uint8 slot, uint8 grade, Optional<uint8> level,
+            Optional<uint8> main)
+        {
+            Player* player = handler->getSelectedPlayerOrSelf();
+            CoAPetBattles::Store::RuneCollection* runes = sPetRunes->For(player);
+            CoAPetBattles::Engine::RuneData const& data = sPetBattleData->Data().runes;
+            auto const mains = data.slotMains.find(slot);
+            if (!runes || !data.sets.contains(set) || mains == data.slotMains.end() || mains->second.empty() ||
+                grade < 1 || grade > CoAPetBattles::Engine::RuneGradeCount)
+            {
+                handler->SendErrorMessage("Usage: .petbattle runegrant <set 1-23> <slot 1-6> <grade 1-6> [level] "
+                    "[main stat 1-11]", false);
+                return false;
+            }
+            static CoAPetBattles::Engine::SeededRng rng(std::random_device {}());
+            CoAPetBattles::Engine::Rune rune;
+            rune.set = set;
+            rune.slot = slot;
+            rune.grade = grade;
+            rune.main = mains->second.front();
+            if (main && std::find(mains->second.begin(), mains->second.end(),
+                CoAPetBattles::Engine::RuneStat(*main)) != mains->second.end())
+                rune.main = CoAPetBattles::Engine::RuneStat(*main);
+            while (rune.level < std::min<uint8>(level.value_or(0), CoAPetBattles::Engine::RuneMaxLevel) &&
+                CoAPetBattles::Engine::PowerUpOnce(data, rune, rng))
+            {
+            }
+            CoAPetBattles::Engine::RuneSettings unlimited = sPetBattleData->Runes();
+            unlimited.storageCap = UINT32_MAX;
+            CoAPetBattles::Store::RuneAdd const added = runes->Add(rune, unlimited);
+            sPetRunes->Flush(*runes);
+            if (CoAPetBattles::Engine::Rune const* stored = runes->Find(added.id))
+                sAddonChannel->Send(player, "pbj", "rune2", CoAPetBattles::Protocol::RuneMessage(data, *stored));
+            handler->SendSysMessage("Granted rune #" + std::to_string(added.id) + ": " +
+                CoAPetBattles::Engine::RuneTitle(data, rune));
             return true;
         }
 

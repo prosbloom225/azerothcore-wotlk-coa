@@ -1,0 +1,150 @@
+{
+  "schema": 1,
+  "name": "Pet battles: a boss pet wears its fixed rune build",
+  "contract": [
+    "Completing Lucifron's encounter (boss index 0 set to DONE through .instance setbossstate) spawns his boss",
+    "pet; .petbattle bosschallenge starts the battle. With CoAPetBattles.Runes.BossRunes = 1 (the default) the",
+    "single enemy pet wears six +15 6-star Legend runes, so .petbattle enemies lists one enemy with runes worn.",
+    "The off switch (BossRunes = 0) is covered by CoAPetBattlesBoss.BossRunesOffLeavesBossAlone, since a",
+    "scenario cannot change module configuration."
+  ],
+  "timeout_ms": 120000,
+  "vanity_ownership": {
+    "unlock_all": false
+  },
+  "location": {
+    "map": 409,
+    "x": 930.0,
+    "y": -925.0,
+    "z": -189.9,
+    "o": 3.1,
+    "ignore_access": true
+  },
+  "players": [
+    {
+      "id": "gm",
+      "race": 1,
+      "class": 1,
+      "level": 60,
+      "security": 2
+    }
+  ],
+  "steps": [
+    {
+      "action": "set_phase",
+      "label": "boss pets live in the normal world phase",
+      "actor": "gm",
+      "value": 1
+    },
+    {
+      "action": "command",
+      "actor": "gm",
+      "command": ".gm on"
+    },
+    {
+      "action": "command",
+      "actor": "gm",
+      "command": ".petbattle grant 69 25 4"
+    },
+    {
+      "action": "command",
+      "actor": "gm",
+      "command": ".petbattle grant 299 25 4"
+    },
+    {
+      "action": "command",
+      "actor": "gm",
+      "command": ".petbattle grant 7380 25 4"
+    },
+    {
+      "action": "wait",
+      "ms": 500
+    },
+    {
+      "action": "command",
+      "actor": "gm",
+      "command": ".instance setbossstate 0 3"
+    },
+    {
+      "action": "wait",
+      "ms": 1000
+    },
+    {
+      "action": "command",
+      "actor": "gm",
+      "command": ".petbattle boss"
+    },
+    {
+      "action": "wait",
+      "ms": 300
+    },
+    {
+      "action": "assert",
+      "label": "the boss pet waits at Lucifron's spawn",
+      "actor": "gm",
+      "metric": "system_message_contains",
+      "text": "12118 waiting present at 923 -925 -189",
+      "equals": 1
+    },
+    {
+      "action": "command",
+      "actor": "gm",
+      "command": ".petbattle bosschallenge"
+    },
+    {
+      "action": "wait",
+      "ms": 3500
+    },
+    {
+      "action": "command",
+      "actor": "gm",
+      "command": ".petbattle state"
+    },
+    {
+      "action": "wait",
+      "ms": 300
+    },
+    {
+      "action": "assert",
+      "label": "the boss battle runs",
+      "actor": "gm",
+      "metric": "system_message_contains",
+      "text": "Pet battle: active, stand-ins 2",
+      "equals": 1
+    },
+    {
+      "action": "command",
+      "actor": "gm",
+      "command": ".petbattle enemies"
+    },
+    {
+      "action": "wait",
+      "ms": 300
+    },
+    {
+      "action": "assert",
+      "label": "the boss battle has one enemy pet",
+      "actor": "gm",
+      "metric": "system_message_contains",
+      "text": "Enemy pets: 1",
+      "equals": 1
+    },
+    {
+      "action": "assert",
+      "label": "the boss pet wears its rune build",
+      "actor": "gm",
+      "metric": "system_message_contains",
+      "text": ", runes worn",
+      "equals": 1
+    },
+    {
+      "action": "command",
+      "actor": "gm",
+      "command": ".petbattle send pbt|quit"
+    },
+    {
+      "action": "wait",
+      "ms": 2000
+    }
+  ]
+}

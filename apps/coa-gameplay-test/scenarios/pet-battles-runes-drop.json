@@ -1,10 +1,10 @@
 {
   "schema": 1,
-  "name": "Pet battles: a won level-20+ wild battle drops a rune and pays 100 Runes of Descension",
+  "name": "Pet battles: each defeated level-20+ wild pet drops a rune and the win pays 100 Runes of Descension",
   "contract": [
     "A level-60 GM with three level-25 pets wins a Howling Fjord wild pet battle (wild pets level 20-21,",
-    "coa_pet_zone 495) through pbt|cmd|A1. The win rolls one rune for the account (announced in chat and",
-    "listed by .petbattle runes) and pays 100 Runes of Descension (item 375250), because the highest enemy",
+    "coa_pet_zone 495) through pbt|cmd|A1. The win rolls one rune for each of its three defeated enemies",
+    "(announced in chat and listed by .petbattle runes) and pays 100 Runes of Descension (item 375250), because the highest enemy",
     "level is at least CoAPetBattles.Runes.RodMinEnemyLevel (20). The scenario enters the normal world phase,",
     "where wild pets live, and so runs alone. The rare team attacks with A1 and swaps in S2 and S3 between",
     "attack runs, so a fainted pet does not stall the battle. Wild pets get 36 s to spawn around the GM",
@@ -620,10 +620,10 @@
     },
     {
       "action": "assert",
-      "label": "the account holds one rune",
+      "label": "the account holds three runes",
       "actor": "gm",
       "metric": "system_message_contains",
-      "text": "1 rune",
+      "text": "3 runes",
       "equals": 1
     },
     {

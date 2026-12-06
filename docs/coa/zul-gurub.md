@@ -52,8 +52,10 @@ Checkpoint, and the client's death window offers the button (SMSG 0x767). Its re
 player there, corpse or ghost, except while an encounter is in progress or for Ironman, Survivalist and Felforged
 characters. Only a pull activates a checkpoint, whether the raid then kills the boss or wipes; a boss that is dead
 without a pull recorded since the instance loaded (after a server restart) activates none, and pulling an earlier
-boss again does not move it back. Release Spirit is refused during an encounter and otherwise takes the stock path to
-the graveyard. The positions are the tester's per-boss `.gps` screenshots, which replace the round-11 spots; Jeklik's
+boss again does not move it back. Release Spirit is refused during an encounter. Outside one, this realm keeps the
+in-instance revive (user, 2026-12-06): Release revives the player at the nearest checkpoint whose boss is dead, or at
+the entrance, instead of the stock path to the graveyard.
+The positions are the tester's per-boss `.gps` screenshots, which replace the round-11 spots; Jeklik's
 is the later Altar of Hir'eek screenshot. Venoxis has none yet.
 
 | boss (id) | checkpoint (x, y, z, o) |

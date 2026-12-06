@@ -1,0 +1,124 @@
+{
+  "schema": 1,
+  "name": "Pet battles: an Aquatic ally hits in Frost, not in its borrowed visual spell's school",
+  "contract": [
+    "A level-60 owner summons a level-25 rare Kelpfin (2193) and attacks a nearby mob. Kelpfin's damaging abilities",
+    "(Water Jet, Frog Kiss) are Aquatic and borrow the Physical melee spell Charge (61685) for their animation. Ally hits",
+    "are dealt with the Aquatic family's Frost damage spell, so its stand-in (9850003) logs at least two Charge-visual",
+    "hits in Frost (school mask 16) within 9 seconds and none in Physical (school mask 1)."
+  ],
+  "timeout_ms": 120000,
+  "vanity_ownership": {
+    "unlock_all": false
+  },
+  "location": {
+    "map": 0,
+    "x": -8914.0,
+    "y": -133.0,
+    "z": 80.6
+  },
+  "players": [
+    {
+      "id": "gm",
+      "race": 1,
+      "class": 1,
+      "level": 60,
+      "security": 2
+    }
+  ],
+  "creatures": [
+    {
+      "id": "mob",
+      "owner": "gm",
+      "entry": 36,
+      "level": 60,
+      "health": 100000,
+      "distance": 3
+    }
+  ],
+  "steps": [
+    {
+      "action": "wait",
+      "ms": 1000
+    },
+    {
+      "action": "set_phase",
+      "label": "followers appear in the normal world phase; all phases keep the lane mob visible",
+      "actor": "gm",
+      "value": 2147483647
+    },
+    {
+      "action": "command",
+      "actor": "gm",
+      "command": ".petbattle grant 2193 25 4"
+    },
+    {
+      "action": "wait",
+      "ms": 300
+    },
+    {
+      "action": "command",
+      "actor": "gm",
+      "command": ".petbattle send pbj|summon|2193"
+    },
+    {
+      "action": "wait",
+      "ms": 3000
+    },
+    {
+      "action": "command",
+      "actor": "gm",
+      "command": ".petbattle follower"
+    },
+    {
+      "action": "wait",
+      "ms": 300
+    },
+    {
+      "action": "assert",
+      "label": "the pet follows",
+      "actor": "gm",
+      "metric": "system_message_contains",
+      "text": "Follower: 2193 out",
+      "equals": 1
+    },
+    {
+      "action": "attack",
+      "actor": "gm",
+      "target": "mob"
+    },
+    {
+      "action": "wait",
+      "ms": 9000
+    },
+    {
+      "action": "assert",
+      "label": "the Aquatic ally's hits are Frost",
+      "actor": "gm",
+      "metric": "spell_damage_count",
+      "caster_entry": 9850003,
+      "spell": 61685,
+      "school_mask": 16,
+      "min": 2
+    },
+    {
+      "action": "assert",
+      "label": "no hit keeps the borrowed spell's Physical school",
+      "actor": "gm",
+      "metric": "spell_damage_count",
+      "caster_entry": 9850003,
+      "spell": 61685,
+      "school_mask": 1,
+      "equals": 0
+    },
+    {
+      "action": "command",
+      "actor": "gm",
+      "command": ".petbattle send pbj|dismiss"
+    },
+    {
+      "action": "wait",
+      "ms": 500
+    }
+  ]
+}

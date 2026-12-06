@@ -8,7 +8,6 @@
 /modules/*
 !/modules/mod-coa-change-potions/
 !/modules/mod-coa-mythic-plus/
-!/modules/mod-coa-pet-battles/
 !/modules/mod-cfbg/
 !/modules/*.md
 !/modules/*.sh

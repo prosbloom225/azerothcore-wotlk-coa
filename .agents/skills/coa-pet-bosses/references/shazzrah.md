@@ -1,7 +1,7 @@
 # Shazzrah (Molten Core, 2026-11-29)
 
 Creature 12264, encounter 4 (`DATA_SHAZZRAH`). Output:
-`data/sql/updates/pending_db_world/rev_20261129_06_coa_pet_boss_shazzrah.sql`; balance fixture
+`modules/mod-coa-pet-battles/data/sql/db-world/rev_20261129_06_coa_pet_boss_shazzrah.sql`; balance fixture
 `modules/mod-coa-pet-battles/tests/fixtures/boss_shazzrah.txt`. Peers, stat rule and the Lucifron pilot:
 [lucifron.md](lucifron.md).
 

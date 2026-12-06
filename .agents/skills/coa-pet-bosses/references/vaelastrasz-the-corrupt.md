@@ -1,8 +1,9 @@
 # Vaelastrasz the Corrupt (Blackwing Lair, 2026-11-29)
 
 Creature 13020, encounter 1 (`DATA_VAELASTRAZ_THE_CORRUPT`). Output:
-`data/sql/updates/pending_db_world/rev_20261129_13_coa_pet_boss_vaelastrasz_the_corrupt.sql`; balance fixture
-`modules/mod-coa-pet-battles/tests/fixtures/boss_vaelastrasz_the_corrupt.txt`. Peers: the eight Blackwing Lair bosses by
+`modules/mod-coa-pet-battles/data/sql/db-world/rev_20261129_13_coa_pet_boss_vaelastrasz_the_corrupt.sql`;
+balance fixture `modules/mod-coa-pet-battles/tests/fixtures/boss_vaelastrasz_the_corrupt.txt`.
+Peers: the eight Blackwing Lair bosses by
 `coa_boss_flex` health (no `coa_boss` rows on map 469; owner, 2026-11-29). Stat rule and pilot:
 [lucifron.md](lucifron.md).
 

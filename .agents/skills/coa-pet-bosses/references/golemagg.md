@@ -1,7 +1,7 @@
 # Golemagg the Incinerator (Molten Core, 2026-11-29)
 
 Creature 11988, encounter 7 (`DATA_GOLEMAGG`). Output:
-`data/sql/updates/pending_db_world/rev_20261129_09_coa_pet_boss_golemagg.sql`; balance fixture
+`modules/mod-coa-pet-battles/data/sql/db-world/rev_20261129_09_coa_pet_boss_golemagg.sql`; balance fixture
 `modules/mod-coa-pet-battles/tests/fixtures/boss_golemagg.txt`. Peers, stat rule and the Lucifron pilot:
 [lucifron.md](lucifron.md).
 

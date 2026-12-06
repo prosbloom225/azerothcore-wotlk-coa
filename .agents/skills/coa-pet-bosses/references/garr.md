@@ -1,7 +1,7 @@
 # Garr (Molten Core, 2026-11-29)
 
 Creature 12057, encounter 3 (`DATA_GARR`). Output:
-`data/sql/updates/pending_db_world/rev_20261129_05_coa_pet_boss_garr.sql`; balance fixture
+`modules/mod-coa-pet-battles/data/sql/db-world/rev_20261129_05_coa_pet_boss_garr.sql`; balance fixture
 `modules/mod-coa-pet-battles/tests/fixtures/boss_garr.txt`. Peers, stat rule and the Lucifron pilot:
 [lucifron.md](lucifron.md).
 

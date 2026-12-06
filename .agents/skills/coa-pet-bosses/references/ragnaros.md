@@ -1,7 +1,7 @@
 # Ragnaros (Molten Core, 2026-11-29)
 
 Creature 11502, encounter 9 (`DATA_RAGNAROS`). Output:
-`data/sql/updates/pending_db_world/rev_20261129_11_coa_pet_boss_ragnaros.sql`; balance fixture
+`modules/mod-coa-pet-battles/data/sql/db-world/rev_20261129_11_coa_pet_boss_ragnaros.sql`; balance fixture
 `modules/mod-coa-pet-battles/tests/fixtures/boss_ragnaros.txt`. Peers, stat rule and the Lucifron pilot:
 [lucifron.md](lucifron.md).
 

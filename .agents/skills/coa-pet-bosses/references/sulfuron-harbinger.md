@@ -1,7 +1,7 @@
 # Sulfuron Harbinger (Molten Core, 2026-11-29)
 
 Creature 12098, encounter 6 (`DATA_SULFURON`). Output:
-`data/sql/updates/pending_db_world/rev_20261129_08_coa_pet_boss_sulfuron_harbinger.sql`; balance fixture
+`modules/mod-coa-pet-battles/data/sql/db-world/rev_20261129_08_coa_pet_boss_sulfuron_harbinger.sql`; balance fixture
 `modules/mod-coa-pet-battles/tests/fixtures/boss_sulfuron_harbinger.txt`. Peers, stat rule and the Lucifron pilot:
 [lucifron.md](lucifron.md).
 

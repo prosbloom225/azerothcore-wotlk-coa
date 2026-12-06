@@ -1,7 +1,7 @@
 # Gehennas (Molten Core, 2026-11-29)
 
 Creature 12259, encounter 2 (`DATA_GEHENNAS`). Output:
-`data/sql/updates/pending_db_world/rev_20261129_04_coa_pet_boss_gehennas.sql`; balance fixture
+`modules/mod-coa-pet-battles/data/sql/db-world/rev_20261129_04_coa_pet_boss_gehennas.sql`; balance fixture
 `modules/mod-coa-pet-battles/tests/fixtures/boss_gehennas.txt`. Peers, stat rule and the Lucifron pilot:
 [lucifron.md](lucifron.md).
 

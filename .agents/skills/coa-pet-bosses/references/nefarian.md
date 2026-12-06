@@ -1,7 +1,7 @@
 # Nefarian (Blackwing Lair, 2026-11-29)
 
 Creature 11583, encounter 7 (`DATA_NEFARIAN`). Output:
-`data/sql/updates/pending_db_world/rev_20261129_19_coa_pet_boss_nefarian.sql`; balance fixture
+`modules/mod-coa-pet-battles/data/sql/db-world/rev_20261129_19_coa_pet_boss_nefarian.sql`; balance fixture
 `modules/mod-coa-pet-battles/tests/fixtures/boss_nefarian.txt`. Peers: the eight Blackwing Lair bosses by
 `coa_boss_flex` health (no `coa_boss` rows on map 469; owner, 2026-11-29). Stat rule and pilot:
 [lucifron.md](lucifron.md).

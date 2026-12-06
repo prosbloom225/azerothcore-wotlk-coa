@@ -10,7 +10,10 @@ description: >-
 
 Follow the target checkout's AGENTS.md and the coa-development skill. Each boss conversion is data only: the engine
 feature in `modules/mod-coa-pet-battles` (boss table, spawn on encounter completion, no capture, multipliers,
-victory record) already does the rest. Read [the rules](references/rules.md) before drafting and use
+victory record) already does the rest. The module is its own repository,
+[prosbloom225/mod-coa-pet-battles](https://github.com/prosbloom225/mod-coa-pet-battles), cloned into `modules/`:
+a boss's SQL is committed there, not in the server repository.
+Read [the rules](references/rules.md) before drafting and use
 [Lucifron](references/lucifron.md) as the worked example, not as approval for another boss's numbers. Every
 other Molten Core boss has its own reference (`references/<boss>.md`), including the stock-script bosses.
 
@@ -67,7 +70,7 @@ other Molten Core boss has its own reference (`references/<boss>.md`), including
 5. **Write the SQL.**
    ```
    python modules/mod-coa-pet-battles/tools/pet_data/boss_pet_draft.py sql --draft <scratch>/draft.json \
-     --ability-base <id> --out data/sql/updates/pending_db_world/rev_<date>_<NN>_coa_pet_boss_<boss>.sql
+     --ability-base <id> --out modules/mod-coa-pet-battles/data/sql/db-world/rev_<date>_<NN>_coa_pet_boss_<boss>.sql
    ```
    Review the file: one boss, its species, kit, abilities, presentation, stand-in template and `coa_pet_boss` row;
    no loot, item or currency rows; the encounter index matches the instance script's `DATA_<BOSS>` and `coa_boss`.

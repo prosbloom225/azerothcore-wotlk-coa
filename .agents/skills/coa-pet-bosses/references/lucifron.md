@@ -1,7 +1,7 @@
 # Worked example: Lucifron (pilot, 2026-11-29)
 
 Molten Core (map 409), creature 12118, encounter 0 (`DATA_LUCIFRON`, `coa_boss.boss_id` 0). Output:
-`data/sql/updates/pending_db_world/rev_20261129_01_coa_pet_boss_lucifron.sql`; balance fixture
+`modules/mod-coa-pet-battles/data/sql/db-world/rev_20261129_01_coa_pet_boss_lucifron.sql`; balance fixture
 `modules/mod-coa-pet-battles/tests/fixtures/boss_lucifron.txt` (`boss_pet_draft.py fixture`).
 
 ## Facts (production `acore_world`, read-only)

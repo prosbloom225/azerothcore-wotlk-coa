@@ -1,7 +1,7 @@
 # Majordomo Executus (Molten Core, 2026-11-29)
 
 Creature 12018, encounter 8 (`DATA_MAJORDOMO_EXECUTUS`). Output:
-`data/sql/updates/pending_db_world/rev_20261129_10_coa_pet_boss_majordomo_executus.sql`; balance fixture
+`modules/mod-coa-pet-battles/data/sql/db-world/rev_20261129_10_coa_pet_boss_majordomo_executus.sql`; balance fixture
 `modules/mod-coa-pet-battles/tests/fixtures/boss_majordomo_executus.txt`. Peers, stat rule and the Lucifron pilot:
 [lucifron.md](lucifron.md).
 

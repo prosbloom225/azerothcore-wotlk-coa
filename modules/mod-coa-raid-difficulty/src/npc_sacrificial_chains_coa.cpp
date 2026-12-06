@@ -29,8 +29,8 @@
  *
  *     Rule set by the user from CoA play: chained players follow the flex raid size, not
  *     difficulty - same on every mode. The flex-scaled player count (coa_flex::CountPlayers,
- *     non-GM players in the instance, clamped 10..25) maps to a cap of 1 at 10-14 players, 2 at
- *     15-19, 3 at 20-25 (so also 1 below 10, the clamp's floor); a random distinct selection of
+ *     non-GM players in the instance, clamped 5..25) maps to a cap of 1 at 5-14 players, 2 at
+ *     15-19, 3 at 20-25 (so also 1 below 5, the clamp's floor); a random distinct selection of
  *     nearby raid members is chained, clamped to however many are actually available.
  *   - Killing the chain frees its chained player(s): in every clean (non-wipe) sample, e.g. GUID
  *     …E00317C, the chain's own UNIT_DIED/PARTY_KILL and the SPELL_AURA_REMOVED of 2108020 on its
@@ -111,8 +111,8 @@ namespace
     constexpr float POSITION_DRIFT_TOLERANCE_YD = 0.5f;
 
     // User rule from CoA play: chained players follow the flex raid size, the same
-    // non-GM player count coa_flex::CountPlayers uses for boss health (clamped 10..25
-    // there), not the difficulty. 10-14 -> 1, 15-19 -> 2, 20-25 -> 3; same on every mode.
+    // non-GM player count coa_flex::CountPlayers uses for boss health (clamped 5..25
+    // there), not the difficulty. 5-14 -> 1, 15-19 -> 2, 20-25 -> 3; same on every mode.
     uint8 ChainTargetCap(Map* map)
     {
         uint32 const players = coa_flex::CountPlayers(map);

@@ -227,7 +227,7 @@ namespace
     // ALSO flexes per-player like Basalthane himself, not a fixed HP per difficulty.
     // Mythic/Ascended are 25-man-locked (always x25), matching Basalthane's own
     // coa_boss_flex convention for those two difficulties - Normal/Heroic flex
-    // dynamically with the instance's actual headcount (clamped 10-25).
+    // dynamically with the instance's actual headcount (clamped 5-25).
     // Deliberately NOT routed through the shared coa_boss_flex table: that table keys
     // off `entry % 100000` (AC's own classic-raid "+100000/+200000/+300000 per
     // difficulty" convention), and 310189 == 10189 + 300000 - a numeric coincidence that
@@ -238,7 +238,7 @@ namespace
     constexpr uint32 MOLTEN_BLOOD_HP_PER_PLAYER_HEROIC = 8540;
     constexpr uint32 MOLTEN_BLOOD_HP_PER_PLAYER_MYTHIC = 13150;
     constexpr uint32 MOLTEN_BLOOD_HP_PER_PLAYER_ASCENDED = 19900;
-    constexpr uint32 MOLTEN_BLOOD_FLEX_MIN_PLAYERS = 10;
+    constexpr uint32 MOLTEN_BLOOD_FLEX_MIN_PLAYERS = 5;
     constexpr uint32 MOLTEN_BLOOD_FLEX_MAX_PLAYERS = 25;
     // CONFIRMED 2026-10-02 (user's own in-game tooltip check, two screenshots):
     //  - Pyroclastic Splash (2108241-44, real native School Damage, radius 3yd): "the
@@ -496,7 +496,7 @@ namespace
     }
 
     // Same per-player headcount rule as mod-coa-raid-difficulty's own CountPlayers:
-    // every non-GM player in the map, clamped 10-25.
+    // every non-GM player in the map, clamped 5-25.
     uint32 CountFlexPlayers(Map* map)
     {
         uint32 count = 0;

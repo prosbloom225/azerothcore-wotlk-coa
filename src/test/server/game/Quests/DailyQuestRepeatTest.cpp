@@ -21,6 +21,7 @@
 #include "ScriptDefines/PlayerScript.h"
 #include "IntegrationTestFixture.h"
 #include <array>
+#include <vector>
 
 namespace
 {
@@ -39,6 +40,21 @@ public:
         ExclusiveGroup = ExclusiveGroupId;
     }
 };
+
+// GetQuestTemplate() reads the private _questTemplatesFast index, which only
+// LoadQuests() fills; an explicit instantiation may name the private member.
+std::vector<Quest*>& QuestTemplatesFast(ObjectMgr& mgr);
+
+template <std::vector<Quest*> ObjectMgr::*Member>
+struct QuestTemplatesFastAccess
+{
+    friend std::vector<Quest*>& QuestTemplatesFast(ObjectMgr& mgr)
+    {
+        return mgr.*Member;
+    }
+};
+
+template struct QuestTemplatesFastAccess<&ObjectMgr::_questTemplatesFast>;
 
 class RepeatDailyQuestScript : public PlayerScript
 {
@@ -65,6 +81,12 @@ protected:
         player = CreateTestPlayer();
         QuestTemplates().emplace(DailyQuestId, &daily);
         QuestTemplates().emplace(SiblingQuestId, &sibling);
+        std::vector<Quest*>& fast = QuestTemplatesFast(*sObjectMgr);
+        originalFastSize = fast.size();
+        if (fast.size() <= SiblingQuestId)
+            fast.resize(SiblingQuestId + 1, nullptr);
+        fast[DailyQuestId] = &daily;
+        fast[SiblingQuestId] = &sibling;
         sObjectMgr->mExclusiveQuestGroups.emplace(ExclusiveGroupId, DailyQuestId);
         sObjectMgr->mExclusiveQuestGroups.emplace(ExclusiveGroupId, SiblingQuestId);
     }
@@ -75,6 +97,10 @@ protected:
         sObjectMgr->mExclusiveQuestGroups.erase(ExclusiveGroupId);
         QuestTemplates().erase(DailyQuestId);
         QuestTemplates().erase(SiblingQuestId);
+        std::vector<Quest*>& fast = QuestTemplatesFast(*sObjectMgr);
+        fast[DailyQuestId] = nullptr;
+        fast[SiblingQuestId] = nullptr;
+        fast.resize(originalFastSize);
         IntegrationTestFixture::TearDown();
     }
 
@@ -87,6 +113,7 @@ protected:
     DailyQuest daily{emptyQuestRecord.data(), DailyQuestId};
     DailyQuest sibling{emptyQuestRecord.data(), SiblingQuestId};
     TestPlayer* player = nullptr;
+    std::size_t originalFastSize = 0;
 };
 
 TEST_F(DailyQuestRepeatTest, RepeatPermissionLeavesSiblingBlocked)

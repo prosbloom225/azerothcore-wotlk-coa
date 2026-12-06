@@ -2,7 +2,7 @@
  * Flex items: on every scheduled Molten Core boss kill, besides the guaranteed set tokens
  * (FlexLoot.cpp), the kill drops N random items drawn from a pool specific to that boss plus a
  * pool common to every boss. N follows the same flex raid-size band FlexHealth.cpp/FlexLoot.cpp
- * already use (coa_flex::CountPlayers, clamped 10..25): 10-14 players -> 2 items, 15-19 -> 3,
+ * already use (coa_flex::CountPlayers, clamped 5..25): 5-9 players -> 1 item, 10-14 -> 2, 15-19 -> 3,
  * 20-25 -> 4 (coa_mc_item_count).
  *
  * coa_mc_item_pool holds one row per (RaidDifficulty, CreatureEntry, ItemEntry): CreatureEntry 0

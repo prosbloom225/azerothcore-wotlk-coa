@@ -4,9 +4,10 @@
   "contract": [
     "Round 14 (user, 2026-12-04, \"like Ascension\"): a player who dies during a raid boss fight cannot release while",
     "the encounter goes on. When the fight fails (a wipe), the dead stay dead: the server revives no one at a",
-    "checkpoint. Release then goes through and makes the player a ghost, as stock does. Jeklik (0) is set dead so her",
-    "checkpoint is unlocked. The player is revived during Gahz'ranka's encounter (8), then dies again during Jin'do's",
-    "encounter (7); Gahz'ranka's kill while Jin'do's fight goes on keeps Release refused."
+    "checkpoint. Release then goes through and, by this realm's rule (user, 2026-12-06), revives the player inside",
+    "the instance. Jeklik (0) is set dead so her checkpoint is unlocked. The player is revived during Gahz'ranka's",
+    "encounter (8), then dies again during Jin'do's encounter (7); Gahz'ranka's kill while Jin'do's fight goes on",
+    "keeps Release refused."
   ],
   "timeout_ms": 120000,
   "location": {
@@ -210,11 +211,18 @@
     },
     {
       "action": "assert",
-      "label": "DISCRIMINATING: as a ghost, not revived at a checkpoint",
+      "label": "DISCRIMINATING: revived inside the instance, not sent to the graveyard as a ghost",
       "actor": "fallen",
       "metric": "alive",
-      "equals": 0,
-      "within_ms": 3000
+      "equals": 1,
+      "within_ms": 5000
+    },
+    {
+      "action": "assert",
+      "label": "CONTROL: the player stays in Zul'Gurub",
+      "actor": "fallen",
+      "metric": "map_id",
+      "equals": 309
     }
   ]
 }

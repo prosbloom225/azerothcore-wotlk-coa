@@ -5,7 +5,6 @@
 #include "Chat.h"
 #include "DataMap.h"
 #include "DBCStores.h"
-#include "GameGraveyard.h"
 #include "Group.h"
 #include "InstanceScript.h"
 #include "LFGMgr.h"
@@ -40,11 +39,6 @@ struct PendingDungeonRelease : DataMap::Base { };
 bool InRaidFight(Map* map)
 {
     return CoARaidEncounterInProgress(map);
-}
-
-bool ReleasesToGraveyard(Player* player)
-{
-    return CoAIsRaidRulesMap(player->GetMap()) && sGraveyard->GetClosestGraveyard(player, player->GetTeamId());
 }
 
 std::mutex g_runStartsLock;
@@ -277,7 +271,7 @@ public:
 
         Map* map = player->GetMap();
         if (player->IsAlive() || !map->IsDungeon() || map->IsScriptedPrivateInstance() || !player->m_InstanceValid
-            || InRaidFight(map) || ReleasesToGraveyard(player))
+            || InRaidFight(map))
             return true;
 
         Position start;

@@ -44,6 +44,8 @@ db.executemany('INSERT INTO quest_template VALUES (?, ?)',
                [(int(row['ID']), int(row['MinLevel'])) for row in data['quest_gates']])
 db.executemany('INSERT INTO item_template (entry, RequiredLevel) VALUES (?, ?)',
                [(24122,60), (40111,80), (33447,70)])
+db.executemany('INSERT INTO item_enchantment_template VALUES (?, ?, ?)',
+               [(build_remaining.AFFIX_POOLS.stop - 1, 1, 100.0), (build_remaining.AFFIX_POOLS.stop, 1, 100.0)])
 db.commit()
 
 replayable = sql.replace('START TRANSACTION;', 'BEGIN;')
@@ -57,7 +59,13 @@ for entry, fields in expected.items():
 controls = db.execute('SELECT RequiredLevel FROM item_template WHERE entry IN (24122,33447,40111) ORDER BY entry')
 assert controls.fetchall() == [(60,), (70,), (80,)]
 budgets = db.execute('SELECT COUNT(*), MIN(item_level), MAX(item_level) FROM coa_profession_item_budget').fetchone()
-assert budgets == (len(data['equipment']), 60, 77)
+assert budgets == (len(data['equipment']), *data['band'])
+pools = {row[0] for row in db.execute('SELECT DISTINCT entry FROM item_enchantment_template')}
+assert pools == {profile['pool'] for profile in data['affixes']} | {build_remaining.AFFIX_POOLS.stop}
+assert data['band'] == [60, 65] and data['deployed_bands'] == [[60, 77]]
+for profile in data['affixes']:
+    targets = {target for _, target in profile['mapping']}
+    assert targets <= {entry for entry, _ in profile['chances']}
 assert db.execute('SELECT MAX(ReqLevel) FROM npc_trainer').fetchone() == (60,)
 assert db.execute('SELECT MAX(ReqLevel) FROM trainer_spell').fetchone() == (60,)
 assert db.execute('SELECT MAX(MinLevel) FROM quest_template').fetchone() == (60,)

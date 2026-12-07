@@ -1,6 +1,6 @@
 # TBC Jewelcrafting level-60 conversion
 
-The current pinned run covers TBC Jewelcrafting equipment at item levels 60–77, with all original proc and
+The current pinned run covers TBC Jewelcrafting equipment at item levels 60–65, with all original proc and
 on-use effects preserved. Non-equipment outputs receive character-level requirement caps only. It changes
 49 equipment templates, 167 gem item requirements and 82 recipe-book requirements. Lower requirements,
 profession skill ranks, reagents, quantities, costs, binding and acquisition restrictions remain intact.
@@ -11,11 +11,11 @@ is Wrath and remains unchanged.
 ## Regeneration
 
 ```sh
-python3 apps/coa-world-content/professions/build.py \
-  --low 60 --high 77 --output /path/to/output-directory
+python3 apps/coa-world-content/professions/build.py --output /path/to/output-directory
 ```
 
-The pinned baseline is `apps/coa-tests/tbc_jewelcrafting_rescale/baseline.json`. This helper regenerates this
+The pinned baseline is `apps/coa-tests/tbc_jewelcrafting_rescale/baseline.json`; its `inputs` hold the band
+(`low`/`high`) and the previously deployed bands. This helper regenerates this
 specific cohort; it does not discover arbitrary professions or expansions. A new cohort requires its own
 provenance audit and baseline. Changing the band may require additional matching armor donors.
 
@@ -23,18 +23,18 @@ Original equipment anchors are 83 and 159. Linear interpolation with half-up rou
 
 | Original | Target |
 |---:|---:|
-| 83 | 60 |
-| 88 | 61 |
-| 93 | 62 |
-| 97 | 63 |
-| 99, 100, 102 | 64 |
-| 109 | 66 |
-| 114, 115 | 67 |
-| 125 | 69 |
-| 159 | 77 |
+| 83, 88 | 60 |
+| 93, 97, 99, 100, 102 | 61 |
+| 109, 114, 115 | 62 |
+| 125 | 63 |
+| 159 | 65 |
+
+The band was lowered from 60–77 to 60–65 so profession runes from later raids can raise crafted items in steps.
+Each item also maps the affixes chosen for every previously deployed band to the current choice, so copies
+converted under 60–77 normalize to the 60–65 affixes.
 
 Permanent stats, resistances and Power use effective quality/slot RandPropPoints budget ratios. The three
-cloth headpieces use matching item-level-69 epic armor donors. Permanent weapon damage is rebudgeted using
+cloth headpieces use matching item-level-63 epic armor donors. Permanent weapon damage is rebudgeted using
 an existing client-known effect. Socket counts/colors remain intact; socket bonuses use exact matching
 client-known enchantments. Random-affix families retain their aggregate chance while mapping to lower-budget
 native properties. Original shared pools and spells remain unchanged. Purchasing materials can still bypass
@@ -79,7 +79,7 @@ restrictions and activation conditions, and verify Wrath recipes/gems remain res
 
 ## Remaining TBC professions
 
-The remaining TBC conversion uses the same 60–77 equipment band and preserves proc and on-use effects.
+The remaining TBC conversion uses the same 60–65 equipment band and preserves proc and on-use effects.
 The five independent original ranges are Alchemy 90–159, Blacksmithing 88–159, Engineering 68–159,
 Leatherworking 70–159, and Tailoring 93–159. The corresponding equipment counts are 6, 113, 40, 106,
 and 71. Ammunition, consumables, bags, mounts, scopes, armor kits, and other non-equipment outputs
@@ -94,6 +94,12 @@ mappings through shared per-budget pools. The approved socket exceptions use a +
 stat on Flamebane Bracers, Hyper-Vision Goggles, Gloves of Immortal Dusk, Unyielding Bracers, Bracers of
 Havok, and Vengeance Wrap. The Great Earthforged Hammer's armor stays at its original value because
 the matching armor benchmark would increase it.
+
+The baseline records `band` and `deployed_bands`. Each converted pool also maps the affixes chosen under the
+earlier 60–77 band to their 60–65 choice, so existing copies normalize. The migration clears the whole
+6250000–6250999 pool range before inserting, so pools left over from an earlier band do not remain.
+Both TBC migrations update templates by entry and are safe to reapply: a realm that already ran the 60–77
+versions receives the 60–65 values when the updater reapplies the changed files (`Updates.Redundancy`).
 
 Regenerate the two fixed-band artifacts from the pinned inputs with:
 

@@ -8,6 +8,7 @@ from build import mapped, rows_sql
 
 
 BASELINE = Path(__file__).with_name('tbc_remaining_baseline.json')
+AFFIX_POOLS = range(6250000, 6251000)
 
 
 def validate(data):
@@ -19,12 +20,13 @@ def validate(data):
     for row in rows:
         levels = [peer['level'] for peer in rows if peer['skill'] == row['skill']]
         assert row['skill'] in (164, 165, 171, 197, 202)
-        assert row['target'] == mapped(row['level'], min(levels), max(levels), 60, 77) <= row['level']
+        assert row['target'] == mapped(row['level'], min(levels), max(levels), *data['band']) <= row['level']
         assert row['changes']['ItemLevel'] == row['target']
         assert row['pool'] in pools or not row['pool']
         assert row['recipes']
     for profile in pools.values():
         chances = {entry: Fraction(chance) for entry, chance in profile['chances']}
+        assert profile['pool'] in AFFIX_POOLS
         assert chances and all(chance > 0 for chance in chances.values())
         assert all(source not in chances and target in chances for source, target in profile['mapping'])
 
@@ -54,9 +56,11 @@ def migration(data):
                         'pve_power', 'pvp_power'],
                        [(row['entry'], row['skill'], 1, row['level'], row['target'], row['pve'], row['pvp'])
                         for row in equipment])
-    text += groups_sql('item_enchantment_template', ['entry', 'ench', 'chance'],
-                       [(profile['pool'], entry, float(Fraction(chance))) for profile in data['affixes']
-                        for entry, chance in profile['chances']])
+    text += (f'DELETE FROM `item_enchantment_template` WHERE `entry` BETWEEN {AFFIX_POOLS.start} AND '
+             f'{AFFIX_POOLS.stop - 1};\n' +
+             rows_sql('item_enchantment_template', ['entry', 'ench', 'chance'],
+                      [(profile['pool'], entry, float(Fraction(chance))) for profile in data['affixes']
+                       for entry, chance in profile['chances']]) + '\n')
     for row in equipment:
         text += update('item_template', row['changes'], {'entry': row['entry']})
     for row in data['item_gates']:

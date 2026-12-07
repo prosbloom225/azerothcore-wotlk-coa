@@ -85,7 +85,7 @@ implementation's maintained data. Reuse that baseline for retunes; never treat a
 originals. Keep recipe-book item levels out of equipment budget anchors.
 
 For TBC Jewelcrafting, reuse the pinned cohort and regeneration instructions in
-`apps/coa-world-content/professions/README.md`. The installed run uses equipment 60–77, requirement-only
+`apps/coa-world-content/professions/README.md`. The installed run uses equipment 60–65, requirement-only
 non-equipment changes and preserved procs/on-use effects. These are that run's inputs, not defaults for every
 profession or expansion. The helper does not discover arbitrary new cohorts. Keep test gems excluded.
 

@@ -1,0 +1,134 @@
+{
+  "schema": 2,
+  "name": "Blackwing Lair Mythic: Broodlord drops the Mythic profession rune",
+  "contract": [
+    "The native raid difficulty packet selects Mythic Blackwing Lair, whose bosses use their Mythic copies.",
+    "The Mythic Broodlord corpse offers exactly one Rune of Blackwing Lair (Mythic) and no rune of another difficulty.",
+    "This combat fixture bypasses access."
+  ],
+  "timeout_ms": 120000,
+  "location": {
+    "map": 0,
+    "x": -8914.0,
+    "y": -133.0,
+    "z": 80.6
+  },
+  "players": [
+    {
+      "id": "leader",
+      "race": 1,
+      "class": 18,
+      "level": 60
+    },
+    {
+      "id": "member",
+      "race": 1,
+      "class": 18,
+      "level": 60
+    }
+  ],
+  "steps": [
+    {
+      "action": "group",
+      "actor": "leader",
+      "target": "member",
+      "raid": true,
+      "loot_method": 0
+    },
+    {
+      "action": "set_phase",
+      "actor": "leader",
+      "value": 1
+    },
+    {
+      "action": "set_phase",
+      "actor": "member",
+      "value": 1
+    },
+    {
+      "action": "raid_difficulty_packet",
+      "actor": "leader",
+      "value": 2
+    },
+    {
+      "action": "wait",
+      "ms": 250
+    },
+    {
+      "action": "set_health",
+      "actor": "leader",
+      "value": 2000000000,
+      "maximum": 2000000000
+    },
+    {
+      "action": "teleport",
+      "actor": "leader",
+      "map": 469,
+      "x": -7573.97,
+      "y": -1034.39,
+      "z": 449.34,
+      "o": 3.83,
+      "ignore_access": true
+    },
+    {
+      "action": "wait",
+      "ms": 1250
+    },
+    {
+      "action": "assert",
+      "actor": "leader",
+      "metric": "map_id",
+      "equals": 469,
+      "within_ms": 5000
+    },
+    {
+      "action": "assert",
+      "actor": "leader",
+      "metric": "map_difficulty",
+      "equals": 2
+    },
+    {
+      "action": "attack_nearby",
+      "actor": "leader",
+      "entry": 12017,
+      "kill": true
+    },
+    {
+      "action": "loot_nearby",
+      "actor": "leader",
+      "entry": 12017
+    },
+    {
+      "action": "assert",
+      "actor": "leader",
+      "metric": "loot_offered_item_count",
+      "item": 7800212,
+      "equals": 1,
+      "label": "The corpse offers this difficulty's rune"
+    },
+    {
+      "action": "assert",
+      "actor": "leader",
+      "metric": "loot_offered_item_count",
+      "item": 7800210,
+      "equals": 0,
+      "label": "No rune of another difficulty"
+    },
+    {
+      "action": "assert",
+      "actor": "leader",
+      "metric": "loot_offered_item_count",
+      "item": 7800211,
+      "equals": 0,
+      "label": "No rune of another difficulty"
+    },
+    {
+      "action": "assert",
+      "actor": "leader",
+      "metric": "loot_offered_item_count",
+      "item": 7800213,
+      "equals": 0,
+      "label": "No rune of another difficulty"
+    }
+  ]
+}

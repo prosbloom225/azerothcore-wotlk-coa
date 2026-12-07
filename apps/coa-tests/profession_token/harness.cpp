@@ -357,14 +357,42 @@ void KeepsRuneWhenReplacementFails()
     assert(use.target.entry == Bracers);
 }
 
-void FindsOnlyTheFourRunes()
+void FindsEveryRaidRune()
 {
     assert(ProfessionToken::FindRune(Normal)->TargetLevel == 65);
     assert(ProfessionToken::FindRune(Heroic)->TargetLevel == 68);
     assert(ProfessionToken::FindRune(Mythic)->TargetLevel == 72);
     assert(ProfessionToken::FindRune(Ascended)->TargetLevel == 75);
     assert(!ProfessionToken::FindRune(Bracers));
+
+    struct RaidRunes
+    {
+        uint32 FirstEntry;
+        std::array<uint32, 4> Levels;
+    };
+    for (RaidRunes const& raid : { RaidRunes{ 7800210, { 71, 75, 78, 82 } }, RaidRunes{ 7800220, { 78, 82, 86, 90 } },
+        RaidRunes{ 7800230, { 88, 92, 97, 101 } }, RaidRunes{ 7800240, { 90, 94, 99, 103 } } })
+        for (uint32 difficulty = 0; difficulty < raid.Levels.size(); ++difficulty)
+        {
+            ProfessionToken::Rune const* rune = ProfessionToken::FindRune(raid.FirstEntry + difficulty);
+            assert(rune && rune->TargetLevel == raid.Levels[difficulty]);
+        }
+    assert(!ProfessionToken::FindRune(7800214) && !ProfessionToken::FindRune(7800200));
 }
+}
+
+void LootsTheRuneOfTheInstanceDifficulty()
+{
+    using ProfessionToken::DifficultyRune;
+    assert(DifficultyRune(531, 7800220, 0) == 7800220);
+    assert(DifficultyRune(531, 7800220, 1) == 7800221);
+    assert(DifficultyRune(531, 7800220, 3) == 7800223);
+    assert(DifficultyRune(533, 7800230, 2) == 7800232);
+    assert(DifficultyRune(532, 7800240, 3) == 7800243);
+    assert(DifficultyRune(532, 7800240, 4) == 7800240);
+    assert(DifficultyRune(532, 7800230, 2) == 7800230);
+    assert(DifficultyRune(469, 7800210, 2) == 7800210);
+    assert(DifficultyRune(533, 22353, 1) == 22353);
 }
 
 int main()
@@ -376,6 +404,7 @@ int main()
     EquippedTargetsFollowKitRules();
     KeepsRuneWhenNoEntryCanBeMade();
     KeepsRuneWhenReplacementFails();
-    FindsOnlyTheFourRunes();
+    FindsEveryRaidRune();
+    LootsTheRuneOfTheInstanceDifficulty();
     return 0;
 }

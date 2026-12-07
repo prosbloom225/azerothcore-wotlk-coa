@@ -26,8 +26,25 @@ Settled token rules:
   the same rune identity and target item level; the rune is not boss-specific. For example, all Normal Molten
   Core bosses drop `Rune of Molten Core`, while all Heroic bosses drop `Rune of Molten Core (Heroic)`.
 - A rune can upgrade eligible profession-crafted equipment from any lower item level to the rune's item
-  level. It does not apply to an item already at or above the rune's level. Normal uses the existing
-  level-65 Molten Core row; Heroic, Mythic and Ascended use 68, 72 and 75.
+  level. It does not apply to an item already at or above the rune's level. Item levels by difficulty
+  (Normal / Heroic / Mythic / Ascended), owner-approved 2026-12-07 except Karazhan, which follows its Tier 4
+  helm tokens:
+
+  | Raid | Entries | Item levels |
+  |---|---|---|
+  | Molten Core | 7800165, 7800168, 7800172, 7800175 | 65 / 68 / 72 / 75 |
+  | Blackwing Lair | 7800210-7800213 | 71 / 75 / 78 / 82 |
+  | Temple of Ahn'Qiraj | 7800220-7800223 | 78 / 82 / 86 / 90 |
+  | Naxxramas | 7800230-7800233 | 88 / 92 / 97 / 101 |
+  | Karazhan | 7800240-7800243 | 90 / 94 / 99 / 103 |
+
+  Later raids number their runes `78002RD` (raid R, difficulty D). Molten Core and Blackwing Lair bosses have a
+  creature copy per difficulty, so each copy's loot holds its own rune. Ahn'Qiraj, Naxxramas and Karazhan keep
+  one creature: their loot holds the Normal rune, and `CoAProfessionRuneLoot` swaps it for `Normal + spawn mode`
+  (`ProfessionToken::DifficultyRune`). Encounters with several lootable creatures (Twin Emperors, the Opera's
+  Romulo and Julianne) carry the rune on one of them; the Four Horsemen and Chess chests carry it.
+  Temple of Ahn'Qiraj creatures currently spawn on Normal only (`spawnMask` 1), so its Heroic, Mythic and
+  Ascended runes drop once those difficulties spawn the raid.
 - Runes apply only when they raise the item's level. A lower-level rune on an already upgraded item is
   refused, and an item cannot be upgraded to a tier at or below its current level. A higher-level rune can
   upgrade a previously upgraded item. The rune is consumed on success; failed or invalid uses do not consume

@@ -17,6 +17,7 @@ struct Rune
     std::uint32_t TargetLevel;
 };
 
+std::uint32_t DifficultyRune(std::uint32_t mapId, std::uint32_t itemId, std::uint32_t spawnMode);
 Rune const* FindRune(std::uint32_t entry);
 std::uint32_t CraftedBase(std::uint32_t entry);
 bool IsEligibleCraft(Item const* item);

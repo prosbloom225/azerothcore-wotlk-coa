@@ -8,6 +8,8 @@
 #include "CoAProfessionToken.h"
 #include "Chat.h"
 #include "Item.h"
+#include "LootMgr.h"
+#include "Map.h"
 #include "ItemScript.h"
 #include "ObjectMgr.h"
 #include "Player.h"
@@ -22,13 +24,26 @@ namespace ProfessionToken
 {
 namespace
 {
-constexpr std::array<Rune, 4> Runes = {{
-    { 7800165, 65 },
-    { 7800168, 68 },
-    { 7800172, 72 },
-    { 7800175, 75 }
+constexpr std::array<Rune, 20> Runes = {{
+    { 7800165, 65 }, { 7800168, 68 }, { 7800172, 72 }, { 7800175, 75 },
+    { 7800210, 71 }, { 7800211, 75 }, { 7800212, 78 }, { 7800213, 82 },
+    { 7800220, 78 }, { 7800221, 82 }, { 7800222, 86 }, { 7800223, 90 },
+    { 7800230, 88 }, { 7800231, 92 }, { 7800232, 97 }, { 7800233, 101 },
+    { 7800240, 90 }, { 7800241, 94 }, { 7800242, 99 }, { 7800243, 103 }
 }};
 constexpr std::uint32_t RuneQuality = ITEM_QUALITY_EPIC;
+constexpr std::uint32_t DifficultyCount = 4;
+
+struct SingleSpawnRaid
+{
+    std::uint32_t MapId;
+    std::uint32_t NormalRune;
+};
+constexpr std::array<SingleSpawnRaid, 3> SingleSpawnRaids = {{
+    { 531, 7800220 },
+    { 533, 7800230 },
+    { 532, 7800240 }
+}};
 
 bool Gear(ItemTemplate const& item)
 {
@@ -53,6 +68,16 @@ SpellCastResult CheckEquipped(Player* player, Item const* target, ItemTemplate c
         return SPELL_FAILED_AFFECTING_COMBAT;
     return SPELL_CAST_OK;
 }
+}
+
+std::uint32_t DifficultyRune(std::uint32_t mapId, std::uint32_t itemId, std::uint32_t spawnMode)
+{
+    if (spawnMode >= DifficultyCount)
+        return itemId;
+    for (SingleSpawnRaid const& raid : SingleSpawnRaids)
+        if (raid.MapId == mapId && raid.NormalRune == itemId)
+            return itemId + spawnMode;
+    return itemId;
 }
 
 Rune const* FindRune(std::uint32_t entry)
@@ -143,10 +168,31 @@ public:
     }
 };
 
+class CoAProfessionRuneLoot final : public MiscScript
+{
+public:
+    CoAProfessionRuneLoot() : MiscScript("CoAProfessionRuneLoot", { MISCHOOK_ON_AFTER_LOOT_TEMPLATE_PROCESS }) { }
+
+    void OnAfterLootTemplateProcess(Loot* loot, LootTemplate const*, LootStore const& store, Player* owner, bool, bool,
+        uint16) override
+    {
+        if (!loot || !owner || (&store != &LootTemplates_Creature && &store != &LootTemplates_Gameobject))
+            return;
+
+        Map* map = owner->FindMap();
+        if (!map || !map->IsRaid() || map->IsScriptedPrivateInstance())
+            return;
+
+        for (LootItem& item : loot->items)
+            item.itemid = ProfessionToken::DifficultyRune(map->GetId(), item.itemid, map->GetSpawnMode());
+    }
+};
+
 void AddSC_CoAProfessionToken()
 {
     Ascension::ClientSpellPatches::Instance().Register(RuneUseSpell);
     for (ProfessionToken::Rune const& rune : ProfessionToken::Runes)
         Ascension::ClientItemPatches::Instance().Register(rune.Entry);
     new item_coa_profession_rune();
+    new CoAProfessionRuneLoot();
 }

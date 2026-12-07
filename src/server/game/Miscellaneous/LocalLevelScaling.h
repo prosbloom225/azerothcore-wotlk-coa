@@ -411,18 +411,6 @@ inline std::uint32_t WornArmorFor(Player const* player, ItemTemplate const* prot
     return owner && player && proto ? owner(player, proto, armor) : armor;
 }
 
-/// The random-suffix factor of an item instance whose level is its own. The factor is not stored with the
-/// item: every load recalculates it from the authored template, so an instance raised above that template
-/// answers here. 0 from the owner keeps the authored factor.
-using ItemSuffixFactorResolver = uint32 (*)(Item const*);
-inline std::atomic<ItemSuffixFactorResolver> ItemSuffixFactorOwner{nullptr};
-
-inline uint32 SuffixFactorFor(Item const* item)
-{
-    ItemSuffixFactorResolver const owner = ItemSuffixFactorOwner.load(std::memory_order_relaxed);
-    return owner && item ? owner(item) : 0;
-}
-
 /// An item instance moved into a character's inventory from somewhere the character's login did not
 /// cover: a trade, a mail. The owner of instance levels tells the client the level of such an item.
 using ItemArrivalResolver = void (*)(Player*, Item*);

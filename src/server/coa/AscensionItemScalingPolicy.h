@@ -29,6 +29,23 @@ inline bool IsScaledEntry(std::uint32_t entry)
     return entry >= FirstScaledEntry && entry <= LastScaledEntry;
 }
 
+constexpr bool IsRuneRecord(std::uint32_t quality)
+{
+    return quality != 0;
+}
+
+constexpr std::uint32_t RecordLift(std::uint32_t baseLevel, std::uint32_t lift, std::uint32_t itemLevel)
+{
+    if (!itemLevel)
+        return lift;
+    return itemLevel > baseLevel ? itemLevel - baseLevel : 0;
+}
+
+constexpr bool RestoresToBase(bool baseLiftable, std::uint32_t quality)
+{
+    return !baseLiftable && !IsRuneRecord(quality);
+}
+
 inline bool EligibleItem(std::uint32_t quality, std::uint32_t itemClass, std::uint32_t inventoryType,
     std::uint32_t itemLevel, std::uint32_t scalingStatDistribution, std::uint32_t startQuest)
 {

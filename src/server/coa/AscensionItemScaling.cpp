@@ -283,7 +283,8 @@ public:
 
     void Load()
     {
-        QueryResult result = CharacterDatabase.Query("SELECT `entry`, `base_entry`, `lift` FROM `coa_scaled_item`");
+        QueryResult result = CharacterDatabase.Query(
+            "SELECT `entry`, `base_entry`, `lift`, `quality`, `item_level` FROM `coa_scaled_item`");
 
         std::unique_lock lock(_mutex);
         _records.clear();
@@ -297,14 +298,17 @@ public:
                 uint32 const entry = fields[0].Get<uint32>();
                 uint32 const baseEntry = fields[1].Get<uint32>();
                 uint32 const lift = fields[2].Get<uint32>();
-                if (!IsScaledEntry(entry) || IsScaledEntry(baseEntry) || !lift)
+                uint32 const quality = fields[3].Get<uint32>();
+                uint32 const itemLevel = fields[4].Get<uint32>();
+                bool const rune = IsRuneRecord(quality);
+                if (!IsScaledEntry(entry) || IsScaledEntry(baseEntry) || (rune ? lift || !itemLevel : !lift || itemLevel))
                 {
-                    LOG_ERROR("sql.sql", "coa_scaled_item entry {} (base {}, lift {}) is invalid", entry, baseEntry,
-                        lift);
+                    LOG_ERROR("sql.sql", "coa_scaled_item entry {} (base {}, lift {}, quality {}, item level {}) is "
+                        "invalid", entry, baseEntry, lift, quality, itemLevel);
                     continue;
                 }
-                _records[entry] = Record{ baseEntry, lift, nullptr };
-                _entries[{ baseEntry, lift }] = entry;
+                _records[entry] = Record{ baseEntry, lift, quality, itemLevel, nullptr };
+                _entries[{ baseEntry, lift, quality, itemLevel }] = entry;
                 _nextEntry = std::max(_nextEntry, entry + 1);
             } while (result->NextRow());
         }
@@ -335,7 +339,11 @@ public:
             ItemTemplate const* base = sObjectMgr->GetItemTemplate(record->second.baseEntry);
             if (!base)
                 return nullptr;
-            record->second.proto = BuildTemplate(entry, *base, record->second.lift, SampleCurves());
+            uint32 const lift = RecordLift(base->ItemLevel, record->second.lift, record->second.itemLevel);
+            if (IsRuneRecord(record->second.quality) && !lift)
+                LOG_ERROR("coa", "Rune item {} of {} targets item level {} at or below its base level {}", entry,
+                    base->ItemId, record->second.itemLevel, base->ItemLevel);
+            record->second.proto = BuildTemplate(entry, *base, lift, SampleCurves(), record->second.quality);
         }
         return record->second.proto.get();
     }
@@ -344,29 +352,27 @@ public:
     {
         if (!lift || IsScaledEntry(baseEntry))
             return baseEntry;
+        uint32 const entry = Allocate({ baseEntry, lift, 0, 0 });
+        return entry ? entry : baseEntry;
+    }
 
-        {
-            std::shared_lock lock(_mutex);
-            if (auto const entry = _entries.find({ baseEntry, lift }); entry != _entries.end())
-                return entry->second;
-        }
+    uint32 AcquireRune(uint32 baseEntry, uint32 itemLevel, uint32 quality)
+    {
+        if (!itemLevel || !IsRuneRecord(quality) || IsScaledEntry(baseEntry))
+            return 0;
+        return Allocate({ baseEntry, 0, quality, itemLevel });
+    }
 
-        std::unique_lock lock(_mutex);
-        if (auto const entry = _entries.find({ baseEntry, lift }); entry != _entries.end())
-            return entry->second;
-        if (_nextEntry > LastScaledEntry)
-        {
-            LOG_ERROR("coa", "Item scaling exhausted entries {}-{}; {} stays unscaled", FirstScaledEntry,
-                LastScaledEntry, baseEntry);
-            return baseEntry;
-        }
+    std::optional<RuneRecord> RuneOf(uint32 entry)
+    {
+        if (!IsScaledEntry(entry))
+            return std::nullopt;
 
-        uint32 const entry = _nextEntry++;
-        CharacterDatabase.DirectExecute("INSERT INTO `coa_scaled_item` (`entry`, `base_entry`, `lift`) "
-            "VALUES ({}, {}, {})", entry, baseEntry, lift);
-        _records[entry] = Record{ baseEntry, lift, nullptr };
-        _entries[{ baseEntry, lift }] = entry;
-        return entry;
+        std::shared_lock lock(_mutex);
+        auto const record = _records.find(entry);
+        if (record == _records.end() || !IsRuneRecord(record->second.quality))
+            return std::nullopt;
+        return RuneRecord{ record->second.baseEntry, record->second.itemLevel, record->second.quality };
     }
 
     uint32 BaseEntry(uint32 entry)
@@ -385,7 +391,8 @@ public:
         {
             std::shared_lock lock(_mutex);
             for (auto const& [entry, record] : _records)
-                if (ItemTemplate const* base = sObjectMgr->GetItemTemplate(record.baseEntry); base && !Liftable(*base))
+                if (ItemTemplate const* base = sObjectMgr->GetItemTemplate(record.baseEntry);
+                    base && RestoresToBase(Liftable(*base), record.quality))
                     restorable.push_back(entry);
         }
 
@@ -402,16 +409,47 @@ public:
     }
 
 private:
+    using Key = std::tuple<uint32, uint32, uint32, uint32>;
+
     struct Record
     {
         uint32 baseEntry;
         uint32 lift;
+        uint32 quality;
+        uint32 itemLevel;
         std::unique_ptr<ItemTemplate> proto;
     };
 
+    uint32 Allocate(Key const& key)
+    {
+        {
+            std::shared_lock lock(_mutex);
+            if (auto const entry = _entries.find(key); entry != _entries.end())
+                return entry->second;
+        }
+
+        std::unique_lock lock(_mutex);
+        if (auto const entry = _entries.find(key); entry != _entries.end())
+            return entry->second;
+        auto const& [baseEntry, lift, quality, itemLevel] = key;
+        if (_nextEntry > LastScaledEntry)
+        {
+            LOG_ERROR("coa", "Item scaling exhausted entries {}-{}; {} stays unscaled", FirstScaledEntry,
+                LastScaledEntry, baseEntry);
+            return 0;
+        }
+
+        uint32 const entry = _nextEntry++;
+        CharacterDatabase.DirectExecute("INSERT INTO `coa_scaled_item` (`entry`, `base_entry`, `lift`, `quality`, "
+            "`item_level`) VALUES ({}, {}, {}, {}, {})", entry, baseEntry, lift, quality, itemLevel);
+        _records[entry] = Record{ baseEntry, lift, quality, itemLevel, nullptr };
+        _entries[key] = entry;
+        return entry;
+    }
+
     std::shared_mutex _mutex;
     std::map<uint32, Record> _records;
-    std::map<std::pair<uint32, uint32>, uint32> _entries;
+    std::map<Key, uint32> _entries;
     uint32 _nextEntry = FirstScaledEntry;
 };
 
@@ -578,6 +616,16 @@ public:
 uint32 BaseEntry(uint32 entry)
 {
     return Registry::Instance().BaseEntry(entry);
+}
+
+uint32 AcquireRuneEntry(uint32 baseEntry, uint32 itemLevel, uint32 quality)
+{
+    return Registry::Instance().AcquireRune(baseEntry, itemLevel, quality);
+}
+
+std::optional<RuneRecord> RuneRecordOf(uint32 entry)
+{
+    return Registry::Instance().RuneOf(entry);
 }
 
 std::unique_ptr<ItemTemplate> DeriveTemplate(uint32 entry, ItemTemplate const& base, uint32 itemLevel,

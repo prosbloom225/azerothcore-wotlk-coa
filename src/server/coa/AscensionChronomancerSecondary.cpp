@@ -290,9 +290,15 @@ class aura_ascension_ahead_of_the_game : public AuraScript
 
     bool Check(ProcEventInfo& event)
     {
-        return SecondaryChronomancer(GetTarget()) && event.GetActor() == GetTarget() &&
-            ((event.GetDamageInfo() && event.GetDamageInfo()->GetDamage()) ||
-                (event.GetHealInfo() && event.GetHealInfo()->GetEffectiveHeal()));
+        Unit* owner = GetTarget();
+        if (!SecondaryChronomancer(owner) || event.GetActor() != owner)
+            return false;
+        if (event.GetDamageInfo() && event.GetDamageInfo()->GetDamage())
+        {
+            Unit* victim = event.GetActionTarget();
+            return victim && victim != owner && !owner->IsFriendlyTo(victim);
+        }
+        return event.GetHealInfo() && event.GetHealInfo()->GetEffectiveHeal();
     }
 
     void Count(AuraEffect const*, ProcEventInfo&)
@@ -449,14 +455,20 @@ class aura_ascension_aeon_rend : public AuraScript
 
     bool Validate(SpellInfo const*) override { return ValidateSpellInfo({SPELL_CHROMATIC_SHARD}); }
 
+    bool CheckProc(ProcEventInfo& event)
+    {
+        SpellInfo const* shard = event.GetSpellInfo();
+        return shard && IsChromaticShardRank(shard->Id);
+    }
+
     void Restrike(AuraEffect const* effect, ProcEventInfo& event)
     {
         PreventDefaultAction();
         Unit* target = event.GetActionTarget();
         SpellInfo const* shard = event.GetSpellInfo();
-        if (!target || !shard)
+        if (!target || !shard || !IsChromaticShardRank(shard->Id))
             return;
-        uint32 const shardRank = IsChromaticShardRank(shard->Id) ? shard->Id : uint32(SPELL_CHROMATIC_SHARD);
+        uint32 const shardRank = shard->Id;
         Unit* owner = GetTarget();
         owner->CastSpell(target, shardRank, true, nullptr, effect);
         if (Player* player = owner->ToPlayer(); player && !player->GetSpellCooldownDelay(shardRank))
@@ -465,6 +477,7 @@ class aura_ascension_aeon_rend : public AuraScript
 
     void Register() override
     {
+        DoCheckProc += AuraCheckProcFn(aura_ascension_aeon_rend::CheckProc);
         OnEffectProc += AuraEffectProcFn(aura_ascension_aeon_rend::Restrike, EFFECT_0, SPELL_AURA_PROC_TRIGGER_SPELL);
     }
 };
@@ -639,6 +652,8 @@ public:
             info->AttributesCu &= ~SPELL_ATTR0_CU_FORCE_AURA_SAVING;
             info->AttributesCu |= SPELL_ATTR0_CU_AURA_CANNOT_BE_SAVED;
         }
+        if (IsChromaticShardRank(info->Id))
+            info->InterruptFlags |= SPELL_INTERRUPT_FLAG_MOVEMENT;
     }
 };
 }

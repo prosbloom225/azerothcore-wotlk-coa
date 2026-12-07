@@ -22,6 +22,14 @@ count. The setting is read at configuration load; the raid's health pool is sele
 
 Use the CoA/SquidBots versions of Playerbots and Dungeon Clear. The pinned revisions and local fixes are in
 [module-patches/README.md](module-patches/README.md). Keep these repositories separate from core updates.
+Pet battles are the realm's own module in a separate repository; clone it before configuring the build:
+
+```sh
+git clone https://github.com/prosbloom225/mod-coa-pet-battles.git modules/mod-coa-pet-battles
+```
+
+Its SQL updates are in its own `data/sql/`.
+
 The optional NPC Enchanter module used by this realm is `azerothcore/mod-npc-enchanter` at
 `af32add66eafc0e0eb8775999e76ceed75f18b74`.
 

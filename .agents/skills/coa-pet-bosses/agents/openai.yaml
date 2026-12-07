@@ -1,0 +1,4 @@
+interface:
+  display_name: "CoA Pet Bosses"
+  short_description: "Convert a dungeon or raid boss into an uncapturable boss battle pet"
+  default_prompt: "Use $coa-pet-bosses to draft the boss battle pet for a named boss and list any open choices."

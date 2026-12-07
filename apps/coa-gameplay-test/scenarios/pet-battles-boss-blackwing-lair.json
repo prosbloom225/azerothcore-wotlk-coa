@@ -1,0 +1,322 @@
+{
+  "schema": 1,
+  "name": "Pet battles: every Blackwing Lair boss leaves a boss pet when its encounter completes",
+  "contract": [
+    "Boss pets for the eight Blackwing Lair bosses. Completing each encounter (.instance setbossstate, the",
+    "SetBossState path a kill takes) spawns its boss pet: the seven bosses with a creature spawn at that spawn;",
+    "Nefarian, a summoned boss (here a scenario summon), at his home position. Challenging the Nefarian pet",
+    "starts a boss battle and uses it up."
+  ],
+  "vanity_ownership": {
+    "unlock_all": false
+  },
+  "location": {
+    "map": 469,
+    "x": -7560.0,
+    "y": -1080.0,
+    "z": 414.0,
+    "o": 0.0,
+    "ignore_access": true
+  },
+  "players": [
+    {
+      "id": "gm",
+      "race": 1,
+      "class": 1,
+      "level": 60,
+      "security": 2
+    }
+  ],
+  "timeout_ms": 180000,
+  "steps": [
+    {
+      "action": "set_phase",
+      "label": "boss pets live in the normal world phase",
+      "actor": "gm",
+      "value": 1
+    },
+    {
+      "action": "command",
+      "actor": "gm",
+      "command": ".gm on"
+    },
+    {
+      "action": "command",
+      "actor": "gm",
+      "command": ".petbattle grant 69 25 4"
+    },
+    {
+      "action": "command",
+      "actor": "gm",
+      "command": ".petbattle grant 299 25 4"
+    },
+    {
+      "action": "command",
+      "actor": "gm",
+      "command": ".petbattle grant 7380 25 4"
+    },
+    {
+      "action": "wait",
+      "ms": 500
+    },
+    {
+      "action": "command",
+      "actor": "gm",
+      "command": ".instance setbossstate 0 3"
+    },
+    {
+      "action": "command",
+      "actor": "gm",
+      "command": ".instance setbossstate 1 3"
+    },
+    {
+      "action": "command",
+      "actor": "gm",
+      "command": ".instance setbossstate 2 3"
+    },
+    {
+      "action": "command",
+      "actor": "gm",
+      "command": ".instance setbossstate 3 3"
+    },
+    {
+      "action": "command",
+      "actor": "gm",
+      "command": ".instance setbossstate 4 3"
+    },
+    {
+      "action": "command",
+      "actor": "gm",
+      "command": ".instance setbossstate 5 3"
+    },
+    {
+      "action": "command",
+      "actor": "gm",
+      "command": ".instance setbossstate 6 3"
+    },
+    {
+      "action": "wait",
+      "ms": 1500
+    },
+    {
+      "action": "command",
+      "actor": "gm",
+      "command": ".petbattle boss"
+    },
+    {
+      "action": "wait",
+      "ms": 300
+    },
+    {
+      "action": "assert",
+      "label": "Razorgore the Untamed's boss pet waits at his creature spawn",
+      "actor": "gm",
+      "metric": "system_message_contains",
+      "text": "12435 waiting",
+      "equals": 1
+    },
+    {
+      "action": "assert",
+      "label": "Razorgore the Untamed's boss pet uses his spawn point",
+      "actor": "gm",
+      "metric": "system_message_contains",
+      "text": "at -7570 -1090 413",
+      "equals": 1
+    },
+    {
+      "action": "assert",
+      "label": "Vaelastrasz the Corrupt's boss pet waits at his creature spawn",
+      "actor": "gm",
+      "metric": "system_message_contains",
+      "text": "13020 waiting",
+      "equals": 1
+    },
+    {
+      "action": "assert",
+      "label": "Vaelastrasz the Corrupt's boss pet uses his spawn point",
+      "actor": "gm",
+      "metric": "system_message_contains",
+      "text": "at -7483 -1015 408",
+      "equals": 1
+    },
+    {
+      "action": "assert",
+      "label": "Broodlord Lashlayer's boss pet waits at his creature spawn",
+      "actor": "gm",
+      "metric": "system_message_contains",
+      "text": "12017 waiting",
+      "equals": 1
+    },
+    {
+      "action": "assert",
+      "label": "Broodlord Lashlayer's boss pet uses his spawn point",
+      "actor": "gm",
+      "metric": "system_message_contains",
+      "text": "at -7573 -1034 449",
+      "equals": 1
+    },
+    {
+      "action": "assert",
+      "label": "Firemaw's boss pet waits at his creature spawn",
+      "actor": "gm",
+      "metric": "system_message_contains",
+      "text": "11983 waiting",
+      "equals": 1
+    },
+    {
+      "action": "assert",
+      "label": "Firemaw's boss pet uses his spawn point",
+      "actor": "gm",
+      "metric": "system_message_contains",
+      "text": "at -7520 -1025 449",
+      "equals": 1
+    },
+    {
+      "action": "assert",
+      "label": "Ebonroc's boss pet waits at his creature spawn",
+      "actor": "gm",
+      "metric": "system_message_contains",
+      "text": "14601 waiting",
+      "equals": 1
+    },
+    {
+      "action": "assert",
+      "label": "Ebonroc's boss pet uses his spawn point",
+      "actor": "gm",
+      "metric": "system_message_contains",
+      "text": "at -7358 -994 477",
+      "equals": 1
+    },
+    {
+      "action": "assert",
+      "label": "Flamegor's boss pet waits at his creature spawn",
+      "actor": "gm",
+      "metric": "system_message_contains",
+      "text": "11981 waiting",
+      "equals": 1
+    },
+    {
+      "action": "assert",
+      "label": "Flamegor's boss pet uses his spawn point",
+      "actor": "gm",
+      "metric": "system_message_contains",
+      "text": "at -7407 -1031 477",
+      "equals": 1
+    },
+    {
+      "action": "assert",
+      "label": "Chromaggus's boss pet waits at his creature spawn",
+      "actor": "gm",
+      "metric": "system_message_contains",
+      "text": "14020 waiting",
+      "equals": 1
+    },
+    {
+      "action": "assert",
+      "label": "Chromaggus's boss pet uses his spawn point",
+      "actor": "gm",
+      "metric": "system_message_contains",
+      "text": "at -7515 -1029 476",
+      "equals": 1
+    },
+    {
+      "action": "command",
+      "actor": "gm",
+      "command": ".go xyz -7502 -1256 477 469"
+    },
+    {
+      "action": "wait",
+      "ms": 1500
+    },
+    {
+      "action": "summon",
+      "label": "a summoned Nefarian stands in his lair",
+      "actor": "gm",
+      "as": "nefarian",
+      "entry": 11583,
+      "distance": 5
+    },
+    {
+      "action": "wait",
+      "ms": 1000
+    },
+    {
+      "action": "command",
+      "actor": "gm",
+      "command": ".instance setbossstate 7 3"
+    },
+    {
+      "action": "wait",
+      "ms": 1500
+    },
+    {
+      "action": "command",
+      "actor": "gm",
+      "command": ".petbattle boss"
+    },
+    {
+      "action": "wait",
+      "ms": 300
+    },
+    {
+      "action": "assert",
+      "label": "Nefarian's boss pet waits at the summoned boss's home position",
+      "actor": "gm",
+      "metric": "system_message_contains",
+      "text": "11583 waiting",
+      "equals": 1
+    },
+    {
+      "action": "command",
+      "actor": "gm",
+      "command": ".petbattle bosschallenge"
+    },
+    {
+      "action": "wait",
+      "ms": 3500
+    },
+    {
+      "action": "command",
+      "actor": "gm",
+      "command": ".petbattle state"
+    },
+    {
+      "action": "wait",
+      "ms": 300
+    },
+    {
+      "action": "assert",
+      "label": "the Nefarian boss battle runs",
+      "actor": "gm",
+      "metric": "system_message_contains",
+      "text": "Pet battle: active, stand-ins 2",
+      "equals": 1
+    },
+    {
+      "action": "command",
+      "actor": "gm",
+      "command": ".petbattle boss"
+    },
+    {
+      "action": "wait",
+      "ms": 300
+    },
+    {
+      "action": "assert",
+      "label": "the challenge used the Nefarian boss pet up",
+      "actor": "gm",
+      "metric": "system_message_contains",
+      "text": "11583 used",
+      "equals": 1
+    },
+    {
+      "action": "command",
+      "actor": "gm",
+      "command": ".petbattle send pbt|quit"
+    },
+    {
+      "action": "wait",
+      "ms": 2500
+    }
+  ]
+}

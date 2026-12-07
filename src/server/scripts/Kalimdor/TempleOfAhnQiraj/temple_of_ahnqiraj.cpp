@@ -20,6 +20,7 @@
 #include "CreatureScript.h"
 #include "MapReference.h"
 #include "Player.h"
+#include "ScriptedGossip.h"
 #include "ScriptedCreature.h"
 #include "SpellScript.h"
 #include "SpellScriptLoader.h"
@@ -563,6 +564,36 @@ public:
     }
 };
 
+class npc_cthun_teleporter : public CreatureScript
+{
+public:
+    npc_cthun_teleporter() : CreatureScript("npc_cthun_teleporter") { }
+
+    bool OnGossipHello(Player* player, Creature* creature) override
+    {
+        AddGossipItemFor(player, GOSSIP_ICON_CHAT, "Teleport to C'Thun", GOSSIP_SENDER_MAIN, ACTION_TELEPORT);
+        SendGossipMenuFor(player, player->GetGossipTextId(creature), creature->GetGUID());
+        return true;
+    }
+
+    bool OnGossipSelect(Player* player, Creature* /*creature*/, uint32 sender, uint32 action) override
+    {
+        ClearGossipMenuFor(player);
+        CloseGossipMenuFor(player);
+
+        if (sender == GOSSIP_SENDER_MAIN && action == ACTION_TELEPORT)
+            player->TeleportTo(MAP_AHN_QIRAJ_TEMPLE, -8672.267f, 1953.2673f, 108.9001f, 0.0f);
+
+        return true;
+    }
+
+private:
+    enum
+    {
+        ACTION_TELEPORT = GOSSIP_ACTION_INFO_DEF + 1
+    };
+};
+
 void AddSC_temple_of_ahnqiraj()
 {
     RegisterTempleOfAhnQirajCreatureAI(npc_anubisath_defender);
@@ -574,4 +605,5 @@ void AddSC_temple_of_ahnqiraj()
     RegisterSpellScript(spell_aggro_drones);
     RegisterSpellScript(spell_nullify);
     new at_battleguard_sartura();
+    new npc_cthun_teleporter();
 }

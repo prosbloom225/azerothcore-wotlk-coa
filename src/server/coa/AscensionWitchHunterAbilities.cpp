@@ -1,6 +1,7 @@
 /* Copyright (C) 2016+ AzerothCore, GNU AGPL v3. */
 
 #include "AscensionWitchHunterCompletion.h"
+#include "GameTime.h"
 #include "Map.h"
 #include "MovementTypedefs.h"
 #include "ObjectAccessor.h"
@@ -51,6 +52,8 @@ enum WitchHunterHounds
     NPC_SHADOWHOUND = 50124,
     NPC_LESSER_SHADOWHOUND = 50224
 };
+
+constexpr uint64 SHADOWSTORM_DESECRATE_ICD_MS = 3000;
 
 bool CarriesAttackerBonus(SpellEffectInfo const& effect)
 {
@@ -333,8 +336,16 @@ class witch_hunter_casts : public AllSpellScript
         Player* player = Owner(caster);
         if (!player)
             return;
-        if (!spell->IsTriggered() && Desecrate(info) && player->HasAura(SPELL_SHADOWSTORM))
-            Cast(player, player, SPELL_SHADOWSTORM_DAMAGE);
+        if (!spell->IsTriggered() && Desecrate(info))
+            if (Aura* aura = player->GetAura(SPELL_SHADOWSTORM))
+            {
+                uint64 const now = uint64(GameTime::GetGameTimeMS().count());
+                if (aura->GetScriptValue(SPELL_SHADOWSTORM_DAMAGE) <= now)
+                {
+                    aura->SetScriptValue(SPELL_SHADOWSTORM_DAMAGE, now + SHADOWSTORM_DESECRATE_ICD_MS);
+                    Cast(player, player, SPELL_SHADOWSTORM_DAMAGE);
+                }
+            }
         if (!spell->IsTriggered())
             return;
         SpellInfo const* channel = spell->GetTriggeredByAuraSpellInfo();
@@ -502,7 +513,7 @@ class spell_ascension_witch_hunter_ability : public SpellScript
         {
             SpellInfo const* passive = sSpellMgr->GetSpellInfo(Noctis(GetSpellInfo()) ? 574336 : 574334);
             uint32 percent = passive ? std::max(passive->Effects[EFFECT_0].CalcValue(), 0) :
-                                       (Noctis(GetSpellInfo()) ? 100 : 25);
+                                       (Noctis(GetSpellInfo()) ? 70 : 25);
             if (dealt)
                 player->CastCustomSpell(Noctis(GetSpellInfo()) ? 574337 : 574335, SPELLVALUE_BASE_POINT0,
                                         int32(dealt * uint64(percent) / 100), player, TRIGGERED_FULL_MASK);
@@ -510,7 +521,24 @@ class spell_ascension_witch_hunter_ability : public SpellScript
                 target->RemoveAurasDueToSpell(680517, player->GetGUID());
         }
         if (Heartseeking(GetSpellInfo()) && dealt)
-            player->RewardRage(dealt, 0, true);
+        {
+            uint32 speedFactor = uint32(player->GetAttackTime(RANGED_ATTACK) / 1000.0f * 3.5f);
+            bool crit = false;
+            if (Spell* spell = GetSpell())
+            {
+                if (spell->GetSpellValue()->ForcedCritResult)
+                    crit = true;
+                else if (std::list<TargetInfo> const* targets = spell->GetUniqueTargetInfo())
+                    crit = std::any_of(targets->begin(), targets->end(),
+                                       [guid = target->GetGUID()](TargetInfo const& targetInfo)
+                                       { return targetInfo.targetGUID == guid && targetInfo.crit; });
+            }
+            if (crit)
+                speedFactor *= 2;
+            player->RewardRage(dealt, speedFactor, true);
+        }
+        if (CoilingShot(GetSpellInfo()) && dealt)
+            Cast(player, player, 500164);
         if (id == 680230 && dealt)
             Cast(player, player, 500179);
         if (Desecrate(GetSpellInfo()) && dealt && player->HasAura(560208) &&

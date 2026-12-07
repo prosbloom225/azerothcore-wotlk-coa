@@ -15,6 +15,7 @@
  * with this program. If not, see <http://www.gnu.org/licenses/>.
  */
 
+#include "AscensionBattlegroundCombat.h"
 #include "Battleground.h"
 #include "BattlegroundIC.h"
 #include "BattlegroundMgr.h"
@@ -40,6 +41,7 @@
 #include "LocalLevelScaling.h"
 #include "Log.h"
 #include "MapMgr.h"
+#include <cmath>
 #include <limits>
 #include <set>
 #include "MiscPackets.h"
@@ -497,7 +499,7 @@ void Spell::EffectAscensionRestoreBaseManaPct(SpellEffIndex /*effIndex*/)
         return;
     }
 
-    if (unitTarget->IsPlayer() && !unitTarget->HasActivePowerType(POWER_MANA) &&
+    if (unitTarget->IsPlayer() && !unitTarget->CanReceivePowerFromSpell(POWER_MANA) &&
         !m_spellInfo->HasAttribute(SPELL_ATTR7_ONLY_IN_SPELLBOOK_UNTIL_LEARNED))
         return;
 
@@ -522,7 +524,10 @@ void Spell::EffectAscensionHealthPctDamage(SpellEffIndex effIndex)
         (mode == 1 && (id == 93358 || (id >= 115171 && id <= 115190)));
     if (!supported)
         return;
-    int64 const amount = int64(LocalLevelScaling::PersonalDamageHealthFor(m_caster, unitTarget)) * int64(damage) / 100;
+    int64 amount = int64(LocalLevelScaling::PersonalDamageHealthFor(m_caster, unitTarget)) * int64(damage) / 100;
+    float const factor = AscensionBattlegroundCombat::UnscaledFactor(m_caster, unitTarget, m_spellInfo, false);
+    if (factor < 1.0f)
+        amount = int64(std::llround(double(amount) * double(factor)));
     m_damage = int32(std::min<int64>(int64(m_damage) + amount, std::numeric_limits<int32>::max()));
 }
 
@@ -1019,7 +1024,12 @@ void Spell::EffectAscensionPctDamage(SpellEffIndex effIndex)
     if (m_spellInfo->Effects[effIndex].MiscValue == 1)
         amount = CalculatePct(m_caster->CalculateDamage(BASE_ATTACK, false, true), damage);
     else
+    {
         amount = CalculatePct(LocalLevelScaling::PersonalDamageHealthFor(m_caster, unitTarget), damage);
+        float const factor = AscensionBattlegroundCombat::UnscaledFactor(m_caster, unitTarget, m_spellInfo, false);
+        if (factor < 1.0f)
+            amount = uint32(std::llround(double(amount) * double(factor)));
+    }
 
     if (m_originalCaster)
         amount = unitTarget->SpellDamageBonusTaken(m_originalCaster, m_spellInfo, amount, SPELL_DIRECT_DAMAGE);
@@ -2471,10 +2481,12 @@ void Spell::EffectPowerBurn(SpellEffIndex effIndex)
         // Remove fear
         unitTarget->RemoveAurasByType(SPELL_AURA_MOD_FEAR);
     }
+    else if (m_spellInfo->AscensionBurnsMaxManaPct && PowerType == POWER_MANA)
+        damage = int32(CalculatePct(unitTarget->GetMaxPower(PowerType), damage));
 
     int32 power = damage;
     // resilience reduce mana draining effect at spell crit damage reduction (added in 2.4)
-    if (PowerType == POWER_MANA)
+    if (PowerType == POWER_MANA && !m_spellInfo->AscensionBurnsMaxManaPct)
         power -= unitTarget->GetSpellCritDamageReduction(power);
 
     int32 newDamage = -(unitTarget->ModifyPower(PowerType, -power));
@@ -4757,7 +4769,8 @@ void Spell::EffectWeaponDmg(SpellEffIndex effIndex)
     }
     else
     {
-        weaponDamage = m_caster->CalculateDamage(m_attackType, normalized, isPhysical);
+        weaponDamage = m_caster->CalculateDamage(m_attackType, normalized, isPhysical, 0, nullptr,
+            AscensionBattlegroundCombat::ActiveStatTerms(m_caster, m_spellInfo, uint8(effIndex)));
     }
 
     weaponDamagePercentMod *= m_scriptWeaponDamageMultiplier;

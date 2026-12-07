@@ -88,24 +88,17 @@ void ScriptMgr::ResolveSpellCast(Unit* caster, SpellInfo const*& spellInfo, Aura
     CALL_ENABLED_HOOKS(UnitScript, UNITHOOK_RESOLVE_SPELL_CAST, script->ResolveSpellCast(caster, spellInfo, triggeredByAura));
 }
 
-void ScriptMgr::ModifyHealReceived(Unit* target, Unit* healer, uint32& heal, SpellInfo const* spellInfo)
+void ScriptMgr::ModifyHealReceived(Unit* first, Unit* second, uint32& heal, SpellInfo const* spellInfo, Unit* recipient)
 {
-    CALL_ENABLED_HOOKS(UnitScript, UNITHOOK_MODIFY_HEAL_RECEIVED, script->ModifyHealReceived(target, healer, heal, spellInfo));
+    CALL_ENABLED_HOOKS(UnitScript, UNITHOOK_MODIFY_HEAL_RECEIVED,
+        script->ModifyHealReceivedFor(recipient ? recipient : first, first, second, heal, spellInfo));
 }
 
 uint32 ScriptMgr::DealDamage(Unit* AttackerUnit, Unit* pVictim, uint32 damage, DamageEffectType damagetype,
     std::optional<uint32>* scriptHealthLeechDamage)
 {
-    if (ScriptRegistry<UnitScript>::ScriptPointerList.empty())
-    {
-        return damage;
-    }
-
-    for (auto const& [scriptID, script] : ScriptRegistry<UnitScript>::ScriptPointerList)
-    {
-        damage = script->DealDamage(AttackerUnit, pVictim, damage, damagetype,
-                                    scriptHealthLeechDamage);
-    }
+    CALL_ENABLED_HOOKS(UnitScript, UNITHOOK_DEAL_DAMAGE,
+        damage = script->DealDamage(AttackerUnit, pVictim, damage, damagetype, scriptHealthLeechDamage));
 
     return damage;
 }

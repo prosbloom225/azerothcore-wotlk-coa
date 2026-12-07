@@ -187,21 +187,45 @@ namespace
     };
 
     // A chain that leaps to the nearest ally, 15% harder each time.
-    void ChainBeam(Creature* caster, Unit* first, uint32 spell)
+    // The cast itself strikes the first target; each leap is a triggered recast
+    // of the same spell, so `chaining` keeps those recasts from chaining again.
+    void ChainBeam(Creature* caster, Unit* first, uint32 spell, bool& chaining)
     {
         Player* current = first ? first->ToPlayer() : nullptr;
-        if (!current)
+        if (!current || chaining)
             return;
+        chaining = true;
         float amount = float(Info(caster, spell));
-        std::vector<Player*> hit;
-        for (uint8 i = 0; current && i <= BEAM_LEAPS; ++i)
+        std::vector<Player*> hit = { current };
+        for (uint8 i = 0; i < BEAM_LEAPS; ++i)
         {
+            current = NextInChain(caster, current, BEAM_LEAP, hit);
+            if (!current)
+                break;
+            amount *= 1.15f;
             Hit(caster, current, spell, int32(amount));
             hit.push_back(current);
-            amount *= 1.15f;
-            current = NextInChain(caster, current, BEAM_LEAP, hit);
         }
+        chaining = false;
     }
+
+    // The scripted chain above does the leaping; the spell's own chain targets
+    // would strike the whole raid on every cast and every leap.
+    class spell_cthun_eye_beam_coa : public SpellScript
+    {
+        PrepareSpellScript(spell_cthun_eye_beam_coa);
+
+        void DropChainTargets(std::list<WorldObject*>& targets)
+        {
+            targets.clear();
+        }
+
+        void Register() override
+        {
+            OnObjectAreaTargetSelect += SpellObjectAreaTargetSelectFn(spell_cthun_eye_beam_coa::DropChainTargets,
+                EFFECT_ALL, TARGET_UNIT_TARGET_ENEMY);
+        }
+    };
 
     // Whoever is facing the caster (and not in the stomach) sees the horror.
     void Revelation(Creature* caster, float range)
@@ -347,7 +371,7 @@ namespace
         {
             BossAI::OnSpellCast(spell);
             if (spell->Id == SPELL_EYE_BEAM)
-                ChainBeam(me, ObjectAccessor::GetUnit(*me, _beamTarget), SPELL_EYE_BEAM_HIT);
+                ChainBeam(me, ObjectAccessor::GetUnit(*me, _beamTarget), SPELL_EYE_BEAM_HIT, _chaining);
             else if (spell->Id == SPELL_ELDRITCH)
             {
                 // Three pulses over the channel's three seconds.
@@ -433,6 +457,7 @@ namespace
         uint8 _spawningKind = TENT_SHADOW;
         uint8 _lesserKind = LESSER_MANIPULATOR;
         ObjectGuid _beamTarget;
+        bool _chaining = false;
     };
 
     // ---- the Body ---------------------------------------------------------------
@@ -1076,7 +1101,7 @@ namespace
         void OnSpellCast(SpellInfo const* spell) override
         {
             if (spell->Id == SPELL_LESSER_EYE_BEAM)
-                ChainBeam(me, ObjectAccessor::GetUnit(*me, _beamTarget), SPELL_LESSER_EYE_BEAM);
+                ChainBeam(me, ObjectAccessor::GetUnit(*me, _beamTarget), SPELL_LESSER_EYE_BEAM, _chaining);
             else if (spell->Id == SPELL_LESSER_ELDRITCH)
                 Revelation(me, 40.0f);
         }
@@ -1096,6 +1121,7 @@ namespace
     private:
         ObjectGuid _portal;
         ObjectGuid _beamTarget;
+        bool _chaining = false;
     };
 }
 
@@ -1107,4 +1133,5 @@ void AddCoaCThunScripts()
     RegisterTempleOfAhnQirajCreatureAI(npc_claw_tentacle_coa);
     RegisterTempleOfAhnQirajCreatureAI(npc_giant_claw_tentacle_coa);
     RegisterTempleOfAhnQirajCreatureAI(npc_giant_eye_tentacle_coa);
+    RegisterSpellScript(spell_cthun_eye_beam_coa);
 }

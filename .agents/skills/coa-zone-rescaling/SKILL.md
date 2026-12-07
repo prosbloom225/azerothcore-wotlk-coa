@@ -81,6 +81,9 @@ Resolve the parent zone and its child areas on the continent map. Do not select 
 only on a quest's category, or assume the quest giver's location describes every objective. Include patrols,
 rares, outdoor bosses, quest summons, scripted waves, escorts, gameobjects and cross-border chains in the audit.
 Exclude dungeon and raid maps, their enemies, difficulty variants and their reward pools from modification.
+Outland (530) and Northrend (571) also have a map-wide level cap of 60, or 63 for elites and rares, for
+outdoor creatures without a budget, with placeholder Wrath base health replaced by the Burning Crusade column.
+That cap is a safety net, not a conversion; a zone budget's level always wins over it.
 Identify instanced scenarios separately before deciding whether they belong to this outdoor conversion.
 
 Trace creature templates, spells, loot/reference loot, items and scripts shared with other zones or instances.
@@ -88,7 +91,26 @@ Do not change a shared record globally to solve one zone without explicit owner 
 where necessary. Moving creatures, summons and projectiles need a defined rule for zone ownership; specify when
 an originating zone's budget is retained or refreshed. Do not rescale a creature's HP repeatedly as it crosses
 an area boundary. Preserve player pets/guardians, charmed units and unrelated neutral/town NPCs unless in scope.
-Audit hostile quest actors and friendly escorts separately rather than scaling every NPC indiscriminately.
+Audit hostile quest actors and friendly escorts separately.
+
+Build the creature inventory from outdoor spawns and encounter scripts before filtering by role. Include
+attackable neutral (yellow) mobs that fight back, including wildlife, tameable beasts and quest targets.
+Use faction and reaction alongside attackability, loot, quest objectives, and AI or scripted state changes.
+Check reaction for both playable factions and relevant reputation, aura and quest phases. Review combatants
+that start friendly or passive and creatures with quest or service flags or an atypical creature type.
+Resolve Alliance and Horde reaction separately: a creature either faction can fight in its normal spawn
+state is a combat candidate. For attackable creatures without loot, check retaliation, combat abilities and
+PvP or town-guard roles. Scripts, SmartAI, spell-click and vehicle flags call for a role check; budget rideable
+or quest-interactive combatants in their ambient combat state, and verify that quest credit, boarding and
+faction reaction survive the level change.
+For example, Netherstorm's Farahlon Lasher (20774) fights back and needs an ordinary combat budget even
+though it does not aggro on sight.
+
+Reconcile the full inventory against the effective budgets by zone and creature entry. Record an explicit
+disposition for each uncovered combat candidate, including intentional exceptions and unresolved cases.
+Inspect missing rows even when the original creature already matches the target level, since it can still
+retain its original health and damage. Review special-purpose actors such as vendors, guards, critters and
+invisible triggers by role before excluding or converting them.
 
 ## Build the conversion proposal
 
@@ -139,6 +161,9 @@ respawn/reload/restart, damage paths and reapplication. Confirm health/damage fa
 Verify quests and rewards through normal interactions at the target levels, including both factions where
 relevant, and verify equipment stats/effects. Check shared creatures/items in an unrelated outdoor zone and an
 excluded dungeon remain correct. Check representative bots only if bot use is in scope.
+Spawn or respawn a representative neutral combatant and verify its delivered level, health and retaliation
+damage after a player pulls it. Confirm that it retains its neutral reaction before the pull. Exercise any
+quest, reputation or aura transition that determines attackability for the sampled encounters.
 
 List manual acceptance for solo pacing, elite/boss group difficulty, quest-chain travel and client tooltip/UI
 updates. Report actual coverage and pending checks. Skill validation is not proof of a working conversion.

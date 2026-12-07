@@ -18,9 +18,10 @@
  * default, 1.0 = every bot is a full player). Loot and item counts keep the
  * plain count.
  *
- * The count is clamped to 10..25. The 25 is in the label. The 10 is an
- * assumption read off the same label - the logs only hold raids of 13 to 18,
- * so neither end was ever observed.
+ * The count is clamped to 5..25. The 25 is in the label. The label's 10 was
+ * lowered to 5 by the realm owner so five players can run a raid; health is
+ * linear per player, so 10 to 25 players see the same numbers as before. The
+ * logs only hold raids of 13 to 18, so neither end was ever observed.
  *
  * A column of 0 means no flex for that difficulty: the boss keeps the health
  * its template gives it. Normal is 0 for every boss, because Normal appears in
@@ -52,8 +53,6 @@
 
 namespace
 {
-    constexpr uint32 FLEX_MIN_PLAYERS = 10;
-    constexpr uint32 FLEX_MAX_PLAYERS = 25;
     std::atomic<float> botMemberWeight{0.3f};
 }
 
@@ -67,7 +66,7 @@ namespace coa_flex
             if (!player->IsGameMaster())
                 ++count;
         });
-        return std::clamp(count, FLEX_MIN_PLAYERS, FLEX_MAX_PLAYERS);
+        return ClampRaidSize(count);
     }
 
     uint32 CountHealthPlayers(Map* map)
@@ -79,7 +78,7 @@ namespace coa_flex
             if (!player->IsGameMaster())
                 count += player->GetSession() && player->GetSession()->IsBot() ? botWeight : 1.0f;
         });
-        return std::clamp(uint32(count + 0.5f), FLEX_MIN_PLAYERS, FLEX_MAX_PLAYERS);
+        return ClampRaidSize(uint32(count + 0.5f));
     }
 }
 
@@ -88,7 +87,7 @@ namespace
     struct FlexRow
     {
         // Positive: health per player, multiplied by the instance's actual
-        // player count (clamped 10..25) as usual. Negative: health per
+        // player count (clamped 5..25) as usual. Negative: health per
         // player, but always multiplied by FLEX_MAX_PLAYERS (25) regardless
         // of how many players are actually there (e.g. Basalthane's Mythic/
         // Ascended, which are 25-man-locked difficulties, not dynamic flex).
@@ -169,7 +168,8 @@ namespace
             return;
 
         int32 const configured = it->second.perPlayer[mode];
-        uint32 const players = configured < 0 ? FLEX_MAX_PLAYERS : coa_flex::CountHealthPlayers(creature->GetMap());
+        uint32 const players = configured < 0 ? coa_flex::FLEX_MAX_PLAYERS
+                                              : coa_flex::CountHealthPlayers(creature->GetMap());
         uint64 const measured = uint64(configured < 0 ? uint32(-configured) : uint32(configured)) * players;
         uint64 const wanted = std::max<uint64>(1, uint64(double(measured) * HealthRate(creature->GetCreatureTemplate()->rank)));
         uint32 const health = uint32(std::min<uint64>(wanted, std::numeric_limits<uint32>::max()));

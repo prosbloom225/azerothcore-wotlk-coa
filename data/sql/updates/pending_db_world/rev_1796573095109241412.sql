@@ -1,0 +1,54 @@
+-- Molten Core: every enemy's health -30% on all difficulties (x0.7).
+-- Flex health per player (coa_boss_flex drives Normal, Heroic, Mythic and Ascended).
+UPDATE `coa_boss_flex` SET `hp_d0` = 1675883, `hp_d1` = 2234510, `hp_d2` = 3323572, `hp_d3` = 4941177 WHERE `entry` = 11502;
+UPDATE `coa_boss_flex` SET `hp_d0` = 93775, `hp_d1` = 135036, `hp_d2` = 176296, `hp_d3` = 217557 WHERE `entry` = 11658;
+UPDATE `coa_boss_flex` SET `hp_d0` = 93775, `hp_d1` = 135036, `hp_d2` = 176296, `hp_d3` = 217557 WHERE `entry` = 11659;
+UPDATE `coa_boss_flex` SET `hp_d0` = 61888, `hp_d1` = 82517, `hp_d2` = 124197, `hp_d3` = 181087 WHERE `entry` = 11661;
+UPDATE `coa_boss_flex` SET `hp_d0` = 85270, `hp_d1` = 122788, `hp_d2` = 160307, `hp_d3` = 197826 WHERE `entry` = 11662;
+UPDATE `coa_boss_flex` SET `hp_d0` = 123387, `hp_d1` = 177678, `hp_d2` = 231968, `hp_d3` = 286258 WHERE `entry` = 11663;
+UPDATE `coa_boss_flex` SET `hp_d0` = 123387, `hp_d1` = 177678, `hp_d2` = 231968, `hp_d3` = 286258 WHERE `entry` = 11664;
+UPDATE `coa_boss_flex` SET `hp_d0` = 29669, `hp_d1` = 42723, `hp_d2` = 55777, `hp_d3` = 68831 WHERE `entry` = 11665;
+UPDATE `coa_boss_flex` SET `hp_d0` = 11749, `hp_d1` = 16918, `hp_d2` = 22087, `hp_d3` = 27257 WHERE `entry` = 11666;
+UPDATE `coa_boss_flex` SET `hp_d0` = 11749, `hp_d1` = 16918, `hp_d2` = 22087, `hp_d3` = 27257 WHERE `entry` = 11667;
+UPDATE `coa_boss_flex` SET `hp_d0` = 23644, `hp_d1` = 34048, `hp_d2` = 44451, `hp_d3` = 54855 WHERE `entry` = 11668;
+UPDATE `coa_boss_flex` SET `hp_d0` = 2721, `hp_d1` = 3918, `hp_d2` = 5115, `hp_d3` = 6312 WHERE `entry` = 11669;
+UPDATE `coa_boss_flex` SET `hp_d0` = 14251, `hp_d1` = 20522, `hp_d2` = 26793, `hp_d3` = 33063 WHERE `entry` = 11671;
+UPDATE `coa_boss_flex` SET `hp_d0` = 45539, `hp_d1` = 65577, `hp_d2` = 85614, `hp_d3` = 105652 WHERE `entry` = 11672;
+UPDATE `coa_boss_flex` SET `hp_d0` = 61022, `hp_d1` = 87871, `hp_d2` = 114720, `hp_d3` = 141570 WHERE `entry` = 11673;
+UPDATE `coa_boss_flex` SET `hp_d0` = 773864, `hp_d1` = 1031819, `hp_d2` = 1552977, `hp_d3` = 2264348 WHERE `entry` = 11982;
+UPDATE `coa_boss_flex` SET `hp_d0` = 773355, `hp_d1` = 1031141, `hp_d2` = 1551957, `hp_d3` = 2262859 WHERE `entry` = 11988;
+UPDATE `coa_boss_flex` SET `hp_d0` = 623674, `hp_d1` = 831565, `hp_d2` = 1251578, `hp_d3` = 1824886 WHERE `entry` = 12018;
+UPDATE `coa_boss_flex` SET `hp_d0` = 619000, `hp_d1` = 825333, `hp_d2` = 1242199, `hp_d3` = 1810870 WHERE `entry` = 12056;
+UPDATE `coa_boss_flex` SET `hp_d0` = 773864, `hp_d1` = 1031819, `hp_d2` = 1552977, `hp_d3` = 2264348 WHERE `entry` = 12057;
+UPDATE `coa_boss_flex` SET `hp_d0` = 14546, `hp_d1` = 20946, `hp_d2` = 27346, `hp_d3` = 33746 WHERE `entry` = 12076;
+UPDATE `coa_boss_flex` SET `hp_d0` = 308921, `hp_d1` = 411895, `hp_d2` = 619938, `hp_d3` = 903913 WHERE `entry` = 12098;
+UPDATE `coa_boss_flex` SET `hp_d0` = 11749, `hp_d1` = 16918, `hp_d2` = 22087, `hp_d3` = 27257 WHERE `entry` = 12100;
+UPDATE `coa_boss_flex` SET `hp_d0` = 29669, `hp_d1` = 42723, `hp_d2` = 55777, `hp_d3` = 68831 WHERE `entry` = 12101;
+UPDATE `coa_boss_flex` SET `hp_d0` = 412131, `hp_d1` = 549508, `hp_d2` = 827059, `hp_d3` = 1205909 WHERE `entry` = 12118;
+UPDATE `coa_boss_flex` SET `hp_d0` = 37272, `hp_d1` = 53671, `hp_d2` = 70071, `hp_d3` = 86470 WHERE `entry` = 12143;
+UPDATE `coa_boss_flex` SET `hp_d0` = 618883, `hp_d1` = 825177, `hp_d2` = 1241965, `hp_d3` = 1810870 WHERE `entry` = 12259;
+UPDATE `coa_boss_flex` SET `hp_d0` = 542778, `hp_d1` = 723704, `hp_d2` = 1089238, `hp_d3` = 1587331 WHERE `entry` = 12264;
+UPDATE `coa_boss_flex` SET `hp_d0` = 773864, `hp_d1` = 1031819, `hp_d2` = 1552977, `hp_d3` = 2264348 WHERE `entry` = 80642;
+UPDATE `coa_boss_flex` SET `hp_d0` = 773864, `hp_d1` = 1031819, `hp_d2` = 1552977, `hp_d3` = 2264348 WHERE `entry` = 80643;
+UPDATE `coa_boss_flex` SET `hp_d0` = 44372, `hp_d1` = 63895, `hp_d2` = 83418, `hp_d3` = 102941 WHERE `entry` = 92026;
+UPDATE `coa_boss_flex` SET `hp_d0` = 69219, `hp_d1` = 99676, `hp_d2` = 130132, `hp_d3` = 160588 WHERE `entry` = 92027;
+UPDATE `coa_boss_flex` SET `hp_d0` = 906308, `hp_d1` = 1305084, `hp_d2` = 1703859, `hp_d3` = 2102634 WHERE `entry` = 92028;
+UPDATE `coa_boss_flex` SET `hp_d0` = 6038, `hp_d1` = 8051, `hp_d2` = 13687, `hp_d3` = 22503 WHERE `entry` = 92030;
+UPDATE `coa_boss_flex` SET `hp_d0` = 85270, `hp_d1` = 122788, `hp_d2` = 160307, `hp_d3` = 197826 WHERE `entry` = 92031;
+UPDATE `coa_boss_flex` SET `hp_d0` = 85270, `hp_d1` = 122788, `hp_d2` = 160307, `hp_d3` = 197826 WHERE `entry` = 92032;
+UPDATE `coa_boss_flex` SET `hp_d0` = 85270, `hp_d1` = 122788, `hp_d2` = 160307, `hp_d3` = 197826 WHERE `entry` = 92033;
+
+-- Template health for Molten Core enemies without a flex row, base entry and difficulty variants.
+UPDATE `creature_template` SET `HealthModifier` = 3.465 WHERE `entry` = 11504;
+UPDATE `creature_template` SET `HealthModifier` = 22.8395 WHERE `entry` = 12099;
+UPDATE `creature_template` SET `HealthModifier` = 40.4298 WHERE `entry` = 12119;
+UPDATE `creature_template` SET `HealthModifier` = 3.0712 WHERE `entry` = 12265;
+UPDATE `creature_template` SET `HealthModifier` = 4.9895 WHERE `entry` = 111504;
+UPDATE `creature_template` SET `HealthModifier` = 32.8888 WHERE `entry` = 112099;
+UPDATE `creature_template` SET `HealthModifier` = 58.2188 WHERE `entry` = 112119;
+UPDATE `creature_template` SET `HealthModifier` = 6.5141 WHERE `entry` = 211504;
+UPDATE `creature_template` SET `HealthModifier` = 42.9381 WHERE `entry` = 212099;
+UPDATE `creature_template` SET `HealthModifier` = 76.0081 WHERE `entry` = 212119;
+UPDATE `creature_template` SET `HealthModifier` = 8.0387 WHERE `entry` = 311504;
+UPDATE `creature_template` SET `HealthModifier` = 52.9876 WHERE `entry` = 312099;
+UPDATE `creature_template` SET `HealthModifier` = 93.7972 WHERE `entry` = 312119;

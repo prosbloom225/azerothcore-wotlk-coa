@@ -61,6 +61,36 @@ class EncounterTests(unittest.TestCase):
         self.assertEqual(self.db.execute('SELECT tokens FROM manastorm_coa_encounter_rewards WHERE source=2')
             .fetchone()[0], 75)
 
+    def test_garr_endgame_segment_and_unlock_are_disabled(self):
+        migration = (ROOT / 'data/sql/updates/pending_db_world/'
+                    / 'rev_20261129_02_manastorm_disable_garr.sql').read_text()
+        self.db.execute('CREATE TABLE manastorm_segment (segment_id INTEGER, map_id INTEGER, difficulty INTEGER, '
+                        'dungeon_encounter_id INTEGER, objective_creature_entry INTEGER, enabled INTEGER)')
+        self.db.execute('CREATE TABLE manastorm_unlock (unlock_id INTEGER, trigger_depth INTEGER, track_mask INTEGER, '
+                        'endgame_intro_segment_id INTEGER, enabled INTEGER)')
+        self.db.execute('CREATE TABLE manastorm_unlock_trigger (unlock_id INTEGER, track INTEGER, '
+                        'trigger_depth INTEGER, enabled INTEGER)')
+        self.db.execute('CREATE TABLE manastorm_unlock_grant (unlock_id INTEGER, grant_type INTEGER, '
+                        'content_id INTEGER, enabled INTEGER)')
+        self.db.executemany('INSERT INTO manastorm_segment VALUES (?, ?, ?, ?, ?, 1)', [
+            (611, 409, 2, 4224, 12057),
+            (610, 409, 2, 4223, 11982),
+            (701, 571, 2, 4224, 12057),
+        ])
+        self.db.executemany('INSERT INTO manastorm_unlock VALUES (?, 265, 2, ?, 1)', [
+            (1000265, 611),
+            (1000264, 610),
+        ])
+        self.db.execute('INSERT INTO manastorm_unlock_trigger VALUES (1000265, 2, 265, 1)')
+        self.db.execute('INSERT INTO manastorm_unlock_grant VALUES (1000265, 1, 611, 1)')
+        self.db.executescript(migration)
+        self.assertEqual(self.db.execute('SELECT segment_id, enabled FROM manastorm_segment ORDER BY segment_id')
+                         .fetchall(), [(610, 1), (611, 0), (701, 1)])
+        self.assertEqual(self.db.execute('SELECT unlock_id, enabled FROM manastorm_unlock ORDER BY unlock_id')
+                         .fetchall(), [(1000264, 1), (1000265, 0)])
+        self.assertEqual(self.db.execute('SELECT enabled FROM manastorm_unlock_trigger').fetchone()[0], 0)
+        self.assertEqual(self.db.execute('SELECT enabled FROM manastorm_unlock_grant').fetchone()[0], 0)
+
     def test_reward_routing_and_rollback_wiring(self):
         source = (MODULE / 'ManastormRewards.cpp').read_text()
         greedy = source.split('bool ManastormRewards::AwardCoAGreedyReward(', 1)[1].split(

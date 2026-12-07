@@ -1,4 +1,5 @@
 /* Copyright (C) 2016+ AzerothCore, GNU AGPL v3. */
+#include "AscensionBattlegroundCombat.h"
 #include "AscensionSunCleric.h"
 #include "AscensionSunClericData.h"
 #include "ObjectAccessor.h"
@@ -13,6 +14,7 @@
 #include "Unit.h"
 #include "WorldPacket.h"
 #include <algorithm>
+#include <cmath>
 namespace
 {
 using namespace AscensionSunCleric;
@@ -322,7 +324,8 @@ public:
             return;
         if (info->Id == 707774 && damage)
             Copy(player,player,707522,damage / 10);
-        if (info->Id == 707522 && spell->GetCaster() == player && target == player && healing &&
+        uint32 const grossHealing = spell->GetScriptHealingIncludingOverheal();
+        if (info->Id == 707522 && spell->GetCaster() == player && target == player && grossHealing &&
             State(player).gavelHealing && player->HasAura(301011))
         {
             auto allies = Allies(player, player, Radius(301012));
@@ -330,7 +333,7 @@ public:
             if (allies.size() > 5)
                 allies.resize(5);
             bool const appraised = player->HasAura(HolyForm) && player->HasAura(300353);
-            uint32 const shared = CalculatePct(healing, Amount(301011));
+            uint32 const shared = CalculatePct(grossHealing, Amount(301011));
             for (Unit* ally : allies)
             {
                 Copy(player, ally, 301012, shared);
@@ -382,8 +385,12 @@ public:
                     for (Unit* enemy : Nearby(target, 8))
                         if (enemy != target && player->IsValidAttackTarget(enemy) && count++ < 5)
                         {
+                            int32 cleaveDamage = damage
+                                ? std::max<int32>(1, int32(std::llround(double(damage) *
+                                    double(AscensionBattlegroundCombat::UnscaledFactor(player, enemy, info, false)))))
+                                : 0;
                             SpellNonMeleeDamage extra(player, enemy, info, info->GetSchoolMask());
-                            player->CalculateSpellDamageTaken(&extra, int32(damage), info);
+                            player->CalculateSpellDamageTaken(&extra, cleaveDamage, info);
                             Unit::DealDamageMods(enemy, extra.damage, &extra.absorb);
                             player->SendSpellNonMeleeDamageLog(&extra);
                             player->DealSpellDamage(&extra, true);

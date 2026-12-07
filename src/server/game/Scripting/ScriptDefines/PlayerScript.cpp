@@ -143,7 +143,8 @@ void ScriptMgr::OnPlayerBeforeSendLoot(Player* player, ObjectGuid lootGuid, Loot
     CALL_ENABLED_HOOKS(PlayerScript, PLAYERHOOK_ON_BEFORE_SEND_LOOT, script->OnPlayerBeforeSendLoot(player, lootGuid, loot));
 }
 
-void ScriptMgr::OnPlayerGiveXP(Player* player, uint32& amount, Unit* victim, uint8 xpSource)
+void ScriptMgr::OnPlayerGiveXP(Player* player, uint32& amount, Unit* victim, uint8 xpSource,
+    double groupAverageLevel)
 {
     if (amount > 0)
     {
@@ -153,7 +154,8 @@ void ScriptMgr::OnPlayerGiveXP(Player* player, uint32& amount, Unit* victim, uin
                 double(std::numeric_limits<uint32>::max()))))
             : 0;
     }
-    CALL_ENABLED_HOOKS(PlayerScript, PLAYERHOOK_ON_GIVE_EXP, script->OnPlayerGiveXP(player, amount, victim, xpSource));
+    CALL_ENABLED_HOOKS(PlayerScript, PLAYERHOOK_ON_GIVE_EXP,
+        script->OnPlayerGiveXPWithGroupAverage(player, amount, victim, xpSource, groupAverageLevel));
 }
 
 uint8 ScriptMgr::GetMaxAllowedLevel(Player* player)
@@ -712,6 +714,12 @@ void ScriptMgr::OnPlayerAfterApplyItemMods(Player* player, Item* item, uint8 slo
         script->OnPlayerAfterApplyItemMods(player, item, slot, apply));
 }
 
+void ScriptMgr::OnPlayerAfterApplyEnchantment(Player* player, Item* item, EnchantmentSlot slot, bool apply)
+{
+    CALL_ENABLED_HOOKS(PlayerScript, PLAYERHOOK_ON_AFTER_APPLY_ENCHANTMENT,
+        script->OnPlayerAfterApplyEnchantment(player, item, slot, apply));
+}
+
 void ScriptMgr::OnPlayerApplyEnchantmentItemModsBefore(Player* player, Item* item, EnchantmentSlot slot, bool apply, uint32 enchant_spell_id, uint32& enchant_amount)
 {
     CALL_ENABLED_HOOKS(PlayerScript, PLAYERHOOK_ON_APPLY_ENCHANTMENT_ITEM_MODS_BEFORE, script->OnPlayerApplyEnchantmentItemModsBefore(player, item, slot, apply, enchant_spell_id, enchant_amount));
@@ -1172,6 +1180,46 @@ void ScriptMgr::OnPlayerLearnTrainerSpell(Player* player, Creature* trainer, uin
 void ScriptMgr::OnPlayerTakeMailItem(Player* player, Mail const* mail, uint32 itemEntry)
 {
     CALL_ENABLED_HOOKS(PlayerScript, PLAYERHOOK_ON_TAKE_MAIL_ITEM, script->OnPlayerTakeMailItem(player, mail, itemEntry));
+}
+
+void ScriptMgr::OnPlayerAfterDestroyItem(Player* player, uint32 itemEntry, ObjectGuid::LowType itemGuid, uint32 count)
+{
+    CALL_ENABLED_HOOKS(PlayerScript, PLAYERHOOK_ON_AFTER_DESTROY_ITEM, script->OnPlayerAfterDestroyItem(player, itemEntry, itemGuid, count));
+}
+
+void ScriptMgr::OnPlayerAfterSellItem(Player* player, uint32 itemEntry, ObjectGuid::LowType itemGuid, uint32 count, uint32 money, Creature* vendor)
+{
+    CALL_ENABLED_HOOKS(PlayerScript, PLAYERHOOK_ON_AFTER_SELL_ITEM, script->OnPlayerAfterSellItem(player, itemEntry, itemGuid, count, money, vendor));
+}
+
+void ScriptMgr::OnPlayerAfterBuyBackItem(Player* player, uint32 itemEntry, ObjectGuid::LowType itemGuid, uint32 count, uint32 price, Creature* vendor)
+{
+    CALL_ENABLED_HOOKS(PlayerScript, PLAYERHOOK_ON_AFTER_BUY_BACK_ITEM, script->OnPlayerAfterBuyBackItem(player, itemEntry, itemGuid, count, price, vendor));
+}
+
+void ScriptMgr::OnPlayerAfterPlaceAuctionBid(Player* player, AuctionEntry const* auction, uint32 paid, bool buyout, CharacterDatabaseTransaction trans)
+{
+    CALL_ENABLED_HOOKS(PlayerScript, PLAYERHOOK_ON_AFTER_PLACE_AUCTION_BID, script->OnPlayerAfterPlaceAuctionBid(player, auction, paid, buyout, trans));
+}
+
+void ScriptMgr::OnPlayerAfterTakeMailItem(Player* player, Mail const* mail, uint32 itemEntry, ObjectGuid::LowType itemGuid, uint32 count, CharacterDatabaseTransaction trans)
+{
+    CALL_ENABLED_HOOKS(PlayerScript, PLAYERHOOK_ON_AFTER_TAKE_MAIL_ITEM, script->OnPlayerAfterTakeMailItem(player, mail, itemEntry, itemGuid, count, trans));
+}
+
+void ScriptMgr::OnPlayerAfterTakeMailMoney(Player* player, Mail const* mail, uint32 money, CharacterDatabaseTransaction trans)
+{
+    CALL_ENABLED_HOOKS(PlayerScript, PLAYERHOOK_ON_AFTER_TAKE_MAIL_MONEY, script->OnPlayerAfterTakeMailMoney(player, mail, money, trans));
+}
+
+void ScriptMgr::OnPlayerAfterTradeItem(Player* receiver, Player* giver, uint32 itemEntry, ObjectGuid::LowType itemGuid, uint32 count)
+{
+    CALL_ENABLED_HOOKS(PlayerScript, PLAYERHOOK_ON_AFTER_TRADE_ITEM, script->OnPlayerAfterTradeItem(receiver, giver, itemEntry, itemGuid, count));
+}
+
+void ScriptMgr::OnPlayerAfterTradeMoney(Player* receiver, Player* giver, uint32 money)
+{
+    CALL_ENABLED_HOOKS(PlayerScript, PLAYERHOOK_ON_AFTER_TRADE_MONEY, script->OnPlayerAfterTradeMoney(receiver, giver, money));
 }
 
 bool ScriptMgr::OnPlayerCanTakeQuest(Player const* player, Quest const* quest)

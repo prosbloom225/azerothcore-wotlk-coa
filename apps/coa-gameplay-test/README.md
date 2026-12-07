@@ -379,9 +379,9 @@ Optional `face_caster: true` orients the spawned fixture creature toward its `ow
 leaves the default spawn orientation unchanged.
 
 Start from [scenarios/frostbolt.json](scenarios/frostbolt.json). Schema version 1 accepts up to eight players,
-twelve creatures and 10,000 sequential steps (twelve since ADR 0221; eight before). Schema version 2 raises the
-limits for raid encounters to 25 players and a 20-minute `timeout_ms` maximum, with the same twelve creatures and
-10,000 steps. Optional `timeout_ms` bounds
+sixteen creatures and 10,000 sequential steps (sixteen since ADR 1337, twelve since ADR 0221, eight before). Schema
+version 2 raises the limits for raid encounters to 25 players and a 20-minute `timeout_ms` maximum, with the same
+sixteen creatures and 10,000 steps. Optional `timeout_ms` bounds
 setup plus execution (default 90s, maximum 10 minutes under schema 1); execution counts in game time, which the
 simulated clock advances past waits. An accelerated run admits up to one hour under either schema for a scenario file
 outside the catalog ([ADR 0139](../../docs/adr/0139-accelerated-scenarios-may-run-an-hour-of-game-time.md)). Optional
@@ -392,14 +392,40 @@ jumps ahead to it, and the real clock runs the case in single mode with a fixed 
 `realm_local_start`. Optional `creature_scaling: true` enables CoA creature scaling with its built-in multipliers
 for that case, whatever the module config says, and restores the configured state when the case ends; the batch
 runs such a case exclusively because the setting is process-global. Optional
+`dungeon_difficulty: {"heroic": {"health": 150, "physical_damage": 200, "magic_damage": 50, "boss_health": 200, "boss_physical_damage": 150, "boss_magic_damage": 125, "trash_spell_cap": 460}, "mythic": {"health": 150, "apply_to_mythic_plus": true}}` replaces the
+`CoA.DungeonDifficulty.{Heroic,Mythic}.*` percentages (`Health`, `PhysicalDamage`, `MagicDamage`, `BossHealth`, `BossPhysicalDamage`, `BossMagicDamage`) and `TrashSpellCap` (`0` = off) for that case (omitted
+percentage fields default to `100`, each `5-1100`, `apply_to_mythic_plus` defaults to `true`) and is likewise run
+exclusively. `"maps": {"34": {"health": 150, "physical_damage": 200, "magic_damage": 50, "boss_health": 125, "boss_physical_damage": 300, "boss_magic_damage": 25}}` inside `heroic` or `mythic`
+replaces the corresponding `CoA.DungeonDifficulty.{Heroic,Mythic}.Map*` and `MapBoss*` overrides, one object per map id with each
+field optional (an omitted one falls back to that tier's global value; boss multipliers multiply on top of the effective base value for dungeon bosses only). A creature summoned by a player is never scaled,
+so summon a measured creature with `unowned`, or bind an existing database spawn with `bind_nearby`.
+Optional
 `vanity_ownership: {"unlock_all": false, "starter_items": [98457]}` replaces `CoA.UnlockAllVanity` and
 `CoA.StarterVanityItems` for that case in the same way, and is likewise run exclusively. Optional
 `two_side: {"trade": true, "mail": false}` sets `AllowTwoSide.Trade` and `AllowTwoSide.Interaction.Mail` for that
 case (an omitted field is disabled) and is likewise run exclusively. Its optional `group` sets
-`AllowTwoSide.Interaction.Group`, which keeps the configured value when omitted. Optional `chat_log: true`
+`AllowTwoSide.Interaction.Group` and `auction` sets `AllowTwoSide.Interaction.Auction`; each keeps the configured
+value when omitted. A summoned auctioneer has no spawn row, so an auction listing at one needs `auction: true`. Optional `chat_log: true`
 turns `CoA.ChatLog.Enable` on for that case and back to the configured state when it ends, and is likewise run
 exclusively; with it, `chat_log_max_pending` (1-1000000) sets `CoA.ChatLog.MaxPendingRows` for the case. Optional `battleground_kill_xp: true` turns `Battleground.GiveXPForKills` on for that case in the same
-way, and is likewise run exclusively. Optional `max_player_level` (1-255) sets `MaxPlayerLevel` for that case and restores it when the case ends, and is likewise run exclusively. Optional
+way, and is likewise run exclusively. Optional `ping_enabled` (boolean) replaces `CoA.Ping.Enable` for that case
+the way a config reload does (every session that sent the ping HELLO gets a new STATE), restores the configured value
+when the case ends, and is likewise run exclusively; the `ping_enabled` step changes it again during the case. While
+it is set, every other `CoA.Ping.*` setting is pinned to its documented `coa.conf.dist` default (burst 2, window
+3000 ms, cooldown 3000 ms, duration 5000 ms, action duration 4000 ms, max point distance 300 yd), so a ping scenario
+does not depend on the values a copied config holds.
+Optional `battleground_rank_catch_up: {"raise_below_top": true, "lower_above_top": false}` sets
+`CoA.Battleground.WideBrackets.SpellParity.RaiseSpellsBelowTop` and
+`CoA.Battleground.WideBrackets.SpellParity.LowerSpellsAboveTop` for that case (an omitted field is disabled, so `{}`
+turns both off), restores both when the case ends, and is likewise run exclusively. Optional
+`battleground_class_tuning_follow_lift: true` (or `false`) sets
+`CoA.Battleground.WideBrackets.ClassTuning.FollowLiftLevel` for that case, restores it when the case ends, and is
+likewise run exclusively. Optional `battleground_stat_term_parity: true` (or `false`) sets
+`CoA.Battleground.WideBrackets.SpellParity.MatchStatTermsToTop` for that case, restores it when the case ends, and is
+likewise run exclusively. Optional `max_player_level` (1-255) sets `MaxPlayerLevel` for that case and restores
+it when the case ends, and is likewise run exclusively. Optional `lfg_mail_item_on_full_inventory` (0-2) sets
+`LFG.MailItemOnFullInventory` for that case, restores it when the case ends, and is likewise run exclusively. Optional `economy_log: true` turns on `CoA.EconomyLog.Enable`
+for that case and is likewise run exclusively. Optional
 `ptr_character_copy: true` makes this realm both the source and the target of `.ptr copy` for that case, with no
 cooldown, and is likewise run exclusively. Queued copies load and report within a 5-second poll, so wait after
 the command before asserting. With it, `ptr_character_copy_interruption: "before_load"` or `"after_load"` stops
@@ -464,7 +490,10 @@ checks through separate socketless character sessions and does not test simultan
 item entry (its u8 bag and slot), or `gameobject_guid` with an entry of
 exactly one owned fixture gameobject. Both write the native raw GUID and require the referenced object to exist.
 `mail_id` and `mail_item_guid` take an item entry and write the u32 id of the first held mail carrying it and that
-item's low GUID, as `CMSG_MAIL_TAKE_ITEM` sends them.
+item's low GUID, as `CMSG_MAIL_TAKE_ITEM` sends them. `money_mail_id` takes an amount of copper and writes the u32 id
+of the first held mail without items carrying exactly that money, as `CMSG_MAIL_TAKE_MONEY` sends it. `auction_id`
+takes an item entry and writes the u32 id of the newest auction in any auction house carrying it, as
+`CMSG_AUCTION_PLACE_BID` and `CMSG_AUCTION_REMOVE_ITEM` send it.
 Optional `location` supplies `map`, `x`, `y`, `z`, `o` for a fixture
 teleport. `location.ignore_access` optionally bypasses entry requirements for a fixture (for example a solo
 raid test), without enabling GM mode during combat. Actors share their lane's phase (`1 << 30` with one lane) to
@@ -483,8 +512,8 @@ world phase (mask 1) automatically runs exclusively, including in an exploratory
 separate creature text with
 area, zone or map range, which `system_messages` counts.
 
-The native fixture-cleanup companion cases also reserve the same phase to observe a deterministic case
-boundary. They use the accelerated clock and normal queue without slower or isolated retries.
+The native fixture-cleanup and lane leftover-summon companion cases also reserve the same phase to observe a
+deterministic case boundary. They use the accelerated clock and normal queue without slower or isolated retries.
 
 Creatures require `id`, player `owner` and template `entry`. Optional `distance` offsets X from their owner
 (default 3 yards); `faction`, `level`, `health` default to 14, 80, 100000. They retain template data and AI,
@@ -504,6 +533,7 @@ assert stable maximums and final levels when testing damage coefficients.
 | Action | Fields and behavior |
 | --- | --- |
 | `console` | `command`: execute one console command on the test server; capture its output. Optional `restore`: one console command that undoes it, run when the case ends, whether it passed or failed (the latest step's first); use it for process-global state such as `raidphase set`. |
+| `ping_enabled` | `enabled`: sets `CoA.Ping.Enable` the way a config reload does; needs the scenario-level `ping_enabled`. |
 | `game_event` | `event`, `active`: start or stop a game event whatever the realm date, so a holiday case passes on any day; `event start`/`event stop` refuse an event already in that state. The case restores each event's original state when it ends and runs exclusively, because events are process-global. |
 | `command` | `actor`, `command` beginning with `.`: execute with the player's normal permissions. Optional `rejected: true` instead requires the command to be refused (unknown, malformed or answered with an error). |
 | `whisper` | Player `actor`, `to`, `text`, optional `language` (Common by default) and `repeat` (1-100, 1 by default): the client's whisper packet, sent as typed, `repeat` times in the same update. |
@@ -520,7 +550,7 @@ assert stable maximums and final levels when testing damage coefficients.
 | `reset_talents` | `actor`: reset active talents through normal removal, without a trainer fee. |
 | `specialization` | Player `actor`, `ChrSpecs.dbc` `id`: the client's specialization switch. Uploads the class tree plus the specialization's identity and signature entries as native `0x0727`, as `SwitchActiveChrSpec` and `ApplyPendingBuild` do, then waits up to 2 s for the server to activate it. Optional `entries` lists further CharacterAdvancement entries the client sends at rank 1 in the same upload, such as automatic entries chained on the new identity entry. With `refused: true` it instead waits for the upload's `0x072C` result and requires the specialization to stay inactive. |
 | `advancement_rank` | Player `actor`, CharacterAdvancement `entry`, `rank` (0 removes): uploads the known entries with that rank as native `0x0727`, then waits up to 2 s for the server to apply it. With `refused: true` it instead waits for the upload's `0x072C` result and requires the rank to stay unapplied. |
-| `client_packet` | Player `actor`, `opcode`, optional `fields` (a list of one-key objects: `u8`, `u32`, `u64`, `string` as a C string, `buyback_guid` slot, `actor_guid` player or creature id as a raw GUID, `nearest_creature_guid` creature entry as the raw GUID of its nearest creature within 100 yards in the actor's phase, `packed_actor_guid` player or creature id as a packed GUID, `pet_guid` player id as the current pet raw GUID, `duel_arbiter` player id as the pending duel flag raw GUID, `invited_battleground_type` player id as the `u32` type of the battleground or arena it is invited to, as the client echoes it in `CMSG_BATTLEFIELD_PORT`, `stabled_pet` stable slot 0-3 as its pet number), `consumed` (default true) and `early` (default true): sends the request through the early packet hook as the client would, and a request that hook passes on reaches its logged-in core opcode handler, as the session would deliver it; `early: false` sends it through the packet hook the session update runs instead, as for `CMSG_SET_ACTIVE_MOVER` after the client enters the world. |
+| `client_packet` | Player `actor`, `opcode`, optional `fields` (a list of one-key objects: `u8`, `u32`, `u64`, `f32`, `string` as a C string, `actor_point` `{"actor": id, "dx": yards}` as the unit's `u32` map and `f32` x (plus `dx`), y and z, `buyback_guid` slot, `actor_guid` player or creature id as a raw GUID, `nearest_creature_guid` creature entry as the raw GUID of its nearest creature within 100 yards in the actor's phase, `packed_actor_guid` player or creature id as a packed GUID, `pet_guid` player id as the current pet raw GUID, `duel_arbiter` player id as the pending duel flag raw GUID, `invited_battleground_type` player id as the `u32` type of the battleground or arena it is invited to, as the client echoes it in `CMSG_BATTLEFIELD_PORT`, `stabled_pet` stable slot 0-3 as its pet number), `consumed` (default true) and `early` (default true): sends the request through the early packet hook as the client would, and a request that hook passes on reaches its logged-in core opcode handler, as the session would deliver it; `early: false` sends it through the packet hook the session update runs instead, as for `CMSG_SET_ACTIVE_MOVER` after the client enters the world. |
 | `apply_appearances` | Player `actor`, `selection` mapping category ids to appearance ids: sends the complete array as native `CMSG_APPLY_APPEARANCES` (`0x0697`); unlisted categories are 0. The next step sees the result. |
 | `cast` | `actor`, `spell`, optional `target` (self by default), `target_item` (an owned item entry) or `target_gameobject` (the nearest gameobject of that entry within 20 yards): normal session cast handler. Optional `ignore_gcd: true` on a player cast cancels only the global cooldown right before the cast; cost, own cooldown, cast time and proc flags are unchanged (ADR 1195). |
 | `cast_no_target` | `actor`, `spell`: same handler with no explicit unit, item or gameobject target in the cast packet, so `Spell::InitExplicitTargets` (`src/server/game/Spells/Spell.cpp`) runs its own target correction instead of the harness supplying one — self when the spell's explicit mask needs an ally/party/raid target, the caster's own `GetVictim()` when the caster is a creature, otherwise none. For a player caster whose spell needs an ally-type target this still resolves to self (`InitExplicitTargets`' own "didn't find anything - let's use self as target" branch runs before any server script hook sees the target), so it does not reach a player's own `Unit::GetVictim()` fallback in a spell handler for such a spell; it reaches one for a spell with no ally/party/raid target in its explicit mask. |
@@ -549,6 +579,7 @@ assert stable maximums and final levels when testing damage coefficients.
 | `encounter_credit` | Player `actor` in a dungeon, creature `entry`: credits that dungeon boss kill to the actor's map through the native encounter update, as a boss death does, including the Dungeon Finder completion it triggers. |
 | `encounter_start` | Player `actor`, `boss_entry`, optional `radius` (yards, default 100, maximum 200): finds the nearest living creature of that entry in the actor's phase and starts recording its [encounter timeline](#encounter-timelines). It fails at once with `encounter_start found no creature <entry> within <radius> yards` when none is in range. A scenario has at most one; the case runs exclusively because the recorder is process-global. |
 | `leave_group` | Player `actor`: native `CMSG_GROUP_DISBAND` leave request; fails if the player stays grouped. |
+| `ignore` | Player `actor`, player `target`: adds `target` to the actor's ignore list through `PlayerSocial`. |
 | `die` | Player `actor`: fixture death through self damage equal to current health; the body stays unreleased. `pet: true` kills the actor's current pet the same way. |
 | `release_spirit` | Player `actor`: native `CMSG_REPOP_REQUEST` for an unreleased body; fails if the player is neither a ghost nor alive afterwards. |
 | `cast_charm` | Same fields: native pet-cast handler, with the charmed unit as the default target. `pet: true` casts from the player's pet instead. |
@@ -559,7 +590,9 @@ assert stable maximums and final levels when testing damage coefficients.
 | `binder_activate` | `actor`, innkeeper `target` (or `owner` + `entry` for a creature that actor has out): native "make this inn your home" confirmation (`CMSG_BINDER_ACTIVATE`), walking up to the innkeeper first. |
 | `destroy_item` | `actor`, `item`: native `CMSG_DESTROYITEM` of the first carried item of that entry, as the player deleting it. |
 | `forget_vanity` | Player `actor`, `item`: fixture removes that item from the account's Vanity collection (memory and `account_vanity_collection`) while every copy stays where it is, as on accounts whose copies were bound before anything collected them. While the item is collected it first waits until its `account_vanity_collection` row has reached the database, so an insert still running from an earlier store cannot bring the row back, and then deletes it synchronously. |
-| `system_mail` | `actor`, `item`, `kind` `postmaster` (a mail from the Postmaster creature, as `Player::SendItemRetrievalMail` sends), `reward` (a Recruit-A-Friend reward mail: no sender, GM stationery and the reward subject) or `server` (the same sender-less GM-stationery mail with another subject, as boss loot and item recovery mail): post one such mail carrying one `item` to the actor. |
+| `economy_log_cleanup` | `actor`, `days_ahead` (0-3650): runs the economy log's daily cleanup as if the realm clock were `days_ahead` days later, waiting for it: every `coa_economy_log` row older than `CoA.EconomyLog.KeepDays` days at that time is deleted. With `background: true` it only starts the cleanup the worldserver runs in the background, in batches between other character database work; assert its result with `within_ms`. |
+| `economy_log_keep_days` | `actor`, `days` (0-3650): sets `CoA.EconomyLog.KeepDays` the way a config reload does: a background cleanup in progress is dropped and started again with the new value (`0` starts none). The case's end restores the configured value. Only in an `economy_log: true` case, because it changes the whole worldserver. |
+| `system_mail` | `actor`, `item`, `kind` `postmaster` (a mail from the Postmaster creature, as `Player::SendItemRetrievalMail` sends), `reward` (a Recruit-A-Friend reward mail: no sender, GM stationery and the reward subject), `recovery` or `refund` (the same sender-less GM-stationery mail with the Item Recovery or Worldforged refund subject, `ITEM_RECOVERY_MAIL_SUBJECT` or `WORLDFORGED_REFUND_MAIL_SUBJECT`), `server` (the same mail with another subject, as boss loot and challenge reward mail) or `self` (a mail with the actor as its own sender, as the Welcome Warchest and the Call Board cache send): post one such mail carrying one `item` to the actor. |
 | `area_trigger` | `actor`, `id`: native area-trigger packet, as the client sends on walking into one; inn triggers are what set the rested flag. |
 | `gossip_select` | `actor`, zero-based `option`: select from the current menu through the session handler. |
 | `who` | `actor`, optional name-filter `target`, `class_mask`, `race_mask`: submit a native Who query. |
@@ -567,7 +600,7 @@ assert stable maximums and final levels when testing damage coefficients.
 | `fill_bags` | `actor`, optional `slots` (default 0): fill the bags with distinct non-stacking armor until that many free slots remain, so a scenario can prove what a full inventory does. Fails if the bags cannot be filled. |
 | `equip` | `actor`, `item`, `slot` (0..18 equipment, 19..22 bag slots): equip an owned item through the session handler. |
 | `use_item` | `actor`, `item`, `spell`, optional `target`, `target_item` (an owned item entry, sent as the item target instead of a unit) and `destination`: normal item-use handler. |
-| `use_nearby_gameobject` | `actor`, `entry`, optional `owner` (a player id): native use request for the single gameobject of that entry within 20 yards in the actor's phase; `owner` narrows the choice to the object that player owns, so one of several nearby objects can be clicked. |
+| `use_nearby_gameobject` | `actor`, `entry` or `entries` (a list, for an object whose entry is rolled), optional `owner` (a player id): native use request for the single gameobject of that entry (or of any listed entry) within 20 yards in the actor's phase; `owner` narrows the choice to the object that player owns, so one of several nearby objects can be clicked. |
 | `spell_click_nearby` | `actor`, `entry`: native `CMSG_SPELLCLICK` on the nearest living creature of that entry within 20 yards, as the client sends on right-clicking a spell-click creature. |
 | `select` | `actor`, `target` (any actor id): native `CMSG_SET_SELECTION` on that unit, as the client sends on clicking it; meeting stones summon the selected party member. |
 | `minion_kill` | Player `actor`, `minion` (creature entry), `target` (creature fixture or `summon` id): the actor's living owned creature of that entry deals the target's whole health in direct damage through `Unit::DealDamage`, so the kill credits the minion as the killer. |
@@ -575,6 +608,7 @@ assert stable maximums and final levels when testing damage coefficients.
 | `use_gameobject` | `actor`, `entry`: native use request for the actor's single nearby owned gameobject. |
 | `voidportal` | Player `actor`, `op` `force` with `group` and `spawn`, or `op` `roll` with `success`: put the one realm-wide Void Portal on that configured point as a point rotation does, or replace the next proximity roll; the manager is process-global, so the case runs exclusively. |
 | `summon` | Player `actor`, `as`, `entry`, optional `distance` (yards along +x, default 5) and `ai_action` (an integer passed to the creature AI's `DoAction`, for a scripted step such as finishing a boss intro) and `unowned` (`true` summons through the map without a summoner, so the creature is not player-created and is treated like a world spawn): summon a creature into the actor's map and phase under the id `as`. |
+| `bind_nearby` | Player `actor`, `as`, `entry`, optional `radius` (yards, default 60): bind the nearest living creature of that entry in the actor's map and phase under the id `as` without despawning it on teardown. |
 | `summon_gameobject` | Player `actor`, `entry`, optional `distance` (yards in front, default 2) and `duration_s` (default 300; 0 keeps it until the actor logs out, and only an untimed summon counts as spawned for scripts that check it): summon a gameobject the actor owns; fails if the actor already owns one of that entry. |
 | `loot_gameobject` | Player `actor`, `entry`: open the loot of the actor's single owned chest as a successful open-lock cast does, so chest loot is generated for that player. Lock, key and skill checks are not exercised. |
 | `mapless_loot_hook` | Player `actor`, `store` (`mail`/`gameobject`): test registered loot hooks without a map. |
@@ -662,7 +696,17 @@ number of mails the player holds and `mail_item_count` the items inside them, wh
 that the bags could not take proves it was posted rather than lost; `mail_has_item` takes `item` and
 returns whether any mail carries it. `vanity_owned` takes `item` and returns whether the account's Vanity collection
 lists it for this character, as a Vanity tab delivery checks. `mail_pool_item_count` takes `cache` (optional `table`) and
-counts only the mail items that are in that cache's own pool. `account_character_count` counts the stored
+counts only the mail items that are in that cache's own pool. `economy_log_rows` takes `economy_event` (an event
+name such as `vendor_buy`, `mail_send` or `ah_sold`) and counts the actor's `coa_economy_log` rows of that event,
+narrowed by the optional `item` and `economy_count`, `economy_gold`, `economy_tokens`, `economy_cost_item`,
+`economy_cost_count` and `economy_source` (for `reward` and `store_buy` rows the granting system: 1 Crow's Cache,
+2 arena, 3 Mythic+, 4 Manastorm, 5 dungeon boss, 6 Void Portal, 7 Call Board, 8 Wildcard, 9 tool dispenser, 10 Wildcard
+store, 11 Class Bundle store), `economy_min_tokens` (rows holding at least that many tokens), and by `economy_other` /
+`economy_other_account` (a player actor whose GUID
+or account is the row's other party) and `economy_item_of` (an item entry the actor carries; its GUID is the row's item
+GUID); it saves the actor first so queued rows are written, and `economy_save: false` counts without that save.
+`economy_log_queued` reports how many of the actor's economy log rows are still waiting in memory for a save.
+`account_character_count` counts the stored
 characters on the player's account, and `account_other_item_count` takes `item` and counts that item on the
 account's other characters, which is how a character copy proves it carried the inventory.
 `account_other_bank_item_count` (needs `item`) counts that item in those characters' own Personal Banks,
@@ -757,11 +801,13 @@ next swing (0 when ready). `aura_amplitude_ms` reads an aura effect's periodic i
 `spline_speed` reads its movement velocity in yards per second. Both return zero for a finalized spline.
 `distance_2d` requires `target` and measures horizontal center distance.
 `point_distance_2d` requires `x` and `y` and measures the horizontal distance from the unit to that point on its map.
+`point_line_of_sight` requires `x`, `y` and `z` and is 1 when the unit has line of sight to that point, otherwise 0. It needs
+`vmap.enableLOS = 1` and fails "VMap line of sight is disabled" otherwise.
 `forced_forward` reads the server's force-movement flag; it does not simulate client movement or navigation.
 `cast_remaining_ms` requires `spell` and returns its active cast/channel timer, or zero when inactive.
 `cast_pushback_ms` reads the player's cumulative native cast-delay notifications, excluding elapsed cast time.
-`weapon_damage_min` reads the calculated minimum damage, including weapon-dependent passive bonuses;
-optional `hand` selects main hand (0, default), off hand (1), or ranged (2).
+`weapon_damage_min` and `weapon_damage_max` read the calculated minimum and maximum damage, including
+weapon-dependent passive bonuses; optional `hand` selects main hand (0, default), off hand (1), or ranged (2).
 `spell_critical_damage` requires `spell` and `target` and calculates a critical hit from a fixed base of 1000,
 including native critical damage modifiers, without executing an attack or applying mitigation.
 `armor_reduced_damage` requires `spell` and `target` and applies native armor mitigation to a fixed base of
@@ -824,9 +870,13 @@ damage events, or sum their post-mitigation damage, from the actor's native comb
 filters the victim, `pet: true` selects the actor's current pet as caster, `caster` selects another actor such
 as a creature fixture, and `critical` filters critical or noncritical hits. `blocked` keeps only the direct hits
 whose log reports (true) or lacks (false) a blocked amount; periodic damage is never blocked. `resisted` does the same
-with the log's resisted amount; periodic damage always reads unresisted. `periodic` keeps only the periodic aura
+with a direct log's resisted amount; this filter reads every periodic tick as unresisted, although the server sends a
+tick's resisted amount (`spell_resist_total` with `periodic: true` reads it). `periodic` keeps only the periodic aura
 ticks (true) or only the direct hits (false) of the spell. Values accumulate
 throughout the scenario; use snapshots and `relative_to` around a cast.
+`spell_damage_min` and `spell_damage_max` read the smallest and largest hit in the same filtered sample.
+The four spell damage and healing extrema take no `relative_to` or `ratio_to`.
+A named `target` filters by its recorded GUID, so the hit can still be counted after the target despawns.
 `caster_entry` (in place of `entry`, `pet` and `caster`) counts every caster of that creature entry from the recorded
 events, as the `owned_creature_*` metrics resolve it, without a live creature (a creature another unit summoned, alive
 or not): it reads 0 when none has cast, so a control arm without the summon is observable. The `spell_heal_*` metrics
@@ -837,7 +887,9 @@ without the creature is observable (a hit a spell magnet redirected to a summon)
 They exclude zero damage, melee swing packets, and healing, and do not test network delivery.
 `spell_log_count`, `spell_absorb_total` and `spell_resist_total` read the same native direct spell damage logs,
 including a hit that an absorb took whole: they count the logs of `spell`, or sum the absorbed or the resisted amount
-each log reports. They take the `caster`, `target` and `critical` filters; periodic logs are not read.
+each log reports. They take the `caster`, `target` and `critical` filters. `periodic: true` reads the periodic damage
+logs (`SMSG_PERIODICAURALOG` of a periodic damage aura, with their absorbed and resisted amounts) in place of the direct
+ones; without it, or with `false`, only direct logs are read.
 `spell_damage_with_resist_total` reads the same logs with the same filters and sums each log's landed damage plus its
 resisted amount, so a partial resist does not lower it; absorbed damage stays excluded.
 `spell_resist_chance` reads back, in percentage points, the average resist the player's spells of `school` (1..6) meet
@@ -847,6 +899,9 @@ penetration modifiers. It applies no damage.
 periodic healing logs, counting positive heals, summing healing including overhealing, or summing effective
 healing. They accept the same caster/critical filters; `target_pet: true` selects the current pet of a player
 `target`. Absorbed healing is excluded. These metrics avoid confusing normal regeneration with spell healing.
+`spell_heal_min` and `spell_heal_max` read the smallest and largest heal including overhealing with the same
+filters. The damage and heal extrema return zero when no events match; assert the count separately when the
+sample must be nonempty.
 `spell_heal_absorb_total` sums the absorbed amount that native direct and periodic healing logs of `spell` report
 (the third field of `SMSG_SPELLHEALLOG` and of a periodic heal `SMSG_PERIODICAURALOG`), including a heal that a
 heal absorb (aura 301) took whole and that the other healing metrics therefore do not see. Unlike
@@ -944,6 +999,8 @@ on the actor before armor: the weapon roll with the melee range hooks, the done 
 damage hooks, as `Unit::CalculateMeleeDamage` applies them.
 `script_melee_damage_dealt` requires `target` as the victim and returns 1000 after the registered melee damage hooks
 with the actor as the attacker, or `pet: true` to run the hooks with the actor's current pet as the attacker instead.
+`script_spell_damage_dealt` and `script_periodic_damage_dealt` do the same for a `spell`'s direct damage and periodic
+tick through the registered spell damage-taken and periodic damage hooks.
 `set_health` also accepts a creature actor, or `pet: true` with a player actor to set its current pet's health.
 `cast` also accepts a creature actor: the creature casts `spell` on `target` (itself by default) with
 `TRIGGERED_FULL_MASK`, like `.cast back ... triggered`, and the step fails unless the cast starts. With
@@ -998,6 +1055,10 @@ reward eligibility and invokes native reward delivery. These actions do not test
 packet payload. It returns -1 when no such word was sent. These observe server state and packet contents.
 `server_packet_u8` uses the same fields to decode a byte, with byte-sized indexes. It can inspect the result
 byte in `SMSG_FRIEND_STATUS` (104) after a native `CMSG_ADD_FRIEND` (105) request.
+`server_packet_u16` uses the same fields to decode a 16-bit field, with byte `offset` and 16-bit indexes.
+`server_packet_guid_of` takes `opcode`, byte `offset` and `target` and returns 1 when the last payload holds that
+unit's raw 64-bit GUID there (0 otherwise, -1 when too short). `server_packet_position_of` takes the same fields and
+returns 1 when the payload holds the target's current `u32` map and `f32` x, y, z there (within 0.05 yd).
 `server_packet_float` uses the same fields to decode a finite IEEE 754 float. With `from_end: true`,
 `index: 0` reads the last float and `index: 1` the preceding float, independent of a packed GUID's size.
 The recorded core packets include damage shield hits (`SMSG_SPELLDAMAGESHIELD`, 591: attacker and shield owner
@@ -1090,6 +1151,10 @@ submits that spell again).
 `spell_cooldown_packet_ms` requires `spell` and reads the cooldown duration from the last native
 `SMSG_SPELL_COOLDOWN` the session was sent for it, or -1 if none was observed; unlike `cooldown_ms`,
 which reads the server-side cooldown map directly, this proves the client was actually notified.
+`spell_cooldown_modify_count` requires `spell` and counts the native `SMSG_MODIFY_COOLDOWN` packets the session was
+sent for that spell and its own player since the scenario started. `Player::ModifySpellCooldown` sends one per
+shortening that leaves the cooldown running; a longer cooldown is sent as `SMSG_SPELL_COOLDOWN` instead, and a
+shortening that ends the cooldown as `SMSG_CLEAR_COOLDOWN` (see `client_cooldown_clears`).
 `item_loot_releases` counts the `SMSG_LOOT_RELEASE_RESPONSE` packets the actor's session was sent for an item, which
 is how a custom item opening tells the client to leave the looting state it entered on `CMSG_OPEN_ITEM`.
 `sent_aura_amount` requires `spell` and accepts `effect` (0..2, default 0). It reads that effect's amount from the
@@ -1121,6 +1186,8 @@ the map's top terrain/collision height at its X/Y; it fails when no such ground 
 zero when no such ground effect exists and change nothing.
 `display_id` reads the unit's selected server display ID; it does not verify client rendering or animations.
 `target_entry` reads the entry of the unit's current target, or zero without one.
+`unit_target` with a `target` returns one while that unit is the actor's current target (`UNIT_FIELD_TARGET`, set
+by a creature's cast focus), otherwise zero.
 `global_cooldown_ms` requires `spell` and reads the remaining native global cooldown for its recovery category.
 Player commands retain normal permission and gameplay checks; verify their effects with assertions.
 `owned_creature_count` requires a player and `entry`. It counts living creatures of that entry owned, created or summoned by
@@ -1177,6 +1244,8 @@ holds for `power` 0..6, scripts included (reads only, ADR 0529).
 Intellect, Spirit) and requires it to be present (a read only, ADR 0480).
 `owned_creature_aura_max_duration_ms` reads the maximum duration of the aura `spell` on the same creature (0 when
 absent; a read only, ADR 0484).
+`owned_creature_aura_type_count` counts the active aura effects of `aura_type` (1 to 366) on the same creature,
+so a partly immune application (an aura whose `aura_type` effect was blocked) reads 0 (a read only, ADR 1535).
 `owned_creature_applied_aura_count` reads how many aura applications the same creature holds (any caster) and
 lists them in the step record as `auras`: `spell`, `caster` (GUID), `caster_entry`, `stacks` and `duration_ms` of
 each (a read only, ADR 0652).
@@ -1324,6 +1393,9 @@ sent for that quest's log slot in `SMSG_UPDATE_OBJECT_ADDON` (fields 61 and 36 +
 `SMSG_UPDATE_OBJECT_ADDON` (field 5), ignoring other fields and objects, or -1 before one arrives.
 `sent_average_item_level_count` counts those updates among the retained payloads; snapshot it before a teleport
 or other event to prove that the event resent the value.
+`sent_loot_preview_flag` takes a player `actor` and returns the last loot preview flag (`0` or `1`) sent for that
+player in `SMSG_UPDATE_OBJECT_ADDON` (field 87), or -1 before one arrives.
+`sent_loot_preview_flag_count` counts those updates among the retained payloads.
 `quest_offer_sent_xp` reads the reward XP in the last native `SMSG_QUESTGIVER_OFFER_REWARD` for that quest,
 or -1 before the session receives a reward offer.
 `quest_query_scaled` takes the same arguments and returns 1 when the last quest query response for that quest
@@ -1341,8 +1413,8 @@ A `teleport` step with `ignore_access: true` skips the entry checks, as the scen
 actor can enter a raid on the difficulty it selected outside. `map_id` and `map_difficulty` observe the current
 map after a normal teleport.
 `nearby_creature_template` requires `entry` and exactly one creature within 60 yards, then returns its
-selected difficulty template. `spawn_respawn_remaining` requires a player and a creature `spawn` (its database
-guid) and returns the seconds until the actor's map respawns that spawn, from the map's saved respawn times
+selected difficulty template. `spawn_respawn_remaining` requires a player and a `spawn` (its database guid; a creature unless `spawn_type`
+is `gameobject`) and returns the seconds until the actor's map respawns that spawn, from the map's saved respawn times
 (zero when none is saved). `loot_gear_item_level` returns the first unlooted weapon/armor item's level in
 the current loot window (zero if absent). The three `vanilla-dungeons-*` scenarios use these to check
 all 19 map/mode pairs per tier and a real VanCleef killing blow, without a GM access bypass.
@@ -1365,6 +1437,8 @@ whose grid is not loaded is not counted.
 below the floor under them, or over no floor at all. The floor is searched downward from the higher of the
 creature's current Z and its spawn Z, so a creature that sank through the ground counts while one that walked
 down a ramp does not. Each one counted is logged with its spawn id, position and floor.
+`nearby_gameobject_count` takes `entry` (or `entries`, a list) and counts those gameobjects within 20 yards in the
+actor's phase.
 `nearby_gameobject_flags` takes `entry` and returns the `GameObjectFlags` the client gets for the nearest such
 gameobject within 20 yards (4 is `GO_FLAG_INTERACT_COND`, which keeps the client from using it), and
 `nearby_gameobject_quest` the quest a goober requires (0 for none); both return -1 when there is no such gameobject.
@@ -1380,6 +1454,9 @@ gameobject within 20 yards (0 when none); it does not verify client rendering.
 height under it (negative when buried); it requires a gameobject to exist within 20 yards.
 `nearby_gameobject_at_client` takes `entry` and is 1 while the nearest such gameobject within 20 yards is in
 the player's client-visible set. Owners always see their own objects, so per-player visibility needs a world spawn.
+`nearby_gameobject_client_activate` takes `entry` and `actor` and is 1 while the last values update the actor's client
+received for the nearest such gameobject within 20 yards set its quest-activate flag, 0 when it cleared it, and -1
+when no values update for it arrived (create blocks are not read).
 `voidportal_group` returns the active Void Portal spawn group id, or 0 while the manager has no portal up.
 ### Encounter timelines
 
@@ -1599,6 +1676,8 @@ change. Runner checks cover invalid scenarios, incorrect/partial results, owned-
 partial-clone cleanup, cache reuse/invalidation, ownership and exclusive leases, and the queue protocol with a
 fake server. They do not substitute for building and running the native scenario.
 
+`spell_start_unit_target` takes `spell` and is 1 when the last `SMSG_SPELL_START` the actor received for it named a
+unit target, 0 when it named none, and -1 before any; a cone cast without a unit target keeps the caster's facing.
 `spell_go_count` counts the actor's native `SMSG_SPELL_GO` packets for `spell`; optional `caster` selects another
 scenario actor, `pet: true` selects the current pet, and `entry` counts packets received from any creature of that
 template, such as its own summoned wards, which are neither pets nor fixtures. Other lanes' creatures are in other
@@ -1607,7 +1686,9 @@ Invisible triggered spells may omit this packet. A cast count proves dispatch, s
 It does not test network delivery or
 client rendering.
 `spell_hit_bonus_taken` reads the victim aura contribution to the native spell hit calculation for `spell`.
-`rooted` reads the unit's native root state. `spell_healing_taken` queries incoming healing from `target`
+`rooted` reads the unit's native root state; `distracted` reads `UNIT_STATE_DISTRACTED`, which the distract
+movement generator holds while it runs (a `stationary` creature never gets it). `spell_healing_taken` queries
+incoming healing from `target`
 with a base amount of 1000 and requires `spell`; `periodic: true` selects the native HoT path.
 
 `stealth_detection` reads native general stealth detection. `can_detect` requires `target` and invokes
@@ -1623,7 +1704,10 @@ real early receive hook and session queue; follow it with a wait before teleport
 requires an entry and reads the nearest living matching creature within 60 yards; `nearby_creature_health_pct`
 reads that creature's current health as a percentage of its maximum, so a real spawn such as a raid boss can be
 checked undamaged before its encounter. `nearby_creature_can_attack` returns 1 when the native
-`IsValidAttackTarget` lets the actor attack that creature, otherwise 0. `nearby_creature_at_client` returns 1 while
+`IsValidAttackTarget` lets the actor attack that creature, otherwise 0. `nearby_creature_selectable` returns 1
+when that creature lacks `UNIT_FLAG_NOT_SELECTABLE` and 0 when the flag is set. If no living matching
+creature is within 60 yards, the observation does not match and an assertion can retry with `within_ms`.
+`nearby_creature_at_client` returns 1 while
 that creature is in the actor's client-visible set, as the player would see it, otherwise 0; a creature hidden with
 `SetVisible(false)` stays 0 for a non-GM player. `nearby_creature_mount_display` reads
 that creature's mount display id (0 when on foot), `nearby_creature_display` its current display id and

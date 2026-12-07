@@ -3,11 +3,47 @@
 -- 'Up to' descriptions do not recover original lower-tier mixing or odds.
 -- Source: docs/RANKED_DUNGEON_CACHE_CANDIDATES.csv and mapping report.
 -- Tome of the Lost +3 is ambiguous; both conflicting variants are omitted.
+-- Four Classic rank pools extended with matching TBC Mythic ranks 1-40.
+-- TBC rank N is placed only in the band containing N; no ranks are flattened or duplicated.
 -- Self-contained four pools; no dependency on previous cache migrations.
 -- Does not activate these caches or change Classic depth brackets.
 -- Keeps scriptless HAS_LOOT opening and existing stat preference.
 -- Grouped roots plus scoped C++ guard stabilize the one-item count.
 -- Rebuild the module, apply to acore_world and restart worldserver.
+
+DROP TEMPORARY TABLE IF EXISTS `tmp_ms_tbc_ranked_candidate`;
+CREATE TEMPORARY TABLE `tmp_ms_tbc_ranked_candidate` (
+    `Pool` INT UNSIGNED NOT NULL,
+    `Item` INT UNSIGNED NOT NULL,
+    `Name` VARCHAR(255) NOT NULL,
+    `Class` TINYINT UNSIGNED NOT NULL,
+    `Subclass` TINYINT UNSIGNED NOT NULL,
+    `InventoryType` TINYINT UNSIGNED NOT NULL,
+    `Quality` TINYINT UNSIGNED NOT NULL,
+    `RequiredLevel` INT UNSIGNED NOT NULL,
+    `DisplayId` INT UNSIGNED NOT NULL,
+    `ItemLevel` INT UNSIGNED NOT NULL,
+    `Description` TEXT NOT NULL,
+    PRIMARY KEY (`Pool`, `Item`)
+) ENGINE=InnoDB;
+
+INSERT INTO `tmp_ms_tbc_ranked_candidate`
+    (`Pool`, `Item`, `Name`, `Class`, `Subclass`, `InventoryType`, `Quality`,
+        `RequiredLevel`, `DisplayId`, `ItemLevel`, `Description`)
+SELECT CASE
+        WHEN `mapping`.`key_level` BETWEEN 1 AND 10 THEN 9003801
+        WHEN `mapping`.`key_level` BETWEEN 11 AND 20 THEN 9003802
+        WHEN `mapping`.`key_level` BETWEEN 21 AND 30 THEN 9003803
+        WHEN `mapping`.`key_level` BETWEEN 31 AND 40 THEN 9003804
+        ELSE 0 END,
+    `reward`.`entry`, `reward`.`name`, `reward`.`class`, `reward`.`subclass`,
+    `reward`.`InventoryType`, `reward`.`Quality`, `reward`.`RequiredLevel`,
+    `reward`.`displayid`, `reward`.`ItemLevel`, `reward`.`description`
+FROM `coa_mythic_tbc_item` AS `mapping`
+JOIN `item_template` AS `base` ON `base`.`entry` = `mapping`.`base_item`
+JOIN `item_template` AS `reward` ON `reward`.`entry` = `mapping`.`reward_item`
+WHERE `mapping`.`key_level` BETWEEN 1 AND 40
+    AND `base`.`class` IN (2, 4) AND `base`.`InventoryType` <> 0;
 
 DROP TEMPORARY TABLE IF EXISTS `tmp_ms_ranked_candidate`;
 CREATE TEMPORARY TABLE `tmp_ms_ranked_candidate` (
@@ -48917,6 +48953,11 @@ BEGIN
     DECLARE `dungeon_11_20` INT UNSIGNED DEFAULT 0;
     DECLARE `dungeon_21_30` INT UNSIGNED DEFAULT 0;
     DECLARE `dungeon_31_40` INT UNSIGNED DEFAULT 0;
+    DECLARE `tbc_count` INT UNSIGNED DEFAULT 0;
+    DECLARE `tbc_1_10` INT UNSIGNED DEFAULT 0;
+    DECLARE `tbc_11_20` INT UNSIGNED DEFAULT 0;
+    DECLARE `tbc_21_30` INT UNSIGNED DEFAULT 0;
+    DECLARE `tbc_31_40` INT UNSIGNED DEFAULT 0;
     DECLARE EXIT HANDLER FOR SQLEXCEPTION
     BEGIN
         ROLLBACK;
@@ -48929,7 +48970,35 @@ BEGIN
     END IF;
     START TRANSACTION;
     IF (SELECT COUNT(*) FROM `tmp_ms_ranked_candidate`) <> 24439 THEN
-        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Ranked caches: expected 24439 candidate assignments';
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Ranked caches: expected 24439 Classic candidate assignments';
+    END IF;
+    IF (SELECT COUNT(*) FROM `tmp_ms_tbc_ranked_candidate`) <> 18120 THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Ranked caches: expected 18120 mapped TBC keystone candidates';
+    END IF;
+    IF EXISTS (
+        SELECT `mapping`.`key_level`, COUNT(*)
+        FROM `coa_mythic_tbc_item` AS `mapping`
+        JOIN `item_template` AS `base` ON `base`.`entry` = `mapping`.`base_item`
+        WHERE `mapping`.`key_level` BETWEEN 1 AND 40
+            AND `base`.`class` IN (2, 4) AND `base`.`InventoryType` <> 0
+        GROUP BY `mapping`.`key_level`
+        HAVING COUNT(*) <> 453
+    ) OR (SELECT COUNT(DISTINCT `key_level`) FROM `coa_mythic_tbc_item`
+        WHERE `key_level` BETWEEN 1 AND 40) <> 40 THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Ranked caches: TBC keystone rank mapping is incomplete';
+    END IF;
+    IF EXISTS (
+        SELECT 1 FROM `tmp_ms_tbc_ranked_candidate` AS `c`
+        LEFT JOIN `item_template` AS `i` ON `i`.`entry` = `c`.`Item`
+        WHERE `i`.`entry` IS NULL OR BINARY `i`.`name` <> BINARY `c`.`Name`
+            OR `i`.`class` <> `c`.`Class` OR `i`.`subclass` <> `c`.`Subclass`
+            OR `i`.`InventoryType` <> `c`.`InventoryType` OR `i`.`Quality` <> `c`.`Quality`
+            OR `i`.`RequiredLevel` <> `c`.`RequiredLevel` OR `i`.`displayid` <> `c`.`DisplayId`
+            OR `i`.`ItemLevel` <> `c`.`ItemLevel`
+            OR BINARY `i`.`description` <> BINARY `c`.`Description`
+            OR `i`.`RequiredLevel` > 60 OR `i`.`class` NOT IN (2, 4) OR `i`.`InventoryType` = 0
+    ) THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Ranked caches: TBC candidate metadata mismatch';
     END IF;
     -- One scan: MySQL cannot reopen a temporary table twice in one statement.
     SELECT COUNT(CASE WHEN `Pool` = 9003801 THEN 1 END),
@@ -48939,8 +49008,18 @@ BEGIN
     INTO `dungeon_1_10`, `dungeon_11_20`,
         `dungeon_21_30`, `dungeon_31_40`
     FROM `tmp_ms_ranked_candidate`;
+    SELECT COUNT(*),
+        COUNT(CASE WHEN `Pool` = 9003801 THEN 1 END),
+        COUNT(CASE WHEN `Pool` = 9003802 THEN 1 END),
+        COUNT(CASE WHEN `Pool` = 9003803 THEN 1 END),
+        COUNT(CASE WHEN `Pool` = 9003804 THEN 1 END)
+    INTO `tbc_count`, `tbc_1_10`, `tbc_11_20`, `tbc_21_30`, `tbc_31_40`
+    FROM `tmp_ms_tbc_ranked_candidate`;
     IF `dungeon_1_10` <> 6109 OR `dungeon_11_20` <> 6110
-        OR `dungeon_21_30` <> 6110 OR `dungeon_31_40` <> 6110 THEN
+        OR `dungeon_21_30` <> 6110 OR `dungeon_31_40` <> 6110
+        OR `tbc_count` <> 18120
+        OR `tbc_1_10` <> 4530 OR `tbc_11_20` <> 4530
+        OR `tbc_21_30` <> 4530 OR `tbc_31_40` <> 4530 THEN
         SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Ranked caches: candidate family count mismatch';
     END IF;
     IF (SELECT COUNT(*) FROM `item_template`
@@ -48960,11 +49039,28 @@ BEGIN
     ) THEN
         SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Ranked caches: candidate metadata mismatch';
     END IF;
+    IF EXISTS (
+        SELECT 1 FROM `tmp_ms_tbc_ranked_candidate` AS `c`
+        LEFT JOIN `item_template` AS `i` ON `i`.`entry` = `c`.`Item`
+        WHERE `i`.`entry` IS NULL OR BINARY `i`.`name` <> BINARY `c`.`Name`
+            OR `i`.`class` <> `c`.`Class` OR `i`.`subclass` <> `c`.`Subclass`
+            OR `i`.`InventoryType` <> `c`.`InventoryType` OR `i`.`Quality` <> `c`.`Quality`
+            OR `i`.`RequiredLevel` <> `c`.`RequiredLevel` OR `i`.`displayid` <> `c`.`DisplayId`
+            OR `i`.`ItemLevel` <> `c`.`ItemLevel`
+            OR BINARY `i`.`description` <> BINARY `c`.`Description`
+            OR `i`.`RequiredLevel` > 60 OR `i`.`class` NOT IN (2, 4) OR `i`.`InventoryType` = 0
+    ) THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Ranked caches: TBC candidate metadata mismatch';
+    END IF;
     IF EXISTS (SELECT 1 FROM `reference_loot_template`
         WHERE `Entry` IN (9003801, 9003802, 9003803, 9003804)
-            AND `Comment` <> 'MS Classic ranked dungeon cache pool')
-        OR EXISTS (SELECT 1 FROM `reference_loot_template`
-            WHERE ABS(`Reference`) IN (9003801, 9003802, 9003803, 9003804))
+            AND `Comment` NOT IN ('MS Classic ranked dungeon cache pool', 'MS TBC ranked Mythic cache tier pool'))
+        OR EXISTS (SELECT 1 FROM `item_loot_template`
+            WHERE `Reference` IN (-9003801, -9003802, -9003803, -9003804)
+                AND NOT ((`Entry` = 1278059 AND `Item` = 1 AND `Reference` = -9003801)
+                    OR (`Entry` = 1278064 AND `Item` = 1 AND `Reference` = -9003802)
+                    OR (`Entry` = 1278073 AND `Item` = 1 AND `Reference` = -9003803)
+                    OR (`Entry` = 1278082 AND `Item` = 1 AND `Reference` = -9003804)))
         OR EXISTS (SELECT 1 FROM `item_loot_template`
             WHERE ABS(`Reference`) IN (9003801, 9003802, 9003803, 9003804)
                 AND `Entry` NOT IN (1278059, 1278064, 1278073, 1278082)) THEN
@@ -49007,6 +49103,11 @@ BEGIN
             `MinCount`, `MaxCount`, `Comment`)
     SELECT `Pool`, `Item`, 0, 0, 0, 1, 1, 1, 1, 'MS Classic ranked dungeon cache pool'
     FROM `tmp_ms_ranked_candidate`;
+    INSERT INTO `reference_loot_template`
+        (`Entry`, `Item`, `Reference`, `Chance`, `QuestRequired`, `LootMode`, `GroupId`,
+            `MinCount`, `MaxCount`, `Comment`)
+    SELECT `Pool`, `Item`, 0, 0, 0, 1, 1, 1, 1, 'MS TBC ranked Mythic cache tier pool'
+    FROM `tmp_ms_tbc_ranked_candidate`;
     DELETE FROM `item_loot_template` WHERE `Entry` IN (1278059, 1278064, 1278073, 1278082);
     INSERT INTO `item_loot_template`
         (`Entry`, `Item`, `Reference`, `Chance`, `QuestRequired`, `LootMode`, `GroupId`,
@@ -49021,7 +49122,11 @@ BEGIN
         OR (SELECT COUNT(*) FROM `item_loot_template` WHERE `Entry` = 1278073) <> 1
         OR (SELECT COUNT(*) FROM `item_loot_template` WHERE `Entry` = 1278082) <> 1
         OR (SELECT COUNT(*) FROM `reference_loot_template`
-            WHERE `Entry` IN (9003801,9003802,9003803,9003804)) <> 24439 THEN
+            WHERE `Entry` IN (9003801,9003802,9003803,9003804)) <> 42559
+        OR (SELECT COUNT(*) FROM `reference_loot_template` WHERE `Entry` = 9003801) <> 10639
+        OR (SELECT COUNT(*) FROM `reference_loot_template` WHERE `Entry` = 9003802) <> 10640
+        OR (SELECT COUNT(*) FROM `reference_loot_template` WHERE `Entry` = 9003803) <> 10640
+        OR (SELECT COUNT(*) FROM `reference_loot_template` WHERE `Entry` = 9003804) <> 10640 THEN
         SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Ranked caches: post-write row count mismatch';
     END IF;
     COMMIT;
@@ -49037,3 +49142,4 @@ FROM `reference_loot_template`
     WHERE `Entry` IN (9003801,9003802,9003803,9003804)
 GROUP BY `Entry`;
 DROP TEMPORARY TABLE `tmp_ms_ranked_candidate`;
+DROP TEMPORARY TABLE `tmp_ms_tbc_ranked_candidate`;

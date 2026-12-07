@@ -3,6 +3,7 @@
 #include "ManastormMgr.h"
 #include "ManastormPotionClient.h"
 #include "AscensionManastormGadgets.h"
+#include "AscensionRunemasterEchoes.h"
 
 #include "ObjectAccessor.h"
 #include "Creature.h"
@@ -10,6 +11,7 @@
 #include "Pet.h"
 #include "CreatureAI.h"
 #include "GameObject.h"
+#include "PassiveAI.h"
 #include "DBCStores.h"
 #include "DatabaseEnv.h"
 #include "GameTime.h"
@@ -263,6 +265,9 @@ namespace
     constexpr char const* LOG_FILTER = "module.manastorm.endless";
     constexpr uint64 RUN_SEED_MIX = 0xD1B54A32D192ED03ULL;
     constexpr uint32 STAGE_TRANSITION_DELAY_MS = 5000;
+    constexpr std::size_t STAGE_GRIDS_PER_TICK = 2;
+    constexpr std::size_t STAGE_ACTIVATION_CREATURES_PER_TICK = 24;
+    constexpr float STAGE_ACTIVATION_IMMEDIATE_RANGE = DEFAULT_VISIBILITY_INSTANCE;
 
     // 93305 is visually centered on its invisible 80910 controller. Spawning
     // that controller at the objective corpse's ground Z buries roughly half
@@ -511,6 +516,22 @@ namespace
     // Vengeful Phantoms. The native instance script does not summon him.
     // Only exact recovered Manastorm routes use the private bootstrap.
     constexpr uint32 MANASTORM_MAP_STRATHOLME = 329;
+    constexpr uint32 MANASTORM_MAP_SCARLET_MONASTERY = 189;
+    constexpr float SCARLET_MONASTERY_WING_SPLIT_X = 1400.0f;
+    constexpr float SCARLET_MONASTERY_WING_SPLIT_Y = 500.0f;
+
+    bool IsPositionInStagePreloadScope(uint32 mapId, GameTele const& entrance, float x, float y)
+    {
+        if (mapId == MANASTORM_MAP_SCARLET_MONASTERY)
+        {
+            bool const entranceEast = entrance.position_x >= SCARLET_MONASTERY_WING_SPLIT_X;
+            bool const entranceNorth = entrance.position_y >= SCARLET_MONASTERY_WING_SPLIT_Y;
+            return (x >= SCARLET_MONASTERY_WING_SPLIT_X) == entranceEast &&
+                (y >= SCARLET_MONASTERY_WING_SPLIT_Y) == entranceNorth;
+        }
+
+        return true;
+    }
     constexpr uint32 NPC_STRATHOLME_UNFORGIVEN = 10516;
     constexpr uint32 NPC_STRATHOLME_VENGEFUL_PHANTOM = 10387;
     constexpr uint32 SEGMENT_UNFORGIVEN_NORMAL = 130;
@@ -2956,10 +2977,13 @@ namespace
         if (!unit || !unit->IsAlive() || !unit->IsInWorld())
             return;
 
-        if (Aura* aura = unit->GetAura(SPELL_SAFETY_BUBBLE_HELPER))
-            aura->RefreshDuration();
-        else
+        if (!unit->HasAura(SPELL_SAFETY_BUBBLE_HELPER))
             unit->CastSpell(unit, SPELL_SAFETY_BUBBLE_HELPER, true);
+        if (Aura* aura = unit->GetAura(SPELL_SAFETY_BUBBLE_HELPER); aura && aura->GetMaxDuration() != -1)
+        {
+            aura->SetMaxDuration(-1);
+            aura->SetDuration(-1);
+        }
     }
 
     void ShelterAtStageEntrance(Player* player)
@@ -3660,6 +3684,25 @@ namespace
             GetChaoticLinkHealthMultiplier(run),
             GetChaoticLinkDamageMultiplier(run));
     }
+
+    ManastormRun::GadgetSlots ParseGadgetLoadoutResult(
+        PreparedQueryResult const& loadout)
+    {
+        ManastormRun::GadgetSlots slots{};
+        if (!loadout)
+            return slots;
+
+        do
+        {
+            Field* fields = loadout->Fetch();
+            uint8 const slot = fields[0].Get<uint8>();
+            if (slot < slots.size())
+                slots[slot] = fields[1].Get<uint32>();
+        }
+        while (loadout->NextRow());
+
+        return slots;
+    }
 }
 
 ManastormMgr& ManastormMgr::Instance()
@@ -3680,6 +3723,9 @@ void ManastormMgr::SendClientState(
 
     if (!player || !player->GetSession())
         return;
+
+    ObjectGuid::LowType const characterGuid = player->GetGUID().GetCounter();
+    bool const coaLoot = ManastormRewards::Instance().IsCoALootMode(characterGuid);
 
     std::ostringstream message;
 
@@ -3729,7 +3775,7 @@ void ManastormMgr::SendClientState(
             ManastormExperienceFormula::EffectiveDepth(
                 run->GetDepth(),
                 run->IsGroupRun(),
-                run->GetMemberPersonalBestDepth(player->GetGUID().GetCounter()));
+                run->GetMemberPersonalBestDepth(characterGuid));
 
         uint64 const xpBonusTenths =
             GetEndlessExperienceBonusTenths(
@@ -3775,7 +3821,7 @@ void ManastormMgr::SendClientState(
                 LOG_FILTER,
                 "Unable to resolve addon Manastorm cache item for {}: "
                 "track={} depth={} level={}.",
-                player->GetGUID().GetCounter(),
+                characterGuid,
                 run->IsEndgame()
                     ? uint32(
                         ManastormTrackBits::Endgame)
@@ -3786,30 +3832,33 @@ void ManastormMgr::SendClientState(
                     player->GetLevel()));
         }
 
-        if (ManastormRewards::Instance()
-            .LoadState(
-                player->GetGUID().GetCounter(),
-                run->GetMode(),
-                run->IsEndgame(),
-                rewardState,
-                rewardError))
+        if (!coaLoot)
         {
-            cacheChancePct =
-                int32(
-                    rewardState.CacheChancePct);
-        }
-        else
-        {
-            LOG_ERROR(
-                LOG_FILTER,
-                "Unable to load Manastorm reward state for {}: {}",
-                player->GetGUID().GetCounter(),
-                rewardError);
+            if (ManastormRewards::Instance()
+                .LoadCachedState(
+                    characterGuid,
+                    run->GetMode(),
+                    run->IsEndgame(),
+                    rewardState,
+                    rewardError))
+            {
+                cacheChancePct =
+                    int32(
+                        rewardState.CacheChancePct);
+            }
+            else
+            {
+                LOG_ERROR(
+                    LOG_FILTER,
+                    "Unable to load Manastorm reward state for {}: {}",
+                    characterGuid,
+                    rewardError);
+            }
         }
 
         ManastormCoALoot::ClientCache const clientCache = ManastormCoALoot::ClientCacheState(
             { cacheItemId, float(cacheChancePct) },
-            ManastormRewards::Instance().IsCoALootMode(player->GetGUID().GetCounter()));
+            coaLoot);
         cacheItemId = clientCache.Item;
         cacheChancePct = int32(clientCache.ChancePct);
 
@@ -3842,12 +3891,12 @@ void ManastormMgr::SendClientState(
             << cacheItemId;
     }
 
-    if (ManastormRewards::Instance().IsCoALootMode(player->GetGUID().GetCounter()))
+    if (coaLoot)
     {
         ManastormCoATokenState tokens;
-        bool const available = ManastormRewards::Instance().LoadCoATokenState(player->GetGUID().GetCounter(), tokens);
+        bool const available = ManastormRewards::Instance().LoadCachedCoATokenState(characterGuid, tokens);
         AscensionBazaarTokenCap::Allowance const allowance =
-            ManastormRewards::Instance().CoAAccountAllowance(player->GetGUID().GetCounter());
+            ManastormRewards::Instance().CoAAccountAllowance(characterGuid);
         uint32 quantity = 0;
         if (available && active)
         {
@@ -4244,6 +4293,27 @@ void ManastormMgr::BroadcastClientState(
     }
 }
 
+void ManastormMgr::BroadcastChaoticLink(
+    ManastormRun const& run) const
+{
+    if (!ManastormModuleConfig::IsNativeClientMode())
+    {
+        BroadcastClientState(run);
+        return;
+    }
+
+    uint32 const stacks = run.GetState() != ManastormRunState::StageComplete ? run.GetChaoticLinkStacks() : 0;
+    for (ObjectGuid::LowType memberGuid : run.GetMembers())
+    {
+        Player* member =
+            ObjectAccessor::FindConnectedPlayer(ObjectGuid::Create<HighGuid::Player>(memberGuid));
+        if (!member || !member->GetSession())
+            continue;
+
+        ManastormClientBridge::Instance().SendChaoticLink(member, stacks);
+    }
+}
+
 void ManastormMgr::SyncClientState(
     Player* player)
 {
@@ -4356,6 +4426,133 @@ bool ManastormMgr::IsPlayerInActiveEndlessStage(
         run->GetSegment().MapId &&
         map->GetInstanceId() ==
         run->GetInstanceId();
+}
+
+void ManastormMgr::QueueQueryCallback(QueryCallback&& callback)
+{
+    std::lock_guard<std::mutex> lock(_queryProcessorMutex);
+    _queuedQueries.emplace_back(std::move(callback));
+}
+
+void ManastormMgr::QueueTransactionCallback(TransactionCallback&& callback)
+{
+    std::lock_guard<std::mutex> lock(_transactionProcessorMutex);
+    _queuedTransactions.emplace_back(std::move(callback));
+}
+
+void ManastormMgr::ApplyLoadedMemberGadgetLoadout(
+    uint64 runId,
+    ObjectGuid::LowType guid,
+    PreparedQueryResult loadout)
+{
+    std::unique_lock lock(_runsMutex);
+    auto runItr = _runs.find(runId);
+    if (runItr == _runs.end() || !runItr->second)
+        return;
+
+    ManastormRun* activeRun = runItr->second.get();
+    if (!activeRun->HasMember(guid) ||
+        activeRun->GetState() == ManastormRunState::Failed ||
+        activeRun->GetState() == ManastormRunState::Finished)
+    {
+        return;
+    }
+
+    if (!loadout || activeRun->HasMemberGadgetLoadout(guid))
+        return;
+
+    activeRun->SetMemberGadgetLoadout(
+        guid,
+        ParseGadgetLoadoutResult(loadout));
+}
+
+SpellCastResult ManastormMgr::CheckGadgetCast(
+    Player* player,
+    uint32 spellId,
+    bool isLoadoutGadget)
+{
+    if (!player)
+        return SPELL_FAILED_NOT_HERE;
+
+    ObjectGuid::LowType const guid =
+        player->GetGUID().GetCounter();
+
+    auto resolveValidRunUnlocked =
+        [&](uint64 expectedRunId) -> ManastormRun*
+    {
+        auto indexItr = _memberRunIds.find(guid);
+        if (indexItr == _memberRunIds.end())
+            return nullptr;
+
+        if (expectedRunId && indexItr->second != expectedRunId)
+            return nullptr;
+
+        auto runItr = _runs.find(indexItr->second);
+        if (runItr == _runs.end() || !runItr->second)
+            return nullptr;
+
+        ManastormRun* run = runItr->second.get();
+        if (!run->HasMember(guid) ||
+            (run->GetState() != ManastormRunState::Preparing &&
+             run->GetState() != ManastormRunState::Active &&
+             run->GetState() != ManastormRunState::StageComplete))
+        {
+            return nullptr;
+        }
+
+        if (player->GetMapId() != run->GetSegment().MapId ||
+            player->GetInstanceId() != run->GetInstanceId())
+        {
+            return nullptr;
+        }
+
+        return run;
+    };
+
+    uint64 runId = 0;
+    std::optional<bool> equipped;
+
+    {
+        std::shared_lock lock(_runsMutex);
+        ManastormRun const* run = resolveValidRunUnlocked(0);
+        if (!run)
+            return SPELL_FAILED_NOT_HERE;
+
+        if (!isLoadoutGadget)
+            return SPELL_CAST_OK;
+
+        runId = run->GetRunId();
+        equipped = run->TryIsGadgetEquipped(guid, spellId);
+    }
+
+    if (equipped.has_value())
+        return *equipped ? SPELL_CAST_OK : SPELL_FAILED_NOT_READY;
+
+    auto* loadoutStatement =
+        CharacterDatabase.GetPreparedStatement(
+            CHAR_SEL_MANASTORM_LOADOUT);
+
+    loadoutStatement->SetData(
+        0,
+        guid);
+
+    PreparedQueryResult loadout =
+        CharacterDatabase.Query(loadoutStatement);
+
+    ManastormRun::GadgetSlots const slots =
+        ParseGadgetLoadoutResult(loadout);
+
+    std::unique_lock lock(_runsMutex);
+    ManastormRun* run = resolveValidRunUnlocked(runId);
+    if (!run)
+        return SPELL_FAILED_NOT_HERE;
+
+    if (loadout && !run->HasMemberGadgetLoadout(guid))
+        run->SetMemberGadgetLoadout(guid, slots);
+
+    return run->IsGadgetEquipped(guid, spellId)
+        ? SPELL_CAST_OK
+        : SPELL_FAILED_NOT_READY;
 }
 
 bool ManastormMgr::IsPlayerInUsableEndlessStage(
@@ -5032,6 +5229,9 @@ void ManastormMgr::HandlePlayerDeath(
         return;
     }
 
+    if (run->IsStageCompletionPending())
+        return;
+
     ManastormSegment const& segment =
         run->GetSegment();
 
@@ -5422,6 +5622,428 @@ void ManastormMgr::SpawnStagePortal(
     }
 }
 
+void ManastormMgr::InitializeStageGridPreload(
+    Map* map,
+    ManastormRun& run,
+    GameTele const& entrance)
+{
+    run.ClearStageGridPreload();
+
+    if (!map || !map->IsScriptedPrivateInstance())
+        return;
+
+    if (!map->IsGridLoaded(entrance.position_x, entrance.position_y))
+        map->LoadGrid(entrance.position_x, entrance.position_y);
+
+    if (!map->IsDungeon())
+        return;
+
+    ManastormSegment const& segment = run.GetSegment();
+    uint32 const objectiveEntry = segment.ObjectiveCreatureEntry;
+    bool const includeBalnazzarDisguise =
+        segment.MapId == MANASTORM_MAP_STRATHOLME &&
+        objectiveEntry == NPC_STRATHOLME_BALNAZZAR &&
+        ((segment.SegmentId == SEGMENT_BALNAZZAR_NORMAL &&
+          segment.Difficulty == 0 &&
+          segment.DungeonEncounterId == 478) ||
+         (segment.SegmentId == SEGMENT_BALNAZZAR_ENDGAME &&
+          segment.Difficulty == 2 &&
+          segment.DungeonEncounterId == 2478));
+
+    CellObjectGuidsMap const& mapCells =
+        sObjectMgr->GetMapObjectGuids(map->GetId(), map->GetSpawnMode());
+
+    std::unordered_map<uint32, ManastormRun::GridAnchor> objectiveAnchors;
+    std::unordered_map<uint32, ManastormRun::GridAnchor> populatedAnchors;
+
+    for (auto const& cellPair : mapCells)
+    {
+        CellObjectGuids const& cellGuids = cellPair.second;
+        bool recordedCellAnchor = false;
+
+        for (ObjectGuid::LowType spawnId : cellGuids.creatures)
+        {
+            CreatureData const* data = sObjectMgr->GetCreatureData(spawnId);
+            if (!data)
+                continue;
+
+            if (!IsPositionInStagePreloadScope(map->GetId(), entrance, data->posX, data->posY))
+                continue;
+
+            GridCoord const gridCoord = Acore::ComputeGridCoord(data->posX, data->posY);
+            if (!gridCoord.IsCoordValid())
+                continue;
+
+            uint32 const gridId = gridCoord.GetId();
+            if (!recordedCellAnchor)
+            {
+                populatedAnchors.try_emplace(
+                    gridId,
+                    ManastormRun::GridAnchor{ data->posX, data->posY, gridId });
+                recordedCellAnchor = true;
+            }
+
+            bool const isObjective = objectiveEntry &&
+                (data->id == objectiveEntry ||
+                 data->id2 == objectiveEntry ||
+                 data->id3 == objectiveEntry ||
+                 (includeBalnazzarDisguise && data->id == NPC_STRATHOLME_DATHROHAN));
+
+            if (isObjective)
+            {
+                objectiveAnchors.try_emplace(
+                    gridId,
+                    ManastormRun::GridAnchor{ data->posX, data->posY, gridId });
+            }
+
+            if (!objectiveEntry && recordedCellAnchor)
+                break;
+        }
+
+        if (recordedCellAnchor)
+            continue;
+
+        for (ObjectGuid::LowType spawnId : cellGuids.gameobjects)
+        {
+            GameObjectData const* data = sObjectMgr->GetGameObjectData(spawnId);
+            if (!data)
+                continue;
+
+            if (!IsPositionInStagePreloadScope(map->GetId(), entrance, data->posX, data->posY))
+                continue;
+
+            GridCoord const gridCoord = Acore::ComputeGridCoord(data->posX, data->posY);
+            if (!gridCoord.IsCoordValid())
+                continue;
+
+            uint32 const gridId = gridCoord.GetId();
+            populatedAnchors.try_emplace(
+                gridId,
+                ManastormRun::GridAnchor{ data->posX, data->posY, gridId });
+            break;
+        }
+    }
+
+    for (auto const& pair : objectiveAnchors)
+    {
+        ManastormRun::GridAnchor const& anchor = pair.second;
+        if (!map->IsGridLoaded(anchor.X, anchor.Y))
+            map->LoadGrid(anchor.X, anchor.Y);
+    }
+
+    std::vector<ManastormRun::GridAnchor> remaining;
+    remaining.reserve(populatedAnchors.size());
+    for (auto const& pair : populatedAnchors)
+    {
+        ManastormRun::GridAnchor const& anchor = pair.second;
+        if (!map->IsGridLoaded(anchor.X, anchor.Y))
+            remaining.push_back(anchor);
+    }
+
+    float const entranceX = entrance.position_x;
+    float const entranceY = entrance.position_y;
+    std::sort(
+        remaining.begin(),
+        remaining.end(),
+        [entranceX, entranceY](ManastormRun::GridAnchor const& left, ManastormRun::GridAnchor const& right)
+        {
+            double const leftDx = double(left.X) - double(entranceX);
+            double const leftDy = double(left.Y) - double(entranceY);
+            double const rightDx = double(right.X) - double(entranceX);
+            double const rightDy = double(right.Y) - double(entranceY);
+            double const leftDistSq = (leftDx * leftDx) + (leftDy * leftDy);
+            double const rightDistSq = (rightDx * rightDx) + (rightDy * rightDy);
+            if (leftDistSq != rightDistSq)
+                return leftDistSq < rightDistSq;
+
+            return left.GridId < right.GridId;
+        });
+
+    for (ManastormRun::GridAnchor const& anchor : remaining)
+        run.EnqueuePreloadGrid(anchor);
+}
+
+void ManastormMgr::AdvanceStageGridPreload(ManastormRun& run)
+{
+    if (!run.HasPendingPreloadGrids() || !run.GetInstanceId())
+        return;
+
+    if (run.GetState() != ManastormRunState::Preparing &&
+        run.GetState() != ManastormRunState::Active)
+    {
+        return;
+    }
+
+    ManastormSegment const& segment = run.GetSegment();
+    Map* stageMap = sMapMgr->FindMap(segment.MapId, run.GetInstanceId());
+    if (!stageMap ||
+        !stageMap->IsScriptedPrivateInstance() ||
+        stageMap->GetId() != segment.MapId ||
+        stageMap->GetInstanceId() != run.GetInstanceId())
+    {
+        return;
+    }
+
+    std::size_t loaded = 0;
+    ManastormRun::GridAnchor anchor;
+    while (loaded < STAGE_GRIDS_PER_TICK && run.PopPreloadGrid(anchor))
+    {
+        if (stageMap->IsGridLoaded(anchor.X, anchor.Y))
+            continue;
+
+        stageMap->LoadGrid(anchor.X, anchor.Y);
+        ++loaded;
+    }
+
+    if (!run.HasPendingPreloadGrids() &&
+        run.GetState() == ManastormRunState::Active &&
+        !run.GreedyDemonRolled())
+    {
+        ManastormGreedyDemon::Instance()
+            .TrySpawnForStage(
+                stageMap,
+                run);
+    }
+}
+
+bool ManastormMgr::ActivateStageCreature(
+    Creature* creature,
+    ManastormRun& run)
+{
+    if (!creature ||
+        !creature->IsInWorld() ||
+        !creature->IsAlive() ||
+        creature->IsTrigger() ||
+        creature->IsPet() ||
+        IsPlayerControlledCreature(creature))
+    {
+        return false;
+    }
+
+    ObjectGuid const guid = creature->GetGUID();
+    if (!run.IsStageCreature(guid) || !run.MarkStageCreatureScaled(guid))
+        return false;
+
+    uint32 const nativeMaxHealth = creature->GetMaxHealth();
+    double const healthPct = nativeMaxHealth
+        ? double(creature->GetHealth()) / double(nativeMaxHealth)
+        : 1.0;
+
+    ApplyCreatureHealthScaling(creature, run, healthPct);
+
+    if (!ManastormGreedyDemon::Instance().IsGreedyDemonEntry(creature->GetEntry()) &&
+        !ManastormRewards::Instance().IsTreasureKeeperEntry(creature->GetEntry()))
+    {
+        ManastormAffixEngine::Instance().OnCreatureAdded(creature, run);
+    }
+
+    return true;
+}
+
+void ManastormMgr::AdvanceStageCreatureActivation(ManastormRun& run)
+{
+    if (!run.HasPendingActivationCreatures() ||
+        !run.GetInstanceId() ||
+        run.GetState() != ManastormRunState::Active)
+    {
+        return;
+    }
+
+    ManastormSegment const& segment = run.GetSegment();
+    Map* stageMap = sMapMgr->FindMap(segment.MapId, run.GetInstanceId());
+    if (!stageMap ||
+        !stageMap->IsScriptedPrivateInstance() ||
+        stageMap->GetId() != segment.MapId ||
+        stageMap->GetInstanceId() != run.GetInstanceId())
+    {
+        return;
+    }
+
+    std::size_t activated = 0;
+    ObjectGuid guid;
+    while (activated < STAGE_ACTIVATION_CREATURES_PER_TICK &&
+        run.PopPendingActivationCreature(guid))
+    {
+        if (!run.IsStageCreature(guid) || run.IsStageCreatureScaled(guid))
+            continue;
+
+        Creature* creature = stageMap->GetCreature(guid);
+        if (ActivateStageCreature(creature, run))
+            ++activated;
+    }
+}
+
+void ManastormMgr::ActivateStageCreatureOnDemand(
+    Unit* unit,
+    Map* stageMap,
+    ManastormRun& run)
+{
+    Creature* unitCreature = unit ? unit->ToCreature() : nullptr;
+    if (!unitCreature ||
+        !stageMap ||
+        !unitCreature->IsInWorld() ||
+        !unitCreature->IsAlive() ||
+        unitCreature->GetEntry() == NPC_MANASTORM_HEART ||
+        unitCreature->IsTrigger() ||
+        unitCreature->IsPet() ||
+        IsPlayerControlledCreature(unitCreature) ||
+        unitCreature->FindMap() != stageMap ||
+        !run.IsStageCreature(unitCreature->GetGUID()) ||
+        run.IsStageCreatureScaled(unitCreature->GetGUID()))
+    {
+        return;
+    }
+
+    ActivateStageCreature(unitCreature, run);
+}
+
+bool ManastormMgr::ShouldActivateStageCreatureImmediately(
+    Creature const* creature,
+    Map const* map,
+    ManastormRun const& run) const
+{
+    if (!creature || !map)
+        return false;
+
+    ObjectGuid const objectiveGuid =
+        run.GetObjectiveCreatureGuid();
+
+    if ((!objectiveGuid.IsEmpty() &&
+         creature->GetGUID() == objectiveGuid) ||
+        creature->IsSummon())
+    {
+        return true;
+    }
+
+    float const immediateRange = std::max(
+        STAGE_ACTIVATION_IMMEDIATE_RANGE,
+        map->GetVisibilityRange());
+
+    for (auto const& playerRef : map->GetPlayers())
+    {
+        Player const* stagePlayer = playerRef.GetSource();
+        if (stagePlayer &&
+            stagePlayer->IsInWorld() &&
+            creature->IsWithinDist2d(
+                stagePlayer,
+                immediateRange))
+        {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+void ManastormMgr::ScheduleStageCreatureActivation(
+    Map* map,
+    ManastormRun& run,
+    std::vector<Player const*> const& stageMembers,
+    std::size_t& healthScaledCount)
+{
+    run.ClearPendingActivationCreatures();
+
+    if (!map)
+        return;
+
+    float const immediateRange = std::max(
+        STAGE_ACTIVATION_IMMEDIATE_RANGE,
+        map->GetVisibilityRange());
+
+    std::vector<ObjectGuid> stageCreatures(
+        run.GetStageCreatureGuids().begin(),
+        run.GetStageCreatureGuids().end());
+
+    ObjectGuid const immediateObjectiveGuid =
+        run.GetObjectiveCreatureGuid();
+
+    struct DeferredActivation
+    {
+        ObjectGuid Guid;
+        float DistanceSq = 0.0f;
+    };
+
+    std::vector<DeferredActivation> deferred;
+    deferred.reserve(stageCreatures.size());
+
+    for (ObjectGuid const& guid : stageCreatures)
+    {
+        Creature* creature =
+            map->GetCreature(guid);
+
+        if (!creature ||
+            !creature->IsInWorld() ||
+            !creature->IsAlive() ||
+            creature->IsTrigger() ||
+            creature->IsPet() ||
+            IsPlayerControlledCreature(creature))
+        {
+            continue;
+        }
+
+        bool isImmediate =
+            !immediateObjectiveGuid.IsEmpty() &&
+            guid == immediateObjectiveGuid;
+
+        float nearestDistSq =
+            std::numeric_limits<float>::max();
+
+        if (!isImmediate)
+        {
+            for (Player const* member : stageMembers)
+            {
+                if (!member)
+                    continue;
+
+                float const dx =
+                    creature->GetPositionX() - member->GetPositionX();
+
+                float const dy =
+                    creature->GetPositionY() - member->GetPositionY();
+
+                float const distSq = (dx * dx) + (dy * dy);
+                nearestDistSq = std::min(nearestDistSq, distSq);
+
+                if (creature->IsWithinDist2d(
+                        member,
+                        immediateRange))
+                {
+                    isImmediate = true;
+                    break;
+                }
+            }
+        }
+
+        if (isImmediate)
+        {
+            if (ActivateStageCreature(creature, run))
+                ++healthScaledCount;
+        }
+        else
+        {
+            deferred.push_back(
+                DeferredActivation{
+                    guid,
+                    nearestDistSq});
+        }
+    }
+
+    std::sort(
+        deferred.begin(),
+        deferred.end(),
+        [](DeferredActivation const& left,
+           DeferredActivation const& right)
+        {
+            if (left.DistanceSq != right.DistanceSq)
+                return left.DistanceSq < right.DistanceSq;
+
+            return left.Guid < right.Guid;
+        });
+
+    for (DeferredActivation const& entry : deferred)
+        run.EnqueuePendingActivationCreature(entry.Guid);
+}
+
 bool ManastormMgr::PrepareStage(
     Player* player,
     ManastormRun& run,
@@ -5635,6 +6257,9 @@ bool ManastormMgr::PrepareStage(
         std::unique_lock lock(_runsMutex);
         _stageRunIds[MakeStageKey(segment.MapId, instanceId)] = run.GetRunId();
     }
+
+    run.ClearStageGridPreload();
+    run.ClearStageActivationState();
 
     for (Player* member :
         connected)
@@ -6251,42 +6876,6 @@ ManastormRun* ManastormMgr::StartRun(
         auto const bestItr = memberBestDepths.find(guid);
         uint32 const memberBestDepth = bestItr != memberBestDepths.end() ? bestItr->second : 0;
         run->SetMemberXPBaseline(guid, memberBestDepth, member->GetLevel());
-
-        ManastormRun::GadgetSlots slots{};
-        auto* loadoutStatement =
-            CharacterDatabase.GetPreparedStatement(
-                CHAR_SEL_MANASTORM_LOADOUT);
-
-        loadoutStatement->SetData(
-            0,
-            guid);
-
-        PreparedQueryResult loadout =
-            CharacterDatabase.Query(
-                loadoutStatement);
-
-        if (loadout)
-        {
-            do
-            {
-                Field* fields =
-                    loadout->Fetch();
-
-                uint8 const slot =
-                    fields[0].Get<uint8>();
-
-                if (slot < slots.size())
-                {
-                    slots[slot] =
-                        fields[1].Get<uint32>();
-                }
-            }
-            while (loadout->NextRow());
-        }
-
-        run->SetMemberGadgetLoadout(
-            guid,
-            slots);
     }
     run->SetEndgame(endgame);
 
@@ -6310,8 +6899,30 @@ ManastormRun* ManastormMgr::StartRun(
     for (ObjectGuid::LowType guid : runPtr->GetMembers())
     {
         if (Player* member = ObjectAccessor::FindConnectedPlayer(ObjectGuid::Create<HighGuid::Player>(guid)))
+        {
             _originalDifficulties.emplace(guid,
                 ManastormDifficultySettings{member->GetDungeonDifficulty(), member->GetRaidDifficulty()});
+        }
+
+        auto* loadoutStatement =
+            CharacterDatabase.GetPreparedStatement(
+                CHAR_SEL_MANASTORM_LOADOUT);
+
+        loadoutStatement->SetData(
+            0,
+            guid);
+
+        QueueQueryCallback(
+            CharacterDatabase.AsyncQuery(loadoutStatement)
+                .WithPreparedCallback(
+                    [runId, guid](PreparedQueryResult loadout)
+                    {
+                        ManastormMgr::Instance()
+                            .ApplyLoadedMemberGadgetLoadout(
+                                runId,
+                                guid,
+                                std::move(loadout));
+                    }));
     }
 
     if (!PrepareStage(player, *runPtr, error))
@@ -6525,7 +7136,10 @@ bool ManastormMgr::OnPlayerEnterMap(Map* map, Player* player)
         auto const recovery = run->StageRecoveries.find(player->GetGUID().GetCounter());
         if (recovery != run->StageRecoveries.end() &&
             recovery->second.DestinationInstanceId == run->GetInstanceId())
+        {
             player->RemoveAllSpellCooldown();
+            ResetAscensionRunemasterEchoesCooldown(player);
+        }
         else
             for (auto const& gadget : Ascension::Manastorm::Gadgets)
                 if (!gadget.passive && player->HasSpell(gadget.spell) &&
@@ -6549,6 +7163,8 @@ bool ManastormMgr::OnPlayerEnterMap(Map* map, Player* player)
             return true;
         if (!run->EntranceInitialized())
         {
+            InitializeStageGridPreload(map, *run, *entrance);
+
             std::string bootstrapError;
 
             if (!RestorePrivateRouteCreatures(map, *run, bootstrapError) || !BootstrapSpecialEncounter(
@@ -6668,6 +7284,7 @@ bool ManastormMgr::OnPlayerEnterMap(Map* map, Player* player)
         ManastormVoiceOfMillhouse::OnStageActivated(
             *run);
 
+        std::vector<Player const*> stageMembers;
         for (auto guid : run->GetMembers())
         {
             if (Player* member =
@@ -6682,6 +7299,7 @@ bool ManastormMgr::OnPlayerEnterMap(Map* map, Player* player)
                     member->GetInstanceId() ==
                         map->GetInstanceId())
                 {
+                    stageMembers.push_back(member);
                     ManastormAffixEngine::Instance()
                         .ApplyActivePlayerAffixes(
                             member,
@@ -6692,64 +7310,11 @@ bool ManastormMgr::OnPlayerEnterMap(Map* map, Player* player)
 
         std::size_t healthScaledCount = 0;
 
-        for (ObjectGuid const& guid :
-            run->GetStageCreatureGuids())
-        {
-            Creature* creature =
-                ObjectAccessor::GetCreature(
-                    *player,
-                    guid);
-
-            if (!creature ||
-                !creature->IsAlive() ||
-                creature->IsTrigger() ||
-                creature->IsPet() ||
-                IsPlayerControlledCreature(creature))
-            {
-                continue;
-            }
-
-            uint32 const nativeMaxHealth =
-                creature->GetMaxHealth();
-
-            double const healthPct =
-                nativeMaxHealth
-                ? double(creature->GetHealth()) /
-                double(nativeMaxHealth)
-                : 1.0;
-
-            ApplyCreatureHealthScaling(
-                creature,
-                *run,
-                healthPct);
-
-            ++healthScaledCount;
-        }
-
-        // Affix ownership may have been decided while PREPARING, but marker
-        // auras are deliberately dormant until the safety bubble collapses.
-        // Replay creature initialization now to activate the already-selected
-        // affixes without changing their deterministic ownership rolls.
-        for (ObjectGuid const& guid :
-            run->GetStageCreatureGuids())
-        {
-            Creature* creature =
-                ObjectAccessor::GetCreature(
-                    *player,
-                    guid);
-
-            if (!creature ||
-                !creature->IsInWorld() ||
-                !creature->IsAlive())
-            {
-                continue;
-            }
-
-            ManastormAffixEngine::Instance()
-                .OnCreatureAdded(
-                    creature,
-                    *run);
-        }
+        ScheduleStageCreatureActivation(
+            map,
+            *run,
+            stageMembers,
+            healthScaledCount);
 
         //
         // Ensure the exact objective boss has the real recovered
@@ -6795,17 +7360,15 @@ bool ManastormMgr::OnPlayerEnterMap(Map* map, Player* player)
             }
         }
 
-        // Greedy Demon is selected once when the disposable stage becomes
-        // active. Spawning after the PREPARING-affix replay guarantees the
-        // special creature can never inherit ordinary stage affixes.
-        ManastormGreedyDemon::Instance()
-            .TrySpawnForStage(
-                map,
-                *run);
-
-        SendClientState(
-            player,
-            run);
+        // Greedy Demon is selected once after stage grid preloading completes so
+        // non-link candidate anchors exist across all stage grids.
+        if (!run->HasPendingPreloadGrids())
+        {
+            ManastormGreedyDemon::Instance()
+                .TrySpawnForStage(
+                    map,
+                    *run);
+        }
 
         LOG_INFO(
             LOG_FILTER,
@@ -6831,10 +7394,6 @@ bool ManastormMgr::OnPlayerEnterMap(Map* map, Player* player)
 
         player->SendSystemMessage(
             "Manastorm: stage ACTIVE. Instance transport succeeded.");
-
-        SendClientState(
-            player,
-            run);
     }
     SendClientState(player, run);
     if (run->GetState() == ManastormRunState::StageComplete)
@@ -6887,8 +7446,11 @@ void ManastormMgr::OnPlayerLevelChanged(
 
     std::size_t rescaledCount = 0;
 
-    for (ObjectGuid const& guid :
-        run->GetStageCreatureGuids())
+    std::vector<ObjectGuid> stageCreatures(
+        run->GetStageCreatureGuids().begin(),
+        run->GetStageCreatureGuids().end());
+
+    for (ObjectGuid const& guid : stageCreatures)
     {
         Creature* creature =
             ObjectAccessor::GetCreature(
@@ -6896,6 +7458,7 @@ void ManastormMgr::OnPlayerLevelChanged(
                 guid);
 
         if (!creature ||
+            !creature->IsInWorld() ||
             !creature->IsAlive() ||
             creature->IsTrigger() ||
             creature->IsPet() ||
@@ -6943,7 +7506,10 @@ void ManastormMgr::OnPlayerLevelChanged(
         //
         // Explicitly change the creature's runtime level.
         //
-        creature->SelectLevel(false);
+        uint32 const playerDamageReqMaxHealth =
+            creature->HasTakenPlayerDamage() ? oldMaxHealth : 0;
+
+        creature->SelectLevel(false, playerDamageReqMaxHealth == 0);
 
         // Creature::SelectLevel() rebuilds the level-dependent HP, mana,
         // AP and base weapon damage, but normal Creature::UpdateEntry()
@@ -6973,10 +7539,21 @@ void ManastormMgr::OnPlayerLevelChanged(
         creature->UpdateAttackPowerAndDamage(false);
         creature->UpdateAttackPowerAndDamage(true);
 
+        bool const newlyScaled =
+            run->MarkStageCreatureScaled(guid);
+
         ApplyCreatureHealthScaling(
             creature,
             *run,
-            healthPct);
+            healthPct,
+            playerDamageReqMaxHealth);
+
+        if (newlyScaled &&
+            !ManastormGreedyDemon::Instance().IsGreedyDemonEntry(creature->GetEntry()) &&
+            !ManastormRewards::Instance().IsTreasureKeeperEntry(creature->GetEntry()))
+        {
+            ManastormAffixEngine::Instance().OnCreatureAdded(creature, *run);
+        }
 
         uint32 const newMaxMana =
             creature->GetMaxPower(
@@ -7045,7 +7622,8 @@ void ManastormMgr::OnPlayerGiveXP(
     Player* player,
     uint32& amount,
     Unit* victim,
-    uint8 /*xpSource*/)
+    uint8 /*xpSource*/,
+    double groupAverageLevel)
 {
     if (!player ||
         !victim ||
@@ -7152,6 +7730,8 @@ void ManastormMgr::OnPlayerGiveXP(
         ManastormModuleConfig::ExperienceRate() *
         ManastormExperienceFormula::RaidSizeFactor(memberCount) *
         ManastormExperienceFormula::LevelGapFactor(player->GetLevel(), highestLevel, maxLevel) *
+        ManastormExperienceFormula::KillGroupLevelShareCap(
+            run->IsGroupRun(), player->GetLevel(), groupAverageLevel) *
         ManastormExperienceFormula::CombatContributionFactor(
             memberCount,
             run->GetMemberDamageDealt(playerGuid),
@@ -7264,10 +7844,14 @@ void ManastormMgr::OnCreatureSelectLevel(
 void ManastormMgr::ApplyCreatureHealthScaling(
     Creature* creature,
     ManastormRun& run,
-    double healthPct)
+    double healthPct,
+    uint32 playerDamageReqMaxHealth)
 {
     if (!creature)
         return;
+
+    uint32 const previousMaxHealth =
+        creature->GetMaxHealth();
 
     uint32 normalizedMaxHealth =
         creature->GetMaxHealth();
@@ -7403,10 +7987,12 @@ void ManastormMgr::ApplyCreatureHealthScaling(
     // creature scaled below half of it could never be credited to a player,
     // so its corpse got no loot owner.
     //
-    if (!creature->IsInCombat())
-    {
+    if (playerDamageReqMaxHealth)
+        creature->RescalePlayerDamageReq(playerDamageReqMaxHealth);
+    else if (!creature->IsInCombat())
         creature->ResetPlayerDamageReq();
-    }
+    else if (finalMaxHealth < previousMaxHealth)
+        creature->RescalePlayerDamageReq(previousMaxHealth);
 }
 
 void ManastormMgr::ApplyChaoticLinkBossHealth(
@@ -7473,7 +8059,7 @@ void ManastormMgr::ApplyChaoticLinkBossHealth(
     boss->SetHealth(
         finalHealth);
 
-    LOG_INFO(
+    LOG_DEBUG(
         LOG_FILTER,
         "Manastorm run {} recalculated Chaotic Link boss HP: "
         "guid={} stacks={} baseEndlessMax={} finalMax={} "
@@ -7576,14 +8162,23 @@ bool ManastormMgr::SpawnHeartProjectile(
         }
     }
 
-    projectileCaster->CastSpell(
-        destination.GetPositionX(),
-        destination.GetPositionY(),
-        destination.GetPositionZ() - HEART_LANDING_DEPTH,
-        SPELL_MANASTORM_HEART_PROJECTILE,
-        true);
+    projectileCaster->m_Events.AddEventAtOffset(
+        [projectileCaster, persistentLauncher, destination]()
+        {
+            if (!projectileCaster->IsInWorld())
+                return;
+            if (!persistentLauncher && !projectileCaster->IsAlive())
+                return;
+            projectileCaster->CastSpell(
+                destination.GetPositionX(),
+                destination.GetPositionY(),
+                destination.GetPositionZ() - HEART_LANDING_DEPTH,
+                SPELL_MANASTORM_HEART_PROJECTILE,
+                true);
+        },
+        1ms);
 
-    LOG_INFO(
+    LOG_DEBUG(
         LOG_FILTER,
         "Manastorm run {} launched Manastorm Heart projectile from "
         "creature entry={} guid={} toward ({}, {}, {}).",
@@ -7650,7 +8245,7 @@ bool ManastormMgr::IsPlayerProtectedDuringTransition(Player const* player) const
     if (!run)
         return false;
 
-    if (run->GetState() == ManastormRunState::StageComplete &&
+    if ((run->GetState() == ManastormRunState::StageComplete || run->IsStageCompletionPending()) &&
         map->GetId() == run->GetSegment().MapId && map->GetInstanceId() == run->GetInstanceId())
         return true;
 
@@ -7693,6 +8288,36 @@ void ManastormMgr::OnHeal(Unit* healer, Unit* receiver, uint32 gain)
         ManastormExperienceFormula::CombatHealthBasisPoints(gain, targetPlayer->GetMaxHealth()));
 }
 
+void ManastormMgr::OnBeforeDealDamage(
+    Unit* attacker,
+    Unit* victim)
+{
+    Map* stageMap = victim ? victim->FindMap() : nullptr;
+    if (!stageMap && attacker)
+        stageMap = attacker->FindMap();
+
+    if (!stageMap ||
+        !stageMap->IsScriptedPrivateInstance() ||
+        !stageMap->GetInstanceId())
+    {
+        return;
+    }
+
+    ManastormRun* stageRun =
+        GetRunForStage(
+            stageMap->GetId(),
+            stageMap->GetInstanceId());
+
+    if (!stageRun ||
+        stageRun->GetState() != ManastormRunState::Active)
+    {
+        return;
+    }
+
+    ActivateStageCreatureOnDemand(victim, stageMap, *stageRun);
+    ActivateStageCreatureOnDemand(attacker, stageMap, *stageRun);
+}
+
 void ManastormMgr::OnDamage(
     Unit* attacker,
     Unit* victim,
@@ -7717,6 +8342,12 @@ void ManastormMgr::OnDamage(
     ManastormRun* stageRun = GetRunForStage(stageMap->GetId(), stageMap->GetInstanceId());
     if (!stageRun)
         return;
+
+    if (stageRun->GetState() == ManastormRunState::Active)
+    {
+        ActivateStageCreatureOnDemand(victim, stageMap, *stageRun);
+        ActivateStageCreatureOnDemand(attacker, stageMap, *stageRun);
+    }
 
     if (Player const* victimPlayer = victim->ToPlayer();
         victimPlayer && attacker && attacker != victim &&
@@ -7970,6 +8601,9 @@ void ManastormMgr::OnDamage(
         return;
     }
 
+    if (!run->IsStageCreatureScaled(creature->GetGUID()))
+        ActivateStageCreature(creature, *run);
+
     uint32 const currentHealth =
         creature->GetHealth();
 
@@ -8039,12 +8673,13 @@ void ManastormMgr::OnDamage(
             {
                 if (SpawnHeartProjectile(
                     creature,
-                    *run))
+                    *run,
+                    true))
                 {
                     run->MarkBossHeartThreshold(
                         threshold);
 
-                    LOG_INFO(
+                    LOG_DEBUG(
                         LOG_FILTER,
                         "Manastorm run {} objective boss crossed {}% HP "
                         "and launched a Manastorm Heart.",
@@ -8317,12 +8952,17 @@ void ManastormMgr::OnCreatureAddWorld(Creature* creature)
             creature->GetGUID(),
             HEART_PICKUP_ARM_DELAY_MS);
 
+        creature->SetReactState(REACT_PASSIVE);
+        auto* heartAI = new NullCreatureAI(creature);
+        if (!creature->AIM_Initialize(heartAI))
+            delete heartAI;
+
         creature->CastSpell(
             creature,
             SPELL_MANASTORM_HEART_VISUAL,
             true);
 
-        LOG_INFO(
+        LOG_DEBUG(
             LOG_FILTER,
             "Manastorm run {} activated Manastorm Heart visual: "
             "heartGuid={} level={} map={} instance={}.",
@@ -8403,7 +9043,10 @@ void ManastormMgr::OnCreatureAddWorld(Creature* creature)
         }
 
         if (run->GetState() ==
-            ManastormRunState::Active)
+                ManastormRunState::Active &&
+            creature->IsAlive() &&
+            run->MarkStageCreatureScaled(
+                creature->GetGUID()))
         {
             ApplyCreatureHealthScaling(
                 creature,
@@ -8485,7 +9128,10 @@ void ManastormMgr::OnCreatureAddWorld(Creature* creature)
         }
 
         if (run->GetState() ==
-            ManastormRunState::Active)
+                ManastormRunState::Active &&
+            creature->IsAlive() &&
+            run->MarkStageCreatureScaled(
+                creature->GetGUID()))
         {
             ApplyCreatureHealthScaling(
                 creature,
@@ -8677,22 +9323,37 @@ void ManastormMgr::OnCreatureAddWorld(Creature* creature)
         }
         if (newlyRegistered &&
             run->GetState() ==
-            ManastormRunState::Active)
+                ManastormRunState::Active &&
+            creature->IsAlive())
         {
-            uint32 const nativeMaxHealth =
-                creature->GetMaxHealth();
+            if (ShouldActivateStageCreatureImmediately(
+                    creature,
+                    map,
+                    *run))
+            {
+                if (run->MarkStageCreatureScaled(guid))
+                {
+                    uint32 const nativeMaxHealth =
+                        creature->GetMaxHealth();
 
-            double const healthPct =
-                nativeMaxHealth
-                ? double(
-                    creature->GetHealth()) /
-                double(nativeMaxHealth)
-                : 1.0;
+                    double const healthPct =
+                        nativeMaxHealth
+                        ? double(
+                            creature->GetHealth()) /
+                        double(nativeMaxHealth)
+                        : 1.0;
 
-            ApplyCreatureHealthScaling(
-                creature,
-                *run,
-                healthPct);
+                    ApplyCreatureHealthScaling(
+                        creature,
+                        *run,
+                        healthPct);
+                }
+            }
+            else
+            {
+                run->EnqueuePendingActivationCreature(guid);
+                return;
+            }
         }
     }
 
@@ -8789,7 +9450,8 @@ void ManastormMgr::OnCreatureRemoveWorld(Creature* creature)
         creature->GetGUID());
 
     if (run->GetState() ==
-        ManastormRunState::StageComplete)
+        ManastormRunState::StageComplete ||
+        run->IsStageCompletionPending())
     {
         return;
     }
@@ -8974,24 +9636,14 @@ uint32 ManastormMgr::ScaleCreatureDamage(
 
 void ManastormMgr::OnUnitEnterCombat(
     Unit* unit,
-    Unit* /*victim*/)
+    Unit* victim)
 {
-    if (!unit)
-        return;
-
-    Creature* creature =
-        unit->ToCreature();
-
-    if (!creature ||
-        !creature->IsAlive())
-    {
-        return;
-    }
-
-    Map* map =
-        creature->GetMap();
+    Map* map = unit ? unit->FindMap() : nullptr;
+    if (!map && victim)
+        map = victim->FindMap();
 
     if (!map ||
+        !map->IsScriptedPrivateInstance() ||
         !map->GetInstanceId())
     {
         return;
@@ -9005,6 +9657,19 @@ void ManastormMgr::OnUnitEnterCombat(
     if (!run ||
         run->GetState() !=
             ManastormRunState::Active)
+    {
+        return;
+    }
+
+    ActivateStageCreatureOnDemand(unit, map, *run);
+    ActivateStageCreatureOnDemand(victim, map, *run);
+
+    Creature* creature =
+        unit ? unit->ToCreature() : nullptr;
+
+    if (!creature ||
+        !creature->IsAlive() ||
+        creature->GetMap() != map)
     {
         return;
     }
@@ -9123,6 +9788,9 @@ void ManastormMgr::OnUnitDeath(
     {
         return;
     }
+
+    if (run->IsStageCompletionPending())
+        return;
 
     if (run->IsStageCreature(creature->GetGUID()))
         run->IncrementStageKillCount();
@@ -9325,7 +9993,7 @@ void ManastormMgr::OnUnitDeath(
                 healthPct);
         }
 
-        LOG_INFO(
+        LOG_DEBUG(
             LOG_FILTER,
             "Manastorm run {} broke one Chaotic Link: "
             "segment={} killedEntry={} spawnId={} "
@@ -9338,7 +10006,7 @@ void ManastormMgr::OnUnitDeath(
             uint32(newStacks),
             run->GetUnusedChaoticLinkSpawnCount());
 
-        BroadcastClientState(
+        BroadcastChaoticLink(
             *run);
 
         //
@@ -9366,47 +10034,96 @@ void ManastormMgr::OnUnitDeath(
     }
 
     //
- // The objective boss is dead.
- //
- // Persist progression BEFORE allowing the stage
- // transition. The next-stage generator may need the
- // newly queued or newly completed unlock immediately.
- //
-    std::vector<ManastormProgressionToastEvent>
-        progressionToasts;
+    // The objective boss is dead.
+    //
+    // Persist progression BEFORE allowing the stage transition so the
+    // next-stage generator sees newly completed or queued unlocks.
+    //
+    uint64 const runId = run->GetRunId();
+    uint32 const completedDepth = run->GetDepth();
+    uint32 const segmentId = segment.SegmentId;
+    uint32 const mapId = segment.MapId;
+    uint32 const instanceId = run->GetInstanceId();
+    uint32 const objectiveEntry = segment.ObjectiveCreatureEntry;
+    Position const portalPos = creature->GetPosition();
+
+    run->SetStageCompletionPending(true);
 
     std::string progressionError;
-
-    if (!ManastormProgression::RecordStageCompletion(
+    if (!ManastormProgression::CommitStageCompletion(
         *run,
-        progressionToasts,
+        [this, runId, completedDepth, segmentId, mapId, instanceId, objectiveEntry, objectiveGuid, portalPos](
+            bool success, std::vector<ManastormProgressionToastEvent> const& progressionToasts)
+        {
+            CompleteStageAfterCommit(
+                runId,
+                completedDepth,
+                segmentId,
+                mapId,
+                instanceId,
+                objectiveEntry,
+                objectiveGuid,
+                portalPos,
+                success,
+                progressionToasts);
+        },
         progressionError))
     {
+        run->SetStageCompletionPending(false);
+
         LOG_ERROR(
             LOG_FILTER,
             "Manastorm run {} could not persist "
             "progression after completing depth {}: {}",
-            run->GetRunId(),
-            run->GetDepth(),
+            runId,
+            completedDepth,
             progressionError);
 
         FailRun(
             *run,
             "Progression persistence failed.");
+    }
+}
+
+void ManastormMgr::CompleteStageAfterCommit(
+    uint64 runId,
+    uint32 completedDepth,
+    uint32 segmentId,
+    uint32 mapId,
+    uint32 instanceId,
+    uint32 objectiveEntry,
+    ObjectGuid objectiveGuid,
+    Position portalPos,
+    bool success,
+    std::vector<ManastormProgressionToastEvent> const& progressionToasts)
+{
+    if (!success)
+    {
+        LOG_ERROR(
+            LOG_FILTER,
+            "Manastorm run {} could not persist "
+            "progression after completing depth {}: "
+            "Unable to commit shared Manastorm progression and rewards.",
+            runId,
+            completedDepth);
+
+        if (ManastormRun* activeRun = FindRunById(runId))
+        {
+            if (activeRun->GetState() == ManastormRunState::Active &&
+                activeRun->IsStageCompletionPending() &&
+                activeRun->GetDepth() == completedDepth &&
+                activeRun->GetInstanceId() == instanceId)
+            {
+                activeRun->SetStageCompletionPending(false);
+                FailRun(
+                    *activeRun,
+                    "Progression persistence failed.");
+            }
+        }
 
         return;
     }
 
-    run->AdvanceMemberPersonalDepths();
-
-    //
-// Progression persistence succeeded.
-//
-// Now present every unlock event generated by
-// this stage completion.
-//
-// There can deliberately be more than one.
-//
     for (ManastormProgressionToastEvent const& toast :
         progressionToasts)
     {
@@ -9424,32 +10141,48 @@ void ManastormMgr::OnUnitDeath(
             toast.MessageId);
     }
 
+    ManastormRun* activeRun = FindRunById(runId);
+    if (!activeRun ||
+        activeRun->GetState() != ManastormRunState::Active ||
+        !activeRun->IsStageCompletionPending() ||
+        activeRun->GetDepth() != completedDepth ||
+        activeRun->GetInstanceId() != instanceId)
+    {
+        return;
+    }
+
+    activeRun->SetStageCompletionPending(false);
+    activeRun->AdvanceMemberPersonalDepths();
+
     //
     // Objective is dead: clear the Skull marker before transitioning.
     //
     SetEndlessObjectiveSkull(
-        *run,
+        *activeRun,
         ObjectGuid::Empty);
 
-    run->SetState(
+    activeRun->SetState(
         ManastormRunState::StageComplete);
 
-    for (ObjectGuid::LowType guid : run->GetMembers())
-        if (Player* member = ObjectAccessor::FindConnectedPlayer(ObjectGuid::Create<HighGuid::Player>(guid)))
-            if (member->FindMap() == map)
-                ClearStageDebuffs(member);
+    if (Map* map = sMapMgr->FindMap(mapId, instanceId))
+    {
+        for (ObjectGuid::LowType guid : activeRun->GetMembers())
+            if (Player* member = ObjectAccessor::FindConnectedPlayer(ObjectGuid::Create<HighGuid::Player>(guid)))
+                if (member->FindMap() == map)
+                    ClearStageDebuffs(member);
 
-    // Spawn the recovered Ascension presentation at the dead objective:
-    //
-    //     80910 invisible controller
-    //       + 93305 Manastorm Portal Effect
-    //
-    // A player may interact with it to advance immediately. If nobody does,
-    // the existing five-second automatic transition remains the fallback.
-    SpawnStagePortal(
-        map,
-        *run,
-        creature->GetPosition());
+        // Spawn the recovered Ascension presentation at the dead objective:
+        //
+        //     80910 invisible controller
+        //       + 93305 Manastorm Portal Effect
+        //
+        // A player may interact with it to advance immediately. If nobody does,
+        // the existing five-second automatic transition remains the fallback.
+        SpawnStagePortal(
+            map,
+            *activeRun,
+            portalPos);
+    }
 
     //
     // One recovered BossKill/portal line is chosen for this completion.
@@ -9457,48 +10190,48 @@ void ManastormMgr::OnUnitDeath(
     // they cannot precede the actual portal summon above.
     //
     ManastormVoiceOfMillhouse::OnObjectiveComplete(
-        *run);
+        *activeRun);
 
     ManastormClientBridge::Instance()
-        .BroadcastStageCompleted(*run);
+        .BroadcastStageCompleted(*activeRun);
 
     _transitionTimers[
-        run->GetRunId()] =
+        activeRun->GetRunId()] =
         STAGE_TRANSITION_DELAY_MS;
 
-        BroadcastClientState(
-            *run);
+    BroadcastClientState(
+        *activeRun);
 
-        LOG_INFO(
-            LOG_FILTER,
-            "Manastorm objective complete: run={} depth={} segment={} "
-            "map={} instance={} entry={} guid={}. "
-            "Transition scheduled in {} ms.",
-            run->GetRunId(),
-            run->GetDepth(),
-            segment.SegmentId,
-            segment.MapId,
-            run->GetInstanceId(),
-            segment.ObjectiveCreatureEntry,
-            objectiveGuid.GetRawValue(),
-            STAGE_TRANSITION_DELAY_MS);
+    LOG_INFO(
+        LOG_FILTER,
+        "Manastorm objective complete: run={} depth={} segment={} "
+        "map={} instance={} entry={} guid={}. "
+        "Transition scheduled in {} ms.",
+        runId,
+        completedDepth,
+        segmentId,
+        mapId,
+        instanceId,
+        objectiveEntry,
+        objectiveGuid.GetRawValue(),
+        STAGE_TRANSITION_DELAY_MS);
 
-        for (ObjectGuid::LowType memberGuid :
-        run->GetMembers())
+    for (ObjectGuid::LowType memberGuid :
+        activeRun->GetMembers())
+    {
+        Player* member =
+            ObjectAccessor::FindConnectedPlayer(
+                ObjectGuid::Create<HighGuid::Player>(
+                    memberGuid));
+
+        if (member)
         {
-            Player* member =
-                ObjectAccessor::FindConnectedPlayer(
-                    ObjectGuid::Create<HighGuid::Player>(
-                        memberGuid));
-
-            if (member)
-            {
-                member->SendSystemMessage(
-                    "Manastorm: objective complete. "
-                    "Use the portal to continue now, or the next depth "
-                    "will begin automatically in 5 seconds.");
-            }
+            member->SendSystemMessage(
+                "Manastorm: objective complete. "
+                "Use the portal to continue now, or the next depth "
+                "will begin automatically in 5 seconds.");
         }
+    }
 }
 
 bool ManastormMgr::UseStagePortal(
@@ -10170,7 +10903,7 @@ void ManastormMgr::UpdateHeartPickups(uint32 diff)
                 SPELL_MANASTORM_HEART_HEALING,
                 true);
 
-            LOG_INFO(
+            LOG_DEBUG(
                 LOG_FILTER,
                 "Manastorm run {} player {} consumed Manastorm Heart {}.",
                 run.GetRunId(),
@@ -10179,13 +10912,44 @@ void ManastormMgr::UpdateHeartPickups(uint32 diff)
 
             itr = activeHearts.erase(itr);
 
+            Creature* launcher = nullptr;
+            if (TempSummon* summon = heart->ToTempSummon())
+                if (Unit* owner = summon->GetSummonerUnit())
+                    if (Creature* ownerCreature = owner->ToCreature())
+                        if (ownerCreature->GetEntry() == WORLD_TRIGGER && ownerCreature->ToTempSummon())
+                            launcher = ownerCreature;
+
             heart->DespawnOrUnsummon();
+            if (launcher && launcher->IsInWorld())
+                launcher->DespawnOrUnsummon();
         }
     }
 }
 
 void ManastormMgr::Update(uint32 diff)
 {
+    std::vector<QueryCallback> readyCallbacks;
+    {
+        std::lock_guard<std::mutex> lock(_queryProcessorMutex);
+        readyCallbacks.swap(_queuedQueries);
+    }
+
+    for (QueryCallback& callback : readyCallbacks)
+        _queryProcessor.AddCallback(std::move(callback));
+
+    _queryProcessor.ProcessReadyCallbacks();
+
+    std::vector<TransactionCallback> readyTransactions;
+    {
+        std::lock_guard<std::mutex> lock(_transactionProcessorMutex);
+        readyTransactions.swap(_queuedTransactions);
+    }
+
+    for (TransactionCallback& callback : readyTransactions)
+        _transactionProcessor.AddCallback(std::move(callback));
+
+    _transactionProcessor.ProcessReadyCallbacks();
+
     std::vector<uint64> activeRunIds;
     if (_activeRunCount.load(std::memory_order_relaxed))
     {
@@ -10202,9 +10966,18 @@ void ManastormMgr::Update(uint32 diff)
     for (uint64 runId : activeRunIds)
     {
         ManastormRun* run = FindRunById(runId);
+        if (!run)
+            continue;
 
-        if (!run ||
-            run->GetState() !=
+        if (run->GetState() == ManastormRunState::Preparing ||
+            run->GetState() == ManastormRunState::Active)
+        {
+            AdvanceStageGridPreload(*run);
+            if (run->GetState() == ManastormRunState::Active)
+                AdvanceStageCreatureActivation(*run);
+        }
+
+        if (run->GetState() !=
                 ManastormRunState::Preparing ||
             run->CanStartWithMissingMembers())
         {
@@ -10528,9 +11301,9 @@ bool ManastormMgr::LeaveRunMember(ManastormRun& run, Player* player, bool return
 
     _manastormPotionCharges.erase(guid);
     ClearRunUtilityAuras(player);
-    run.RemoveMember(guid);
     {
         std::unique_lock lock(_runsMutex);
+        run.RemoveMember(guid);
         _memberRunIds.erase(guid);
         RefreshRunCountersUnlocked();
     }

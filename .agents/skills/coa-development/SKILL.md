@@ -36,8 +36,10 @@ the reference that holds this repository's procedure. Creating or editing this s
 | Issue queue, topic batch, triage table, resuming a batch | [issue-queue](references/issue-queue.md) and [batch-scheduling](references/batch-scheduling.md) |
 | Gameplay scenario design or runtime validation | [gameplay-test](references/gameplay-test.md) |
 | Expected behavior, missing values, Ascension facts | [sources](references/sources.md), [knowledge-mcp](references/knowledge-mcp.md) |
+| Conformance rerun printed by the source stage | `docs/coa/class-conformance.md` 14.5, `apps/coa-gameplay-test/conformance/README.md` |
 | PR title and description | [pr-description](references/pr-description.md) |
 | Linux slot servers, Ghost e2e tests, client-visible symptoms | [guide-tooling](references/guide-tooling.md) |
+| A change that replaces the server's Spell.dbc | "When Spell.dbc changes" below |
 
 ## Seed new worktrees from main
 
@@ -89,6 +91,25 @@ deployment stay with the user.
   not install to the test server, or when the test config's world or characters database is
   not on the test MySQL port. Report the refusal; do not work around it.
 - It leaves the automated gameplay setup (`verify*.json`, `etc/modules/`) and `manual/` alone.
+
+## When Spell.dbc changes
+
+The optional pet spell patch (`patch-ZZZZ.MPQ`, from `modules/mod-coa-pet-battles`) is a full copy of the server's
+`data/dbc/Spell.dbc` with the generated pet ability spells appended, and its marker spell names that file's sha256.
+Any change that replaces the server's Spell.dbc (a CoA client update, a realm release, a DBC patch) makes it stale:
+the server logs `Pet ability spells disabled: ... regenerate the pet spells`, everyone sees the borrowed spell names
+again, and players with the old patch are told it is out of date. Battles and allies keep working.
+
+After such a change, in the module repository (`client/README.md` has the details):
+
+1. Regenerate the spells into a new module update:
+   `tools/pet_data/pet_spells.py sql --defaults-file <mysql cnf> --dbc <server data>/dbc
+   --out data/sql/db-world/rev_<date>_NN_coa_pet_ability_spells.sql`. Existing ids stay, new ones are appended.
+2. Repackage the patch from that SQL: `tools/pet_data/package_pet_spells.py --base-dbc <server data>/dbc/Spell.dbc
+   --sql <new file> --output patch-ZZZZ.MPQ`. The name must still sort after every CoA patch in the client's `Data/`
+   (today `patch-ZZZLFG.MPQ`); rename it if a later CoA patch would load after it.
+3. Publish the new patch with the release. Patched players also need the current
+   `client/AddOns/wotlk_petbattle/Battle.lua`, which answers the server's patch check.
 
 ## Before starting a build
 

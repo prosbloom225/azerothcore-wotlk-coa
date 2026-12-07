@@ -2,7 +2,7 @@
  * Flex items: on every scheduled Molten Core boss kill, besides the guaranteed set tokens
  * (FlexLoot.cpp), the kill drops N random items drawn from a pool specific to that boss plus a
  * pool common to every boss. N follows the same flex raid-size band FlexHealth.cpp/FlexLoot.cpp
- * already use (coa_flex::CountPlayers, clamped 10..25): 10-14 players -> 2 items, 15-19 -> 3,
+ * already use (coa_flex::CountPlayers, clamped 5..25): 5-9 players -> 1 item, 10-14 -> 2, 15-19 -> 3,
  * 20-25 -> 4 (coa_mc_item_count).
  *
  * coa_mc_item_pool holds one row per (RaidDifficulty, CreatureEntry, ItemEntry): CreatureEntry 0
@@ -174,15 +174,18 @@ namespace
         coa_flex_items() : MiscScript("coa_flex_items", { MISCHOOK_ON_AFTER_LOOT_TEMPLATE_PROCESS }) { }
 
         void OnAfterLootTemplateProcess(Loot* loot, LootTemplate const* /*tab*/, LootStore const& store,
-            Player* lootOwner, bool /*personal*/, bool /*noEmptyError*/, uint16 /*lootMode*/) override
+            Player* lootOwner, bool /*personal*/, bool /*noEmptyError*/, uint16 lootMode) override
         {
-            if (!loot || !lootOwner || !lootOwner->FindMap())
+            Map* map = lootOwner ? lootOwner->FindMap() : nullptr;
+            if (!loot || !map || map->IsScriptedPrivateInstance())
                 return;
 
             uint32 baseEntry;
             if (&store == &LootTemplates_Creature)
             {
-                Creature const* creature = lootOwner->GetMap()->GetCreature(loot->sourceWorldObjectGUID);
+                if (!lootMode)
+                    return;
+                Creature const* creature = map->GetCreature(loot->sourceWorldObjectGUID);
                 if (!creature)
                     return;
                 baseEntry = creature->GetEntry() % 100000;
@@ -193,7 +196,7 @@ namespace
                 // offset scheme above, this is not a difficulty-encoded id, it is the one real
                 // entry that ever spawns (279703/379703/479703 are unused template placeholders
                 // with no gameobject spawn row at all), so compare it directly, not modulo'd.
-                GameObject const* go = lootOwner->GetMap()->GetGameObject(loot->sourceWorldObjectGUID);
+                GameObject const* go = map->GetGameObject(loot->sourceWorldObjectGUID);
                 if (!go || go->GetEntry() != GO_CACHE_OF_THE_FIRELORD)
                     return;
                 baseEntry = FLEX_ITEM_MAJORDOMO_ENTRY;
@@ -201,7 +204,7 @@ namespace
             else
                 return;
 
-            uint32 const mode = uint32(lootOwner->GetMap()->GetSpawnMode());
+            uint32 const mode = uint32(map->GetSpawnMode());
 
             auto diffIt = g_poolByDiffAndBoss.find(mode);
             if (diffIt == g_poolByDiffAndBoss.end())
@@ -211,7 +214,7 @@ namespace
             if (poolIt == diffIt->second.end() || poolIt->second.empty())
                 return;
 
-            uint32 const itemCount = ItemCountForPlayers(coa_flex::CountPlayers(lootOwner->GetMap()));
+            uint32 const itemCount = ItemCountForPlayers(coa_flex::CountPlayers(map));
             if (!itemCount)
                 return;
 

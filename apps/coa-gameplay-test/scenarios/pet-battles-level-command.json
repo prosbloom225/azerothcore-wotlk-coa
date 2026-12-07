@@ -1,0 +1,137 @@
+{
+  "schema": 1,
+  "name": "Pet battles: .petbattle level sets an owned pet's level",
+  "contract": [
+    "A GM grants a level-5 rare Vibrant Kelpfin (2193) and sets it to level 25 with .petbattle level: the",
+    "command reports it and the journal holds it at level 25 with no XP. It can be lowered to 1, a level above",
+    "the maximum (25) is clamped to 25, and a species the GM does not own is refused."
+  ],
+  "timeout_ms": 60000,
+  "vanity_ownership": {
+    "unlock_all": false
+  },
+  "location": {
+    "map": 0,
+    "x": -8914.0,
+    "y": -133.0,
+    "z": 80.6
+  },
+  "players": [
+    {
+      "id": "gm",
+      "race": 1,
+      "class": 1,
+      "level": 60,
+      "security": 2
+    }
+  ],
+  "steps": [
+    {
+      "action": "wait",
+      "ms": 1000
+    },
+    {
+      "action": "command",
+      "actor": "gm",
+      "command": ".petbattle grant 2193 5 4"
+    },
+    {
+      "action": "wait",
+      "ms": 300
+    },
+    {
+      "action": "command",
+      "actor": "gm",
+      "command": ".petbattle level 2193 25"
+    },
+    {
+      "action": "wait",
+      "ms": 300
+    },
+    {
+      "action": "assert",
+      "label": "the command reports the new level",
+      "actor": "gm",
+      "metric": "system_message_contains",
+      "text": "Vibrant Kelpfin is now L25",
+      "equals": 1
+    },
+    {
+      "action": "command",
+      "actor": "gm",
+      "command": ".petbattle journal"
+    },
+    {
+      "action": "wait",
+      "ms": 300
+    },
+    {
+      "action": "assert",
+      "label": "the journal holds the pet at level 25 with no XP",
+      "actor": "gm",
+      "metric": "system_message_contains",
+      "text": "2193 Vibrant Kelpfin L25 q4 xp 0/",
+      "equals": 1
+    },
+    {
+      "action": "command",
+      "actor": "gm",
+      "command": ".petbattle level 2193 1"
+    },
+    {
+      "action": "wait",
+      "ms": 300
+    },
+    {
+      "action": "assert",
+      "label": "it can be lowered too",
+      "actor": "gm",
+      "metric": "system_message_contains",
+      "text": "Vibrant Kelpfin is now L1",
+      "equals": 1
+    },
+    {
+      "action": "command",
+      "actor": "gm",
+      "command": ".petbattle level 2193 99"
+    },
+    {
+      "action": "wait",
+      "ms": 300
+    },
+    {
+      "action": "command",
+      "actor": "gm",
+      "command": ".petbattle journal"
+    },
+    {
+      "action": "wait",
+      "ms": 300
+    },
+    {
+      "action": "assert",
+      "label": "a level above the maximum is clamped to 25",
+      "actor": "gm",
+      "metric": "system_message_contains",
+      "text": "2193 Vibrant Kelpfin L25 q4",
+      "equals": 1
+    },
+    {
+      "action": "command",
+      "actor": "gm",
+      "command": ".petbattle level 69 10"
+    },
+    {
+      "action": "wait",
+      "ms": 300
+    },
+    {
+      "action": "assert",
+      "label": "an unowned species is refused",
+      "actor": "gm",
+      "metric": "system_message_contains",
+      "text": "Timber Wolf is now",
+      "equals": 0
+    }
+  ]
+}

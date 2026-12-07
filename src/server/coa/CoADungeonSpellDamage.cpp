@@ -2,6 +2,9 @@
  * Copyright (C) 2016+ AzerothCore <www.azerothcore.org>, released under GNU AGPL v3 license: https://github.com/azerothcore/azerothcore-wotlk/blob/master/LICENSE-AGPL3
  */
 
+#include "CoADungeonSpellDamage.h"
+#include "CoADungeonTuningPolicy.h"
+#include "Config.h"
 #include "Creature.h"
 #include "CoADungeonRescale.h"
 #include "DatabaseEnv.h"
@@ -13,7 +16,10 @@
 #include "UnitScript.h"
 #include "WorldScript.h"
 #include <algorithm>
+#include <atomic>
 #include <map>
+#include <mutex>
+#include <optional>
 #include <unordered_map>
 #include <unordered_set>
 
@@ -25,8 +31,25 @@ namespace
     std::map<std::pair<uint32, uint32>, float> CreatureSpellMultipliers;
     std::unordered_map<uint32, float> HealShares;
 
-    constexpr int32 TrashCapHeroic = 460;
-    constexpr int32 TrashCapMythic = 600;
+    constexpr int32 DefaultTrashCapHeroic = 460;
+    constexpr int32 DefaultTrashCapMythic = 600;
+
+    std::mutex CapLock;
+    int32 ConfiguredTrashCapHeroic = DefaultTrashCapHeroic;
+    int32 ConfiguredTrashCapMythic = DefaultTrashCapMythic;
+    std::optional<DungeonSpellDamage::TrashCaps> OverrideTrashCaps;
+    std::atomic<int32> ActiveTrashCapHeroic{ DefaultTrashCapHeroic };
+    std::atomic<int32> ActiveTrashCapMythic{ DefaultTrashCapMythic };
+
+    void PublishTrashCaps()
+    {
+        ActiveTrashCapHeroic = OverrideTrashCaps && OverrideTrashCaps->heroic
+            ? DungeonTuning::ClampTrashSpellCap(*OverrideTrashCaps->heroic)
+            : ConfiguredTrashCapHeroic;
+        ActiveTrashCapMythic = OverrideTrashCaps && OverrideTrashCaps->mythic
+            ? DungeonTuning::ClampTrashSpellCap(*OverrideTrashCaps->mythic)
+            : ConfiguredTrashCapMythic;
+    }
 
     int32 TrashCap(Unit const* attacker, SpellInfo const* spellInfo)
     {
@@ -38,7 +61,9 @@ namespace
         Map const* map = creature->GetMap();
         if (!map || !map->IsNonRaidDungeon() || map->GetDifficulty() == DUNGEON_DIFFICULTY_NORMAL)
             return 0;
-        return map->GetDifficulty() == DUNGEON_DIFFICULTY_HEROIC ? TrashCapHeroic : TrashCapMythic;
+        return map->GetDifficulty() == DUNGEON_DIFFICULTY_HEROIC
+            ? ActiveTrashCapHeroic.load()
+            : ActiveTrashCapMythic.load();
     }
 
     float Multiplier(Unit const* attacker, SpellInfo const* spellInfo)
@@ -79,7 +104,23 @@ namespace
 class CoADungeonSpellDamageWorld final : public WorldScript
 {
 public:
-    CoADungeonSpellDamageWorld() : WorldScript("CoADungeonSpellDamageWorld", { WORLDHOOK_ON_STARTUP }) { }
+    CoADungeonSpellDamageWorld() : WorldScript("CoADungeonSpellDamageWorld",
+        { WORLDHOOK_ON_STARTUP, WORLDHOOK_ON_AFTER_CONFIG_LOAD }) { }
+
+    void OnAfterConfigLoad(bool) override
+    {
+        int32 const heroic = DungeonTuning::ClampTrashSpellCap(
+            sConfigMgr->GetOption<int32>("CoA.DungeonDifficulty.Heroic.TrashSpellCap", DefaultTrashCapHeroic));
+        int32 const mythic = DungeonTuning::ClampTrashSpellCap(
+            sConfigMgr->GetOption<int32>("CoA.DungeonDifficulty.Mythic.TrashSpellCap", DefaultTrashCapMythic));
+        {
+            std::lock_guard<std::mutex> guard(CapLock);
+            ConfiguredTrashCapHeroic = heroic;
+            ConfiguredTrashCapMythic = mythic;
+            PublishTrashCaps();
+        }
+        LOG_INFO("server.loading", ">> CoA dungeon trash spell caps: Heroic {}, Mythic {} (0 = off)", heroic, mythic);
+    }
 
     void OnStartup() override
     {
@@ -172,6 +213,25 @@ public:
             damage = uint32(damage * multiplier);
     }
 };
+
+DungeonSpellDamage::TestOverride::TestOverride(TrashCaps const& caps)
+{
+    std::lock_guard<std::mutex> guard(CapLock);
+    OverrideTrashCaps = caps;
+    PublishTrashCaps();
+}
+
+DungeonSpellDamage::TestOverride::~TestOverride()
+{
+    std::lock_guard<std::mutex> guard(CapLock);
+    OverrideTrashCaps.reset();
+    PublishTrashCaps();
+}
+
+bool DungeonSpellDamage::IsDungeonBossEntry(std::uint32_t entry)
+{
+    return Bosses.count(entry) != 0;
+}
 
 void AddSC_CoADungeonSpellDamage()
 {

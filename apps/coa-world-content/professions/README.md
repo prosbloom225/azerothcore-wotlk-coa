@@ -112,3 +112,31 @@ The generated runtime data lives in `CoAProfessionRescaleRemainingData.h` and th
 The focused harnesses `tbc_remaining_professions`, `profession_item_runtime` and `native_item_stat_query`
 exercise artifact equality, SQLite replay, runtime activation, existing-copy affixes and stat queries
 without starting a server. MySQL updater and rendered-client acceptance are separate checks.
+
+## Wrath professions
+
+Wrath Alchemy, Blacksmithing, Enchanting, Engineering, Jewelcrafting, Leatherworking, Tailoring, Cooking
+and First Aid use the 65–70 band; Inscription is out of scope because CoA has no glyphs. TBC (60–65) and
+Wrath share item level 65, and profession runes raise both from those bases. The 382 Wrath equipment
+outputs (greens, blues, epics and alchemist stones with original item level above 60, anchors 134 and 264)
+map linearly into 65–70, with stats, armor, block, weapon damage, socket bonuses, PvE Power and random
+properties rebudgeted. Procs and on-use effects keep their values. Gnomish X-Ray Specs have no stats, sit
+outside the anchors and use item level 65.
+
+Jewelcrafting gems, enchantments and other non-equipment outputs keep their strength: only their level
+requirements drop to 60. The migration caps the RequiredLevel of 371 items (gems, consumables, item-use
+enchantments and two recipe books), the Grand Master trainer rows and Global Thermal Sapper Charge
+(`npc_trainer` and `trainer_spell`), and 29 quests. Placeholder quests stay unchanged. At startup the server
+caps the `SpellItemEnchantment` level requirement of the listed Wrath gem, recipe and item-use enchantments
+to 60 in memory and resends the converted item templates at login.
+
+`wrath_baseline.json` pins the cohort, before-and-after values, affix pools 6260000–6260999, gates and
+recipes without a source (`unobtainable`). Regenerate the migration and header with:
+
+```sh
+python3 -B apps/coa-world-content/professions/build_wrath.py --output /path/to/output-directory
+```
+
+The outputs are `rev_20261207_10_coa_wrath_professions.sql` and `CoAProfessionRescaleWrathData.h`. The
+`wrath_professions` and `profession_item_runtime` harnesses check artifact equality, SQLite replay, TBC
+separation, runtime activation and the enchantment caps.

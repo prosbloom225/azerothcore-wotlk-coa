@@ -395,6 +395,7 @@
     "src/server/coa/CoAProfessionRescale.h",
     "src/server/coa/CoAProfessionRescaleData.h",
     "src/server/coa/CoAProfessionRescaleRemainingData.h",
+    "src/server/coa/CoAProfessionRescaleWrathData.h",
     "src/server/coa/CoAProfessionToken.cpp",
     "src/server/coa/CoAProfessionToken.h",
     "src/server/coa/CoAPtrCharacterCopy.cpp",

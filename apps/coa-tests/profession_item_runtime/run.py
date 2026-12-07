@@ -20,6 +20,7 @@ native = (ROOT / 'src/server/coa/AscensionNativeItemScaling.cpp').read_text()
 harness = harness.replace('// ACTUAL_AUCTIONS', method(source, 'void NormalizeAuctions('))
 harness = harness.replace('// ACTUAL_MAIL', method(native, 'void MailListed('))
 harness = harness.replace('// ACTUAL_REFRESH', method(source, 'void RefreshTemplates('))
+harness = harness.replace('// ACTUAL_CAP', method(source, 'std::size_t CapEnchantmentRequirements('))
 harness = harness.replace('// ACTUAL_ARMOR', method(native, 'uint32 WornArmor('))
 compiler = shutil.which(os.environ.get('CXX', 'c++'))
 assert compiler

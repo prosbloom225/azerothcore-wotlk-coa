@@ -3,6 +3,7 @@
 #include "AscensionItemScaling.h"
 #include "CoAProfessionRescaleData.h"
 #include "CoAProfessionRescaleRemainingData.h"
+#include "CoAProfessionRescaleWrathData.h"
 #include "DBCStores.h"
 #include "AuctionHouseMgr.h"
 #include "Item.h"
@@ -39,6 +40,21 @@ void RefreshTemplates(Player* player)
         session->SendItemQuerySingleResponse(entry);
     for (std::uint32_t entry : ProfessionRescale::RemainingTbc::RefreshEntries)
         session->SendItemQuerySingleResponse(entry);
+    for (std::uint32_t entry : ProfessionRescale::Wrath::RefreshEntries)
+        session->SendItemQuerySingleResponse(entry);
+}
+
+std::size_t CapEnchantmentRequirements()
+{
+    std::size_t capped = 0;
+    for (std::uint32_t id : ProfessionRescale::Wrath::EnchantmentRequirements)
+        if (SpellItemEnchantmentEntry const* enchantment = sSpellItemEnchantmentStore.LookupEntry(id))
+            if (enchantment->requiredLevel > 60)
+            {
+                const_cast<SpellItemEnchantmentEntry*>(enchantment)->requiredLevel = 60;
+                ++capped;
+            }
+    return capped;
 }
 
 class ProfessionClientItems final : public PlayerScript
@@ -70,6 +86,9 @@ void ProfessionRescale::Load()
     };
     loadBudgets(Budgets);
     loadBudgets(RemainingTbc::Budgets);
+    std::size_t const tbcItems = Items.size();
+    loadBudgets(Wrath::Budgets);
+    std::size_t const enchantments = Items.size() > tbcItems ? CapEnchantmentRequirements() : 0;
 
     std::set<std::uint32_t> activePools;
     for (auto const& [entry, budget] : Items)
@@ -91,9 +110,12 @@ void ProfessionRescale::Load()
     for (Property const& row : RemainingTbc::Properties)
         if (activePools.count(row.entry))
             loadProperty(row.entry, row);
+    for (Property const& row : Wrath::Properties)
+        if (activePools.count(row.entry))
+            loadProperty(row.entry, row);
     NormalizeAuctions();
-    LOG_INFO("server.loading", "Loaded {} fixed profession item budgets and {} affix mappings",
-        Items.size(), PropertyMappings.size());
+    LOG_INFO("server.loading", "Loaded {} fixed profession item budgets, {} affix mappings and {} level-60 "
+        "enchantment requirements", Items.size(), PropertyMappings.size(), enchantments);
 }
 
 bool ProfessionRescale::OwnsItem(std::uint32_t entry)

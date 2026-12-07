@@ -38,12 +38,6 @@ inline bool IsEligible(ItemTemplate const& item)
     }
 }
 
-inline bool IsApplied(Item const& item)
-{
-    return item.GetEnchantmentId(PERM_ENCHANTMENT_SLOT) == Enchantment &&
-        item.GetEnchantmentId(PRISMATIC_ENCHANTMENT_SLOT) == Enchantment;
-}
-
 inline uint8 AddedSocket(ItemTemplate const& item)
 {
     uint8 index = 0;

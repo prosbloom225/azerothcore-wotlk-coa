@@ -77,9 +77,9 @@ comparisons and must not be used as crafted upgrade targets or as a gate on elig
 
 Materialize the derived template through the established scaled item-template path and explicit mapping, not
 by editing a shared crafted template in response to rune use. Give each crafted base and difficulty a stable
-mapping to its derived template. Prefer unused item-ID space grouped near the raid tier, after verifying the IDs
-are free and checking that the existing item-query/template-delivery path can show the row; obtain explicit
-approval before relying on a downloadable client patch.
+mapping to its derived template: a rune record in the item-scaling registry (`coa_scaled_item`), whose ids the
+existing item-query and client-row delivery already serve; obtain explicit approval before relying on a
+downloadable client patch.
 
 A rune changes only the consumed item instance to the derived template and consumes itself after that change is
 saved. Do not reuse a raid-drop row. If the existing scaling path cannot preserve a crafted item's
@@ -143,23 +143,28 @@ separate scopes requiring explicit authorization.
 The first implementation targets Molten Core (`CoAProfessionToken`, `Rune of Molten Core` Normal 65, Heroic 68,
 Mythic 72, Ascended 75) and establishes the following reusable pattern:
 
-- Persist the rune's level in `character_item_scaling`, the per-instance store native item scaling already
-  uses. The instance keeps its crafted entry; the server derives the scaled template per instance guid and
-  level from `ItemScaling::DeriveTemplate`, so no shared template, derived item id or client patch is needed.
-  Load only rows whose `item_entry` belongs to `coa_profession_item_budget`, so freed guids reused by other
-  items never inherit a rune level. Load them in `OnLoadCustomDatabaseTable`, before auctions and guild banks
-  load their items.
-- Keep per-instance templates and item-query templates in separate caches keyed by `(id << 32) | level`, and
-  derive them lazily; an empty placeholder in the cache hides the derived template after a restart.
-- Serve the derived template through `LocalLevelScaling::InstanceTemplateFor` (equip, apply-mods, disenchant,
-  pricing) and answer the client's item stat query (`0x6FF`) and item query from the same derivation. For an
-  equipped target, remove its mods and enchantments (`_ApplyItemMods`, `ApplyEnchantment`) before the level
-  changes and reapply them after; removing after the change subtracts the new values, so the character keeps
-  the old stats and loses the difference on unequip.
-- Keep the instance's random-affix family and recalculate only the suffix factor for the new level. The factor
-  is not stored with the item: `Item::LoadFromDB` and `SetItemRandomProperties` recalculate it through
-  `Item::UpdateItemSuffixFactor`, which asks `LocalLevelScaling::ItemSuffixFactorOwner` first. Answer there for
-  rune-raised instances, or the factor falls back to the crafted level on every relog, mail or bank withdrawal.
+- Replace the item the way profession upgrade kits do (`ItemReplacement::Replace` in `CoAItemReplacement.cpp`,
+  shared with `AscensionUpgradeKits.cpp`): the copy keeps the random property, enchantments, creator, binding,
+  durability and position (equipment slot, bag or bank). The new entry is the state, so the upgrade survives
+  relog, restart, mail, auction, trade and guild bank with no special code, and the client shows the epic quality.
+- The new entry is a rune record in the item-scaling registry (`coa_scaled_item`: `lift = 0`, `quality = 4`,
+  `item_level = <rune level>`), acquired with `ItemScaling::AcquireRuneEntry` and built at runtime from the
+  crafted base. The absolute item level is stored, so a later budget change of the base does not move an
+  existing epic. `RestoreUnliftableCopies` skips rune records: profession bases are never liftable, and without
+  the skip every rune epic would revert to its base at startup.
+- Resolve the crafted base before every check: a rune record through `ItemScaling::RuneRecordOf`, a kit tier
+  through `UpgradeKits::CraftedBaseOf`, else the item itself. The base must be in `coa_profession_item_budget`
+  and be gear; the rune must be above the target's current item level. Higher runes chain from the base; kits
+  refuse rune epics because they are outside the kit catalog.
+- Mirror the kit's target checks (owner, not in trade, empty bag, `CanUseItem` and the combat rule when equipped)
+  and consume the rune only after the replacement succeeds.
+- Regenerate the suffix factor on the copy (`ItemReplacement::SuffixFactor::Regenerate`): the factor is derived
+  from the entry's template at login, so a copied crafted-level factor would change the stats at the next relog.
+- Rune epics keep the crafted base's PvE and PvP Power (`ProfessionRescale::ItemPower` resolves rune records to
+  their base).
+- Registry ids are realm-local. The PTR character copy carries each rune epic's base, item level and quality
+  (`coa_ptr_copy_request.scaled_items`) and remaps the dump to the target realm's entries, falling back to the
+  base entry.
 - Put one guaranteed rune row in each boss/difficulty `creature_loot_template` table with `Chance = 100`,
   `GroupId = 0` and count 1. It is one shared corpse-loot item governed by normal group loot rules, not one
   rune per player. Cover every boss of the raid in every difficulty (Molten Core: ten bosses, Shazzrah

@@ -2,31 +2,21 @@
 
 #include "AscensionClientSpellPatches.h"
 #include "AscensionItemScaling.h"
-#include "AscensionNativeItemScaling.h"
+#include "AscensionUpgradeKits.h"
+#include "CoAItemReplacement.h"
+#include "CoAProfessionRescale.h"
 #include "CoAProfessionToken.h"
 #include "Chat.h"
-#include "CoAProfessionRescale.h"
-#include "DatabaseEnv.h"
-#include "ItemEnchantmentMgr.h"
-#include "DBCStores.h"
 #include "Item.h"
 #include "ItemScript.h"
-#include "LocalLevelScaling.h"
 #include "ObjectMgr.h"
 #include "Player.h"
 #include "ScriptMgr.h"
 #include "Spell.h"
 #include "SpellMgr.h"
 #include "WorldSession.h"
-#include "SharedDefines.h"
 #include <array>
 #include <cstdint>
-#include <memory>
-#include <mutex>
-#include <string>
-#include <unordered_map>
-#include <unordered_set>
-#include <utility>
 
 namespace ProfessionToken
 {
@@ -39,28 +29,6 @@ constexpr std::array<Rune, 4> Runes = {{
     { 7800175, 75 }
 }};
 constexpr std::uint32_t RuneQuality = ITEM_QUALITY_EPIC;
-
-std::mutex LevelsMutex;
-std::unordered_map<std::uint32_t, std::uint32_t> Levels;
-
-std::mutex TemplatesMutex;
-std::unordered_map<std::uint64_t, std::unique_ptr<ItemTemplate>> InstanceTemplates;
-std::unordered_map<std::uint64_t, std::unique_ptr<ItemTemplate>> QueryTemplates;
-
-std::uint64_t TemplateKey(std::uint32_t id, std::uint32_t level)
-{
-    return (std::uint64_t(id) << 32) | level;
-}
-
-ItemTemplate const* CachedTemplate(std::unordered_map<std::uint64_t, std::unique_ptr<ItemTemplate>>& cache,
-    std::uint64_t key, ItemTemplate const& base, std::uint32_t level)
-{
-    std::lock_guard lock(TemplatesMutex);
-    std::unique_ptr<ItemTemplate>& derived = cache[key];
-    if (!derived)
-        derived = ItemScaling::DeriveTemplate(base.ItemId, base, level, RuneQuality);
-    return derived.get();
-}
 
 bool Gear(ItemTemplate const& item)
 {
@@ -75,86 +43,16 @@ void Message(Player* player, char const* text)
         ChatHandler(player->GetSession()).SendSysMessage(text);
 }
 
-std::uint32_t LevelOf(std::uint32_t itemGuid)
+SpellCastResult CheckEquipped(Player* player, Item const* target, ItemTemplate const& upgraded)
 {
-    std::lock_guard lock(LevelsMutex);
-    auto const found = Levels.find(itemGuid);
-    return found == Levels.end() ? 0 : found->second;
+    if (!target->IsEquipped())
+        return SPELL_CAST_OK;
+    if (player->CanUseItem(&upgraded) != EQUIP_ERR_OK)
+        return SPELL_FAILED_BAD_TARGETS;
+    if (player->IsInCombat() && !upgraded.CanChangeEquipStateInCombat())
+        return SPELL_FAILED_AFFECTING_COMBAT;
+    return SPELL_CAST_OK;
 }
-
-void Persist(std::uint32_t guid, std::uint32_t entry, std::uint32_t level)
-{
-    CharacterDatabase.Execute(
-        "REPLACE INTO `character_item_scaling` (`item_guid`, `item_entry`, `scaling_level`) "
-        "VALUES ({}, {}, {})",
-        guid, entry, level);
-}
-
-void AnswerQuery(Player* player, ItemTemplate const& proto)
-{
-    if (WorldSession* session = player ? player->GetSession() : nullptr)
-        session->SendItemQuerySingleResponse(proto.ItemId);
-}
-
-uint32 TargetSuffixFactor(ItemTemplate const& proto, std::uint32_t level)
-{
-    RandomPropertiesPointsEntry const* points = sRandomPropertiesPointsStore.LookupEntry(level);
-    if (!points)
-        return 0;
-
-    uint32 slot = 0;
-    switch (proto.InventoryType)
-    {
-        case INVTYPE_SHOULDERS:
-        case INVTYPE_WAIST:
-        case INVTYPE_FEET:
-        case INVTYPE_HANDS:
-        case INVTYPE_TRINKET:
-            slot = 1;
-            break;
-        case INVTYPE_NECK:
-        case INVTYPE_WRISTS:
-        case INVTYPE_FINGER:
-        case INVTYPE_SHIELD:
-        case INVTYPE_CLOAK:
-        case INVTYPE_HOLDABLE:
-            slot = 2;
-            break;
-        case INVTYPE_WEAPON:
-        case INVTYPE_WEAPONMAINHAND:
-        case INVTYPE_WEAPONOFFHAND:
-            slot = 3;
-            break;
-        case INVTYPE_RANGED:
-        case INVTYPE_THROWN:
-        case INVTYPE_RANGEDRIGHT:
-            slot = 4;
-            break;
-        default:
-            break;
-    }
-
-    static_assert(RuneQuality == ITEM_QUALITY_EPIC);
-    return points->EpicPropertiesPoints[slot];
-}
-
-void ApplyEquippedMods(Player* player, Item* item, bool apply)
-{
-    if (!item->IsEquipped())
-        return;
-
-    if (apply)
-    {
-        player->_ApplyItemMods(item, item->GetSlot(), true);
-        player->ApplyEnchantment(item, true);
-    }
-    else
-    {
-        player->ApplyEnchantment(item, false);
-        player->_ApplyItemMods(item, item->GetSlot(), false);
-    }
-}
-
 }
 
 Rune const* FindRune(std::uint32_t entry)
@@ -165,132 +63,65 @@ Rune const* FindRune(std::uint32_t entry)
     return nullptr;
 }
 
+std::uint32_t CraftedBase(std::uint32_t entry)
+{
+    if (auto const record = ItemScaling::RuneRecordOf(entry))
+        return record->baseEntry;
+    if (std::uint32_t const base = UpgradeKits::CraftedBaseOf(entry))
+        return base;
+    return entry;
+}
+
 bool IsEligibleCraft(Item const* item)
 {
     if (!item)
         return false;
-    ItemTemplate const* proto = item->GetTemplate();
-    return proto && ProfessionRescale::OwnsItem(proto->ItemId) && Gear(*proto);
+    ItemTemplate const* base = sObjectMgr->GetItemTemplate(CraftedBase(item->GetEntry()));
+    return base && ProfessionRescale::OwnsItem(base->ItemId) && Gear(*base);
 }
 
-std::uint32_t CurrentLevel(Item const* item)
-{
-    if (!item)
-        return 0;
-    std::uint32_t const stored = LevelOf(item->GetGUID().GetCounter());
-    if (stored)
-        return stored;
-    ItemTemplate const* proto = item->GetTemplate();
-    return proto ? proto->ItemLevel : 0;
-}
-
-void SetLevel(Item* item, std::uint32_t level)
-{
-    if (!item)
-        return;
-
-    Persist(item->GetGUID().GetCounter(), item->GetEntry(), level);
-    std::lock_guard lock(LevelsMutex);
-    Levels[item->GetGUID().GetCounter()] = level;
-}
-
-std::uint32_t SuffixFactor(Item const* item)
-{
-    if (!item || item->GetItemRandomPropertyId() >= 0)
-        return 0;
-    ItemTemplate const* proto = item->GetTemplate();
-    std::uint32_t const level = LevelOf(item->GetGUID().GetCounter());
-    if (!proto || level <= proto->ItemLevel)
-        return 0;
-    return TargetSuffixFactor(*proto, level);
-}
-
-void LoadLevels()
-{
-    std::unordered_set<std::uint32_t> budgeted;
-    if (QueryResult result = WorldDatabase.Query("SELECT `entry` FROM `coa_profession_item_budget`"))
-    {
-        do
-            budgeted.insert(result->Fetch()[0].Get<std::uint32_t>());
-        while (result->NextRow());
-    }
-
-    std::unordered_map<std::uint32_t, std::uint32_t> loaded;
-    if (!budgeted.empty())
-        if (QueryResult result = CharacterDatabase.Query(
-            "SELECT `item_guid`, `item_entry`, `scaling_level` FROM `character_item_scaling`"))
-        {
-            do
-            {
-                Field const* fields = result->Fetch();
-                if (budgeted.contains(fields[1].Get<std::uint32_t>()))
-                    loaded[fields[0].Get<std::uint32_t>()] = fields[2].Get<std::uint32_t>();
-            } while (result->NextRow());
-        }
-
-    std::lock_guard lock(LevelsMutex);
-    Levels = std::move(loaded);
-}
-
-ItemTemplate const* Derived(Item const* item)
-{
-    if (!item)
-        return nullptr;
-    ItemTemplate const* proto = item->GetTemplate();
-    std::uint32_t const level = CurrentLevel(item);
-    if (!proto || level <= proto->ItemLevel)
-        return nullptr;
-
-    return CachedTemplate(InstanceTemplates, TemplateKey(item->GetGUID().GetCounter(), level), *proto, level);
-}
-
-ItemTemplate const* DerivedForQuery(std::uint32_t entry, std::uint32_t level)
-{
-    ItemTemplate const* proto = sObjectMgr->GetItemTemplate(entry);
-    if (!proto || level <= proto->ItemLevel)
-        return nullptr;
-
-    return CachedTemplate(QueryTemplates, TemplateKey(entry, level), *proto, level);
-}
-
-bool Apply(Player* player, Item* rune, Item* target)
+SpellCastResult Apply(Player* player, Item* rune, Item* target)
 {
     if (!player || !rune || !target || rune == target)
-        return false;
+        return SPELL_FAILED_BAD_TARGETS;
 
     Rune const* selected = FindRune(rune->GetEntry());
-    if (!selected || !IsEligibleCraft(target) || target->GetOwner() != player)
-        return false;
+    if (!selected || !IsEligibleCraft(target) || target->GetOwner() != player || target->IsInTrade())
+        return SPELL_FAILED_BAD_TARGETS;
 
-    if (CurrentLevel(target) >= selected->TargetLevel)
+    if (target->IsNotEmptyBag())
+    {
+        player->SendEquipError(EQUIP_ERR_CAN_ONLY_DO_WITH_EMPTY_BAGS, target, nullptr);
+        return SPELL_FAILED_DONT_REPORT;
+    }
+
+    if (target->GetTemplate()->ItemLevel >= selected->TargetLevel)
     {
         Message(player, "The rune is spent only when it raises an item's level.");
-        return false;
+        return SPELL_FAILED_DONT_REPORT;
     }
 
-    ItemTemplate const* proto = target->GetTemplate();
-    if (!CachedTemplate(InstanceTemplates, TemplateKey(target->GetGUID().GetCounter(), selected->TargetLevel),
-        *proto, selected->TargetLevel))
+    std::uint32_t const entry = ItemScaling::AcquireRuneEntry(CraftedBase(target->GetEntry()), selected->TargetLevel,
+        RuneQuality);
+    ItemTemplate const* upgraded = entry ? sObjectMgr->GetItemTemplate(entry) : nullptr;
+    if (!upgraded)
     {
         Message(player, "The rune cannot reshape this item.");
-        return false;
+        return SPELL_FAILED_DONT_REPORT;
     }
 
-    ApplyEquippedMods(player, target, false);
-    SetLevel(target, selected->TargetLevel);
-    if (std::uint32_t const factor = SuffixFactor(target))
-        target->SetUInt32Value(ITEM_FIELD_PROPERTY_SEED, factor);
-    ApplyEquippedMods(player, target, true);
-    NativeItemScaling::AnnounceLevel(player, target);
-    target->SendUpdateToPlayer(player);
+    if (SpellCastResult const equipped = CheckEquipped(player, target, *upgraded); equipped != SPELL_CAST_OK)
+        return equipped;
+
+    if (!ItemReplacement::Replace(player, target, entry, ItemReplacement::SuffixFactor::Regenerate))
+        return SPELL_FAILED_DONT_REPORT;
 
     uint32 count = 1;
     player->DestroyItemCount(rune, count, true);
-    AnswerQuery(player, *proto);
+    player->GetSession()->SendItemQuerySingleResponse(entry);
     Message(player, "The rune reshapes the item.");
-    return true;
+    return SPELL_CAST_OK;
 }
-
 }
 
 constexpr std::uint32_t RuneUseSpell = 9978111;
@@ -305,33 +136,17 @@ public:
         Item* target = targets.GetItemTarget();
         if (!target)
             target = player->GetItemByGuid(targets.GetItemTargetGUID());
-        bool const eligible = ProfessionToken::IsEligibleCraft(target) && target->GetOwner() == player;
-        bool const applied = ProfessionToken::Apply(player, item, target);
+        SpellCastResult const result = ProfessionToken::Apply(player, item, target);
         if (SpellInfo const* info = sSpellMgr->GetSpellInfo(RuneUseSpell))
-            Spell::SendCastResult(player, info, 0,
-                applied || eligible ? SPELL_FAILED_DONT_REPORT : SPELL_FAILED_BAD_TARGETS);
+            Spell::SendCastResult(player, info, 0, result == SPELL_CAST_OK ? SPELL_FAILED_DONT_REPORT : result);
         return true;
-    }
-};
-
-class profession_token_levels : public WorldScript
-{
-public:
-    profession_token_levels() : WorldScript("profession_token_levels",
-        { WORLDHOOK_ON_LOAD_CUSTOM_DATABASE_TABLE }) { }
-
-    void OnLoadCustomDatabaseTable() override
-    {
-        ProfessionToken::LoadLevels();
     }
 };
 
 void AddSC_CoAProfessionToken()
 {
-    LocalLevelScaling::ItemSuffixFactorOwner.store(&ProfessionToken::SuffixFactor, std::memory_order_relaxed);
     Ascension::ClientSpellPatches::Instance().Register(RuneUseSpell);
     for (ProfessionToken::Rune const& rune : ProfessionToken::Runes)
         Ascension::ClientItemPatches::Instance().Register(rune.Entry);
     new item_coa_profession_rune();
-    new profession_token_levels();
 }

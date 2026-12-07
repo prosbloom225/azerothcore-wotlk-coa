@@ -238,7 +238,8 @@ class spell_ascension_upgrade_kit : public SpellScript
         UpgradeCatalog const& catalog = Catalog();
         auto next = catalog.next.find(target->GetEntry());
         if (next != catalog.next.end() && UpgradeAllowed(next->second)
-            && ItemReplacement::Replace(player, target, next->second))
+            && ItemReplacement::Replace(player, target, next->second,
+                ItemReplacement::SuffixFactor::Keep))
             GetSpell()->m_targets.SetItemTarget(nullptr);
     }
 

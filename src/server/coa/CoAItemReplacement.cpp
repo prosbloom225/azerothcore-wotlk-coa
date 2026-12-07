@@ -36,11 +36,13 @@ Item* CreateUpgradedCopy(Player* player, Item* item, uint32 entry)
 }
 }
 
-bool ItemReplacement::Replace(Player* player, Item* item, uint32 entry)
+bool ItemReplacement::Replace(Player* player, Item* item, uint32 entry, SuffixFactor factor)
 {
     Item* upgraded = CreateUpgradedCopy(player, item, entry);
     if (!upgraded)
         return false;
+    if (factor == SuffixFactor::Regenerate && upgraded->GetItemRandomPropertyId() < 0)
+        upgraded->UpdateItemSuffixFactor();
 
     uint8 const bag = item->GetBagSlot();
     uint8 const slot = item->GetSlot();

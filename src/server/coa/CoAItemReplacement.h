@@ -9,7 +9,13 @@ class Player;
 
 namespace ItemReplacement
 {
-bool Replace(Player* player, Item* item, uint32 entry);
+enum class SuffixFactor
+{
+    Keep,
+    Regenerate
+};
+
+bool Replace(Player* player, Item* item, uint32 entry, SuffixFactor factor);
 }
 
 #endif

@@ -7784,31 +7784,6 @@ SpellCastResult Spell::CheckItems(uint32* param1, uint32* param2)
                         if (!PrismaticSetting::IsEligible(*targetItem->GetTemplate()))
                             return SPELL_FAILED_BAD_TARGETS;
                     }
-                    else if (m_spellInfo->Effects[i].Effect == SPELL_EFFECT_ENCHANT_ITEM &&
-                        PrismaticSetting::IsApplied(*targetItem))
-                    {
-                        Player* owner = targetItem->GetOwner();
-                        if (!owner || owner != m_caster)
-                            return SPELL_FAILED_NOT_TRADEABLE;
-                        uint8 const socket = PrismaticSetting::AddedSocket(*targetItem->GetTemplate());
-                        if (socket == MAX_ITEM_PROTO_SOCKETS)
-                            return SPELL_FAILED_BAD_TARGETS;
-                        uint32 const gem = targetItem->GetEnchantmentId(EnchantmentSlot(SOCK_ENCHANTMENT_SLOT + socket));
-                        if (gem)
-                        {
-                            auto const* enchant = sSpellItemEnchantmentStore.LookupEntry(gem);
-                            if (!enchant || !enchant->GemID)
-                                return SPELL_FAILED_BAD_TARGETS;
-                            ItemPosCountVec destination;
-                            InventoryResult const result =
-                                owner->CanStoreNewItem(NULL_BAG, NULL_SLOT, destination, enchant->GemID, 1);
-                            if (result != EQUIP_ERR_OK)
-                            {
-                                owner->SendEquipError(result, nullptr, nullptr, enchant->GemID);
-                                return SPELL_FAILED_DONT_REPORT;
-                            }
-                        }
-                    }
 
                     // Apply item level restriction
                     if (!m_spellInfo->HasAttribute(SPELL_ATTR2_ALLOW_LOW_LEVEL_BUFF))

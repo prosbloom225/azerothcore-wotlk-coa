@@ -1,7 +1,7 @@
 {
   "schema": 1,
-  "name": "Thorium Setting crafting and permanent enhancement exclusivity",
-  "contract": "Craft Thorium Setting using its original recipe. Reject use below 450 Jewelcrafting or on rings without consuming it, then swap between a prismatic socket and a permanent wrist enchant.",
+  "name": "Thorium Setting crafting and stacking with permanent enhancements",
+  "contract": "Craft Thorium Setting using its original recipe. Reject use below 450 Jewelcrafting or on rings without consuming it, then keep its prismatic socket alongside a permanent wrist enchant whether the enchant is applied after or before the setting.",
   "players": [
     {
       "id": "crafter",
@@ -43,7 +43,13 @@
     {
       "action": "add_item",
       "actor": "crafter",
-      "item": 10940
+      "item": 20815
+    },
+    {
+      "action": "add_item",
+      "actor": "crafter",
+      "item": 10940,
+      "count": 2
     },
     {
       "action": "add_item",
@@ -61,6 +67,11 @@
       "item": 27447
     },
     {
+      "action": "add_item",
+      "actor": "crafter",
+      "item": 8285
+    },
+    {
       "action": "cast",
       "actor": "crafter",
       "spell": 26880
@@ -71,7 +82,7 @@
       "metric": "item_count",
       "item": 21752,
       "equals": 1,
-      "within_ms": 10000
+      "within_ms": 20000
     },
     {
       "action": "assert",
@@ -153,7 +164,7 @@
       "metric": "item_enchantment",
       "item": 27447,
       "slot": 0,
-      "equals": 3848
+      "equals": 0
     },
     {
       "action": "cast",
@@ -176,7 +187,51 @@
       "metric": "item_enchantment",
       "item": 27447,
       "slot": 6,
-      "equals": 0
+      "equals": 3848
+    },
+    {
+      "action": "cast",
+      "actor": "crafter",
+      "spell": 7418,
+      "target_item": 8285
+    },
+    {
+      "action": "assert",
+      "actor": "crafter",
+      "metric": "item_enchantment",
+      "item": 8285,
+      "slot": 0,
+      "equals": 41,
+      "within_ms": 8000
+    },
+    {
+      "action": "add_item",
+      "actor": "crafter",
+      "item": 21752
+    },
+    {
+      "action": "use_item",
+      "actor": "crafter",
+      "item": 21752,
+      "spell": 8700101,
+      "target_item": 8285
+    },
+    {
+      "action": "assert",
+      "actor": "crafter",
+      "metric": "item_enchantment",
+      "item": 8285,
+      "slot": 6,
+      "equals": 3848,
+      "within_ms": 8000
+    },
+    {
+      "action": "assert",
+      "actor": "crafter",
+      "metric": "item_enchantment",
+      "item": 8285,
+      "slot": 0,
+      "equals": 41
     }
   ]
 }

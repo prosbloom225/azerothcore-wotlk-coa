@@ -43,6 +43,11 @@
     {
       "action": "add_item",
       "actor": "crafter",
+      "item": 20815
+    },
+    {
+      "action": "add_item",
+      "actor": "crafter",
       "item": 10940,
       "count": 2
     },

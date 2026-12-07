@@ -33,6 +33,7 @@
 #include <memory>
 #include <mutex>
 #include <shared_mutex>
+#include <string>
 #include <tuple>
 #include <unordered_map>
 #include <unordered_set>
@@ -264,6 +265,45 @@ std::unique_ptr<ItemTemplate> BuildTemplate(uint32 entry, ItemTemplate const& ba
                 proto->RandomProperty = std::prev(donor)->second;
 
     return proto;
+}
+
+using PropertySignature = std::pair<std::string, std::vector<std::pair<uint32, uint32>>>;
+
+struct PropertyStats
+{
+    PropertySignature signature;
+    std::vector<uint32> amounts;
+};
+
+std::optional<PropertyStats> StatsOf(ItemRandomPropertiesEntry const& property)
+{
+    PropertyStats stats;
+    stats.signature.first = property.Name[0] ? property.Name[0] : "";
+    for (uint32 enchantId : property.Enchantment)
+    {
+        if (!enchantId)
+            continue;
+        SpellItemEnchantmentEntry const* enchant = sSpellItemEnchantmentStore.LookupEntry(enchantId);
+        if (!enchant)
+            return std::nullopt;
+        for (uint8 effect = 0; effect < MAX_SPELL_ITEM_ENCHANTMENT_EFFECTS; ++effect)
+        {
+            if (!enchant->type[effect])
+                continue;
+            stats.signature.second.emplace_back(enchant->type[effect], enchant->spellid[effect]);
+            stats.amounts.push_back(enchant->amount[effect]);
+        }
+    }
+    return stats;
+}
+
+std::map<PropertySignature, std::vector<PropertyTier>> BuildPropertyTiers()
+{
+    std::map<PropertySignature, std::vector<PropertyTier>> tiers;
+    for (ItemRandomPropertiesEntry const* property : sItemRandomPropertiesStore)
+        if (std::optional<PropertyStats> stats = StatsOf(*property); stats && !stats->amounts.empty())
+            tiers[stats->signature].push_back({ property->ID, std::move(stats->amounts) });
+    return tiers;
 }
 
 ClientItemRow RowOf(ItemTemplate const& proto)
@@ -648,6 +688,24 @@ std::optional<ClientItemRow> ClientRow(uint32 entry)
 void RebracketDisenchant(ItemTemplate& scaled, ItemTemplate const& base, uint32 itemLevel)
 {
     RebracketDisenchant(scaled, base, itemLevel, SampleCurves());
+}
+
+int32 RescaledRandomProperty(int32 propertyId, ItemTemplate const& from, ItemTemplate const& to)
+{
+    ItemRandomPropertiesEntry const* property =
+        propertyId > 0 ? sItemRandomPropertiesStore.LookupEntry(propertyId) : nullptr;
+    std::optional<PropertyStats> const stats = property ? StatsOf(*property) : std::nullopt;
+    if (!stats || stats->amounts.empty())
+        return propertyId;
+
+    static std::map<PropertySignature, std::vector<PropertyTier>> const tiers = BuildPropertyTiers();
+    auto const family = tiers.find(stats->signature);
+    if (family == tiers.end())
+        return propertyId;
+
+    double const ratio = PointsRatio(PropertyPoints(from.ItemLevel, from.Quality),
+        PropertyPoints(to.ItemLevel, to.Quality));
+    return int32(RescaledPropertyTier(uint32(propertyId), stats->amounts, ratio, family->second));
 }
 
 bool LiftableEntry(uint32 entry)

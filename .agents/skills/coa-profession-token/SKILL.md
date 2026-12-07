@@ -144,7 +144,7 @@ The first implementation targets Molten Core (`CoAProfessionToken`, `Rune of Mol
 Mythic 72, Ascended 75) and establishes the following reusable pattern:
 
 - Replace the item the way profession upgrade kits do (`ItemReplacement::Replace` in `CoAItemReplacement.cpp`,
-  shared with `AscensionUpgradeKits.cpp`): the copy keeps the random property, enchantments, creator, binding,
+  shared with `AscensionUpgradeKits.cpp`): the copy keeps the random affix, enchantments, creator, binding,
   durability and position (equipment slot, bag or bank). The new entry is the state, so the upgrade survives
   relog, restart, mail, auction, trade and guild bank with no special code, and the client shows the epic quality.
 - The new entry is a rune record in the item-scaling registry (`coa_scaled_item`: `lift = 0`, `quality = 4`,
@@ -158,8 +158,11 @@ Mythic 72, Ascended 75) and establishes the following reusable pattern:
   refuse rune epics because they are outside the kit catalog.
 - Mirror the kit's target checks (owner, not in trade, empty bag, `CanUseItem` and the combat rule when equipped)
   and consume the rune only after the replacement succeeds.
-- Regenerate the suffix factor on the copy (`ItemReplacement::SuffixFactor::Regenerate`): the factor is derived
-  from the entry's template at login, so a copied crafted-level factor would change the stats at the next relog.
+- Rescale random stats on the copy (`ItemReplacement::RandomStats::Rescale`). A random suffix regenerates its
+  factor: the factor is derived from the entry's template at login, so a copied crafted-level factor would change
+  the stats at the next relog. A random property is a fixed enchantment, so `ItemScaling::RescaledRandomProperty`
+  moves it to the tier of the same name and stats closest to its amounts times the item's property-points ratio,
+  never lowering a stat (`RescaledPropertyTier`). Kits keep both (`RandomStats::Keep`).
 - Rune epics keep the crafted base's PvE and PvP Power (`ProfessionRescale::ItemPower` resolves rune records to
   their base).
 - Registry ids are realm-local. The PTR character copy carries each rune epic's base, item level and quality

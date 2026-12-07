@@ -32,6 +32,7 @@ bool LiftableEntry(std::uint32_t entry);
 bool NativeScalableEntry(std::uint32_t entry);
 std::optional<RuneRecord> RuneRecordOf(std::uint32_t entry);
 void RebracketDisenchant(ItemTemplate& scaled, ItemTemplate const& base, std::uint32_t itemLevel);
+std::int32_t RescaledRandomProperty(std::int32_t propertyId, ItemTemplate const& from, ItemTemplate const& to);
 void SetUnliftableEntries(std::unordered_set<std::uint32_t> entries);
 }
 

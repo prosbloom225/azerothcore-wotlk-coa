@@ -602,6 +602,20 @@
       "ms": 1500
     },
     {
+      "action": "set_item_random_property",
+      "actor": "bagged",
+      "item": 21849,
+      "property": 8175
+    },
+    {
+      "action": "assert",
+      "actor": "bagged",
+      "metric": "carried_item_random_property",
+      "item": 21849,
+      "equals": 8175,
+      "label": "Fixture rolls of the Wildfire at +3/+2/+2"
+    },
+    {
       "action": "assert",
       "actor": "bagged",
       "metric": "equipped_item",
@@ -635,6 +649,14 @@
       "label": "The bagged bracers are item level 68"
     },
     {
+      "action": "assert",
+      "actor": "bagged",
+      "metric": "carried_item_random_property",
+      "item": 21849,
+      "equals": 8375,
+      "label": "The rune raises of the Wildfire to its +7/+4/+4 tier"
+    },
+    {
       "action": "relog",
       "actor": "bagged"
     },
@@ -654,6 +676,14 @@
       "item": 21849,
       "equals": 4,
       "label": "The upgraded bracers stay epic"
+    },
+    {
+      "action": "assert",
+      "actor": "bagged",
+      "metric": "carried_item_random_property",
+      "item": 21849,
+      "equals": 8375,
+      "label": "The raised Wildfire tier survives a relog"
     }
   ]
 }

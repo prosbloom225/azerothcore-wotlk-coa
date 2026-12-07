@@ -1,5 +1,6 @@
 /* Copyright (C) 2016+ AzerothCore, GNU AGPL v3. */
 #include "CoAItemReplacement.h"
+#include "AscensionItemScaling.h"
 #include "Item.h"
 #include "Player.h"
 #include <algorithm>
@@ -34,15 +35,26 @@ Item* CreateUpgradedCopy(Player* player, Item* item, uint32 entry)
         upgraded->SetUInt32Value(ITEM_FIELD_DURABILITY, durability);
     return upgraded;
 }
+
+void RescaleRandomStats(Item const& item, Item& upgraded)
+{
+    int32 const property = upgraded.GetItemRandomPropertyId();
+    if (property < 0)
+        upgraded.UpdateItemSuffixFactor();
+    else if (property > 0)
+        if (int32 const rescaled = ItemScaling::RescaledRandomProperty(property, *item.GetTemplate(),
+            *upgraded.GetTemplate()); rescaled != property)
+            upgraded.SetItemRandomProperties(rescaled);
+}
 }
 
-bool ItemReplacement::Replace(Player* player, Item* item, uint32 entry, SuffixFactor factor)
+bool ItemReplacement::Replace(Player* player, Item* item, uint32 entry, RandomStats stats)
 {
     Item* upgraded = CreateUpgradedCopy(player, item, entry);
     if (!upgraded)
         return false;
-    if (factor == SuffixFactor::Regenerate && upgraded->GetItemRandomPropertyId() < 0)
-        upgraded->UpdateItemSuffixFactor();
+    if (stats == RandomStats::Rescale)
+        RescaleRandomStats(*item, *upgraded);
 
     uint8 const bag = item->GetBagSlot();
     uint8 const slot = item->GetSlot();

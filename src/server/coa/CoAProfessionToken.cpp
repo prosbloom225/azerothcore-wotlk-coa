@@ -113,7 +113,7 @@ SpellCastResult Apply(Player* player, Item* rune, Item* target)
     if (SpellCastResult const equipped = CheckEquipped(player, target, *upgraded); equipped != SPELL_CAST_OK)
         return equipped;
 
-    if (!ItemReplacement::Replace(player, target, entry, ItemReplacement::SuffixFactor::Regenerate))
+    if (!ItemReplacement::Replace(player, target, entry, ItemReplacement::RandomStats::Rescale))
         return SPELL_FAILED_DONT_REPORT;
 
     uint32 count = 1;

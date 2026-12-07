@@ -148,20 +148,20 @@ std::uint32_t CraftedBaseOf(std::uint32_t entry) { return entry == 25000 || entr
 
 namespace ItemReplacement
 {
-enum class SuffixFactor { Keep, Regenerate };
+enum class RandomStats { Keep, Rescale };
 
 struct Replacement
 {
     Item* item;
     uint32 entry;
-    SuffixFactor factor;
+    RandomStats stats;
 };
 std::vector<Replacement> replacements;
 bool succeeds = true;
 
-bool Replace(Player*, Item* item, uint32 entry, SuffixFactor factor)
+bool Replace(Player*, Item* item, uint32 entry, RandomStats stats)
 {
-    replacements.push_back({ item, entry, factor });
+    replacements.push_back({ item, entry, stats });
     if (succeeds)
         item->entry = entry;
     return succeeds;
@@ -247,7 +247,7 @@ void UpgradesCraftedBaseToEpicAtRuneLevel()
     assert(ItemScaling::acquired[0] == std::make_tuple(Bracers, 68u, uint32(ITEM_QUALITY_EPIC)));
     assert(ItemReplacement::replacements.size() == 1);
     assert(ItemReplacement::replacements[0].entry == 4400001);
-    assert(ItemReplacement::replacements[0].factor == ItemReplacement::SuffixFactor::Regenerate);
+    assert(ItemReplacement::replacements[0].stats == ItemReplacement::RandomStats::Rescale);
     assert(use.player.destroyed == std::vector<uint32>{ Heroic });
     assert(use.player.session.queries == std::vector<uint32>{ 4400001 });
     assert(messages.back() == "The rune reshapes the item.");

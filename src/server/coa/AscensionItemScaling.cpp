@@ -300,8 +300,8 @@ public:
                 uint32 const lift = fields[2].Get<uint32>();
                 uint32 const quality = fields[3].Get<uint32>();
                 uint32 const itemLevel = fields[4].Get<uint32>();
-                bool const rune = IsRuneRecord(quality);
-                if (!IsScaledEntry(entry) || IsScaledEntry(baseEntry) || (rune ? lift || !itemLevel : !lift || itemLevel))
+                _nextEntry = NextEntryAfter(_nextEntry, entry);
+                if (!ValidRecord(entry, baseEntry, lift, quality, itemLevel))
                 {
                     LOG_ERROR("sql.sql", "coa_scaled_item entry {} (base {}, lift {}, quality {}, item level {}) is "
                         "invalid", entry, baseEntry, lift, quality, itemLevel);
@@ -309,7 +309,6 @@ public:
                 }
                 _records[entry] = Record{ baseEntry, lift, quality, itemLevel, nullptr };
                 _entries[{ baseEntry, lift, quality, itemLevel }] = entry;
-                _nextEntry = std::max(_nextEntry, entry + 1);
             } while (result->NextRow());
         }
 

@@ -115,4 +115,12 @@ int main()
     assert(RecordLift(60, 0, 68) == 8 && RecordLift(67, 0, 75) == 8);
     assert(RecordLift(70, 0, 68) == 0 && RecordLift(68, 0, 68) == 0);
     assert(RestoresToBase(false, 0) && !RestoresToBase(false, 4) && !RestoresToBase(true, 0));
+
+    assert(ValidRecord(4400001, 21849, 0, 4, 68) && ValidRecord(4400002, 21849, 5, 0, 0));
+    assert(!ValidRecord(4400001, 21849, 5, 4, 68) && !ValidRecord(4400001, 21849, 0, 4, 0));
+    assert(!ValidRecord(4400001, 21849, 0, 0, 0) && !ValidRecord(4400001, 21849, 5, 0, 68));
+    assert(!ValidRecord(21849, 21849, 5, 0, 0) && !ValidRecord(4400001, 4400002, 5, 0, 0));
+    assert(NextEntryAfter(FirstScaledEntry, 4400009) == 4400010);
+    assert(NextEntryAfter(4400020, 4400009) == 4400020);
+    assert(NextEntryAfter(FirstScaledEntry, 21849) == FirstScaledEntry);
 }

@@ -181,8 +181,9 @@ void FinishSaving(uint32 sourceGuid)
 std::string ScaledItemsOf(uint32 guid)
 {
     std::vector<PtrScaledItems::ScaledItem> items;
-    if (QueryResult result = CharacterDatabase.Query("SELECT DISTINCT itemEntry FROM item_instance WHERE owner_guid = {} "
-        "AND itemEntry BETWEEN {} AND {}", guid, ItemScaling::FirstScaledEntry, ItemScaling::LastScaledEntry))
+    if (QueryResult result = CharacterDatabase.Query("SELECT DISTINCT itemEntry FROM item_instance "
+        "WHERE owner_guid = {} AND itemEntry BETWEEN {} AND {}", guid, ItemScaling::FirstScaledEntry,
+        ItemScaling::LastScaledEntry))
     {
         do
         {
@@ -256,8 +257,8 @@ void Complete(uint32 id, RequestState state, std::string result, uint32 copyGuid
     LoginDatabase.EscapeString(result);
     LoginDatabase.EscapeString(copyName);
     LoginDatabase.DirectExecute("UPDATE coa_ptr_copy_request SET state = {}, result = '{}', copy_guid = {}, "
-        "copy_name = '{}', completed_at = {}, dump = NULL, scaled_items = NULL WHERE id = {}", uint8(state), result, copyGuid, copyName,
-        Now(), id);
+        "copy_name = '{}', completed_at = {}, dump = NULL, scaled_items = NULL WHERE id = {}", uint8(state), result,
+        copyGuid, copyName, Now(), id);
 }
 
 bool Claim(uint32 id, uint32 copyGuid)
@@ -340,7 +341,8 @@ void LoadCopy(PendingCopy const& copy)
 std::string NextCopyRequestQuery()
 {
     return Acore::StringFormat("SELECT id, account, source_realm, source_guid, source_name, dump, state, copy_guid, "
-        "scaled_items FROM coa_ptr_copy_request WHERE target_realm = {} AND state IN ({}, {}) ORDER BY state, id LIMIT 1",
+        "scaled_items FROM coa_ptr_copy_request WHERE target_realm = {} AND state IN ({}, {}) "
+        "ORDER BY state, id LIMIT 1",
         realm.Id.Realm, uint8(RequestState::Pending), uint8(RequestState::Loading));
 }
 

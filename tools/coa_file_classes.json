@@ -399,6 +399,7 @@
     "src/server/coa/CoAProfessionToken.h",
     "src/server/coa/CoAPtrCharacterCopy.cpp",
     "src/server/coa/CoAPtrCharacterCopy.h",
+    "src/server/coa/CoAPtrScaledItems.h",
     "src/server/coa/CoARaidResetNpc.cpp",
     "src/server/coa/CoARotationAssist.cpp",
     "src/server/coa/CoARotationAssist.h",

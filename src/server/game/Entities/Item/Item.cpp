@@ -20,6 +20,7 @@
 #include "DatabaseEnv.h"
 #include "GameTime.h"
 #include "ItemEnchantmentMgr.h"
+#include "LocalLevelScaling.h"
 #include "ObjectMgr.h"
 #include "Player.h"
 #include "ScriptMgr.h"
@@ -711,7 +712,9 @@ void Item::SetItemRandomProperties(int32 randomPropId)
 
 void Item::UpdateItemSuffixFactor()
 {
-    uint32 suffixFactor = GenerateEnchSuffixFactor(GetEntry(), GetItemRandomPropertyId() < 0);
+    uint32 suffixFactor = LocalLevelScaling::SuffixFactorFor(this);
+    if (!suffixFactor)
+        suffixFactor = GenerateEnchSuffixFactor(GetEntry(), GetItemRandomPropertyId() < 0);
     if (GetItemSuffixFactor() == suffixFactor)
         return;
     SetUInt32Value(ITEM_FIELD_PROPERTY_SEED, suffixFactor);

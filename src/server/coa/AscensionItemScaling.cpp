@@ -237,8 +237,7 @@ std::unique_ptr<ItemTemplate> BuildTemplate(uint32 entry, ItemTemplate const& ba
     double const points = PointsRatio(PropertyPoints(base.ItemLevel, sourceQuality),
         PropertyPoints(itemLevel, proto->Quality));
     for (auto& stat : proto->ItemStat)
-        if (stat.ItemStatType != ITEM_MOD_SPELL_HEALING_DONE && stat.ItemStatType != ITEM_MOD_SPELL_DAMAGE_DONE)
-            stat.ItemStatValue = ScaleSigned(stat.ItemStatValue, points);
+        stat.ItemStatValue = ScaleSigned(stat.ItemStatValue, points);
     for (int32* resistance : { &proto->HolyRes, &proto->FireRes, &proto->NatureRes, &proto->FrostRes,
         &proto->ShadowRes, &proto->ArcaneRes })
         *resistance = ScaleSigned(*resistance, points);

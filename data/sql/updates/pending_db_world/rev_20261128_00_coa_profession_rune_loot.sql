@@ -8,7 +8,9 @@ WHERE (`Entry`, `Item`) IN (
     (12056, 7800165), (112056, 7800168), (212056, 7800172), (312056, 7800175),
     (12057, 7800165), (112057, 7800168), (212057, 7800172), (312057, 7800175),
     (12098, 7800165), (112098, 7800168), (212098, 7800172), (312098, 7800175),
-    (12259, 7800165), (112259, 7800168), (212259, 7800172), (312259, 7800175)
+    (12118, 7800165), (112118, 7800168), (212118, 7800172), (312118, 7800175),
+    (12259, 7800165), (112259, 7800168), (212259, 7800172), (312259, 7800175),
+    (12264, 7800165), (112264, 7800168), (212264, 7800172), (312264, 7800175)
 );
 INSERT INTO `creature_loot_template`
     (`Entry`, `Item`, `Reference`, `Chance`, `QuestRequired`, `LootMode`, `GroupId`, `MinCount`, `MaxCount`, `Comment`)
@@ -48,4 +50,8 @@ VALUES
     (12259, 7800165, 0, 100, 0, 1, 0, 1, 1, 'Gehennas - Rune of Molten Core'),
     (112259, 7800168, 0, 100, 0, 1, 0, 1, 1, 'Gehennas (Heroic) - Rune of Molten Core (Heroic)'),
     (212259, 7800172, 0, 100, 0, 1, 0, 1, 1, 'Gehennas (Mythic) - Rune of Molten Core (Mythic)'),
-    (312259, 7800175, 0, 100, 0, 1, 0, 1, 1, 'Gehennas (Ascended) - Rune of Molten Core (Ascended)');
+    (312259, 7800175, 0, 100, 0, 1, 0, 1, 1, 'Gehennas (Ascended) - Rune of Molten Core (Ascended)'),
+    (12264, 7800165, 0, 100, 0, 1, 0, 1, 1, 'Shazzrah - Rune of Molten Core'),
+    (112264, 7800168, 0, 100, 0, 1, 0, 1, 1, 'Shazzrah (Heroic) - Rune of Molten Core (Heroic)'),
+    (212264, 7800172, 0, 100, 0, 1, 0, 1, 1, 'Shazzrah (Mythic) - Rune of Molten Core (Mythic)'),
+    (312264, 7800175, 0, 100, 0, 1, 0, 1, 1, 'Shazzrah (Ascended) - Rune of Molten Core (Ascended)');

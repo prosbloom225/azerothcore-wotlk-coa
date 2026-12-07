@@ -11,6 +11,7 @@
 #include "DBCStores.h"
 #include "Item.h"
 #include "ItemScript.h"
+#include "LocalLevelScaling.h"
 #include "ObjectMgr.h"
 #include "Player.h"
 #include "ScriptMgr.h"
@@ -43,7 +44,23 @@ std::mutex LevelsMutex;
 std::unordered_map<std::uint32_t, std::uint32_t> Levels;
 
 std::mutex TemplatesMutex;
-std::unordered_map<std::uint64_t, std::unique_ptr<ItemTemplate>> Templates;
+std::unordered_map<std::uint64_t, std::unique_ptr<ItemTemplate>> InstanceTemplates;
+std::unordered_map<std::uint64_t, std::unique_ptr<ItemTemplate>> QueryTemplates;
+
+std::uint64_t TemplateKey(std::uint32_t id, std::uint32_t level)
+{
+    return (std::uint64_t(id) << 32) | level;
+}
+
+ItemTemplate const* CachedTemplate(std::unordered_map<std::uint64_t, std::unique_ptr<ItemTemplate>>& cache,
+    std::uint64_t key, ItemTemplate const& base, std::uint32_t level)
+{
+    std::lock_guard lock(TemplatesMutex);
+    std::unique_ptr<ItemTemplate>& derived = cache[key];
+    if (!derived)
+        derived = ItemScaling::DeriveTemplate(base.ItemId, base, level, RuneQuality);
+    return derived.get();
+}
 
 bool Gear(ItemTemplate const& item)
 {
@@ -79,9 +96,9 @@ void AnswerQuery(Player* player, ItemTemplate const& proto)
         session->SendItemQuerySingleResponse(proto.ItemId);
 }
 
-uint32 TargetSuffixFactor(ItemTemplate const& proto)
+uint32 TargetSuffixFactor(ItemTemplate const& proto, std::uint32_t level)
 {
-    RandomPropertiesPointsEntry const* points = sRandomPropertiesPointsStore.LookupEntry(proto.ItemLevel);
+    RandomPropertiesPointsEntry const* points = sRandomPropertiesPointsStore.LookupEntry(level);
     if (!points)
         return 0;
 
@@ -117,26 +134,25 @@ uint32 TargetSuffixFactor(ItemTemplate const& proto)
             break;
     }
 
-    switch (proto.Quality)
-    {
-        case ITEM_QUALITY_UNCOMMON:
-            return points->UncommonPropertiesPoints[slot];
-        case ITEM_QUALITY_RARE:
-            return points->RarePropertiesPoints[slot];
-        case ITEM_QUALITY_EPIC:
-            return points->EpicPropertiesPoints[slot];
-        default:
-            return 0;
-    }
+    static_assert(RuneQuality == ITEM_QUALITY_EPIC);
+    return points->EpicPropertiesPoints[slot];
 }
 
-void RefreshRandomAffix(Player* player, Item* item, ItemTemplate const* proto)
+void ApplyEquippedMods(Player* player, Item* item, bool apply)
 {
-    if (!item || !proto || item->GetItemRandomPropertyId() >= 0)
+    if (!item->IsEquipped())
         return;
 
-    item->SetUInt32Value(ITEM_FIELD_PROPERTY_SEED, TargetSuffixFactor(*proto));
-    item->SetState(ITEM_CHANGED, player);
+    if (apply)
+    {
+        player->_ApplyItemMods(item, item->GetSlot(), true);
+        player->ApplyEnchantment(item, true);
+    }
+    else
+    {
+        player->ApplyEnchantment(item, false);
+        player->_ApplyItemMods(item, item->GetSlot(), false);
+    }
 }
 
 }
@@ -178,6 +194,17 @@ void SetLevel(Item* item, std::uint32_t level)
     Levels[item->GetGUID().GetCounter()] = level;
 }
 
+std::uint32_t SuffixFactor(Item const* item)
+{
+    if (!item || item->GetItemRandomPropertyId() >= 0)
+        return 0;
+    ItemTemplate const* proto = item->GetTemplate();
+    std::uint32_t const level = LevelOf(item->GetGUID().GetCounter());
+    if (!proto || level <= proto->ItemLevel)
+        return 0;
+    return TargetSuffixFactor(*proto, level);
+}
+
 void LoadLevels()
 {
     std::unordered_set<std::uint32_t> budgeted;
@@ -201,14 +228,8 @@ void LoadLevels()
             } while (result->NextRow());
         }
 
-    std::unordered_map<std::uint64_t, std::unique_ptr<ItemTemplate>> templates;
-    for (auto const& [guid, level] : loaded)
-        templates[(std::uint64_t(guid) << 8) | level] = nullptr;
-
-    std::lock_guard levels(LevelsMutex);
-    std::lock_guard cache(TemplatesMutex);
+    std::lock_guard lock(LevelsMutex);
     Levels = std::move(loaded);
-    Templates = std::move(templates);
 }
 
 ItemTemplate const* Derived(Item const* item)
@@ -220,12 +241,7 @@ ItemTemplate const* Derived(Item const* item)
     if (!proto || level <= proto->ItemLevel)
         return nullptr;
 
-    std::uint64_t const key = (std::uint64_t(item->GetGUID().GetCounter()) << 8) | level;
-    std::lock_guard lock(TemplatesMutex);
-    auto [derived, inserted] = Templates.try_emplace(key);
-    if (inserted)
-        derived->second = ItemScaling::DeriveTemplate(proto->ItemId, *proto, level, RuneQuality);
-    return derived->second ? derived->second.get() : nullptr;
+    return CachedTemplate(InstanceTemplates, TemplateKey(item->GetGUID().GetCounter(), level), *proto, level);
 }
 
 ItemTemplate const* DerivedForQuery(std::uint32_t entry, std::uint32_t level)
@@ -234,12 +250,7 @@ ItemTemplate const* DerivedForQuery(std::uint32_t entry, std::uint32_t level)
     if (!proto || level <= proto->ItemLevel)
         return nullptr;
 
-    std::uint64_t const key = (std::uint64_t(1) << 32) | (std::uint64_t(entry) << 8) | level;
-    std::lock_guard lock(TemplatesMutex);
-    auto [derived, inserted] = Templates.try_emplace(key);
-    if (inserted)
-        derived->second = ItemScaling::DeriveTemplate(entry, *proto, level, RuneQuality);
-    return derived->second ? derived->second.get() : nullptr;
+    return CachedTemplate(QueryTemplates, TemplateKey(entry, level), *proto, level);
 }
 
 bool Apply(Player* player, Item* rune, Item* target)
@@ -258,30 +269,19 @@ bool Apply(Player* player, Item* rune, Item* target)
     }
 
     ItemTemplate const* proto = target->GetTemplate();
-    std::uint64_t const key = (std::uint64_t(target->GetGUID().GetCounter()) << 8) | selected->TargetLevel;
+    if (!CachedTemplate(InstanceTemplates, TemplateKey(target->GetGUID().GetCounter(), selected->TargetLevel),
+        *proto, selected->TargetLevel))
     {
-        std::lock_guard lock(TemplatesMutex);
-        auto [derived, inserted] = Templates.try_emplace(key);
-        if (inserted)
-            derived->second = ItemScaling::DeriveTemplate(proto->ItemId, *proto, selected->TargetLevel, RuneQuality);
-        if (!derived->second)
-        {
-            Templates.erase(key);
-            Message(player, "The rune cannot reshape this item.");
-            return false;
-        }
+        Message(player, "The rune cannot reshape this item.");
+        return false;
     }
 
+    ApplyEquippedMods(player, target, false);
     SetLevel(target, selected->TargetLevel);
-    RefreshRandomAffix(player, target, Derived(target));
+    if (std::uint32_t const factor = SuffixFactor(target))
+        target->SetUInt32Value(ITEM_FIELD_PROPERTY_SEED, factor);
+    ApplyEquippedMods(player, target, true);
     NativeItemScaling::AnnounceLevel(player, target);
-
-    if (target->IsEquipped())
-    {
-        player->_ApplyItemMods(target, target->GetSlot(), false);
-        player->_ApplyItemMods(target, target->GetSlot(), true);
-    }
-
     target->SendUpdateToPlayer(player);
 
     uint32 count = 1;
@@ -318,9 +318,9 @@ class profession_token_levels : public WorldScript
 {
 public:
     profession_token_levels() : WorldScript("profession_token_levels",
-        { WORLDHOOK_ON_STARTUP, WORLDHOOK_ON_AFTER_CONFIG_LOAD }) { }
+        { WORLDHOOK_ON_LOAD_CUSTOM_DATABASE_TABLE }) { }
 
-    void OnStartup() override
+    void OnLoadCustomDatabaseTable() override
     {
         ProfessionToken::LoadLevels();
     }
@@ -328,6 +328,7 @@ public:
 
 void AddSC_CoAProfessionToken()
 {
+    LocalLevelScaling::ItemSuffixFactorOwner.store(&ProfessionToken::SuffixFactor, std::memory_order_relaxed);
     Ascension::ClientSpellPatches::Instance().Register(RuneUseSpell);
     for (ProfessionToken::Rune const& rune : ProfessionToken::Runes)
         Ascension::ClientItemPatches::Instance().Register(rune.Entry);

@@ -55,7 +55,7 @@ def main():
     assert 'MISCHOOK_ON_AFTER_LOOT_TEMPLATE_PROCESS' not in source
 
     loot = LOOT.read_text(encoding='utf-8')
-    entries = (11502, 11982, 11988, 12018, 12056, 12057, 12098, 12118, 12259)
+    entries = (11502, 11982, 11988, 12018, 12056, 12057, 12098, 12118, 12259, 12264)
     expected_rows = {
         (entry + tier * 100000, 7800165 + (0 if tier == 0 else (3 if tier == 1 else 7 if tier == 2 else 10)))
         for entry in entries for tier in range(4)
@@ -63,14 +63,16 @@ def main():
     rows = re.findall(r'^\s*\((\d+),\s*(7800\d{3}),\s*0,\s*100,\s*0,\s*1,\s*0,\s*1,\s*1,', loot, re.MULTILINE)
     if not rows:
         rows = re.findall(r'^\s*\((\d+),\s*(7800\d{3}),\s*0,\s*100,\s*0,\s*1,\s*0,\s*1,\s*1,', loot, re.MULTILINE)
-    assert len(rows) == 36, rows
+    assert len(rows) == 40, rows
     assert {(int(entry), int(item)) for entry, item in rows} == expected_rows
     assert all(f'({entry + tier * 100000},' in loot for entry in (12018,) for tier in range(4))
 
     award_migration = ROOT / 'data/sql/updates/pending_db_characters/rev_20261128_00_coa_profession_token_award.sql'
-    assert not award_migration.read_text(encoding='utf-8').strip()
+    assert not award_migration.exists()
+    deleted = set(re.findall(r'\((\d+), (7800\d{3})\)', loot.split('INSERT INTO', 1)[0]))
+    assert {(int(entry), int(item)) for entry, item in deleted} == expected_rows
 
-    print('PASS: 4 rune levels, 36 guaranteed shared boss-loot rows including Majordomo')
+    print('PASS: 4 rune levels, 40 guaranteed shared boss-loot rows including Majordomo and Shazzrah')
 
 
 if __name__ == '__main__':

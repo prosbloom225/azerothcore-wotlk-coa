@@ -147,15 +147,24 @@ Mythic 72, Ascended 75) and establishes the following reusable pattern:
   uses. The instance keeps its crafted entry; the server derives the scaled template per instance guid and
   level from `ItemScaling::DeriveTemplate`, so no shared template, derived item id or client patch is needed.
   Load only rows whose `item_entry` belongs to `coa_profession_item_budget`, so freed guids reused by other
-  items never inherit a rune level.
+  items never inherit a rune level. Load them in `OnLoadCustomDatabaseTable`, before auctions and guild banks
+  load their items.
+- Keep per-instance templates and item-query templates in separate caches keyed by `(id << 32) | level`, and
+  derive them lazily; an empty placeholder in the cache hides the derived template after a restart.
 - Serve the derived template through `LocalLevelScaling::InstanceTemplateFor` (equip, apply-mods, disenchant,
-  pricing) and answer the client's item stat query (`0x6FF`) and item query from the same derivation. Update
-  and reapply equipped item mods after a successful upgrade.
-- Keep the instance's random-affix family and recalculate only the suffix factor for the new level
-  (`Item::UpdateItemSuffixFactor`). The derived template carries the target-level pool.
+  pricing) and answer the client's item stat query (`0x6FF`) and item query from the same derivation. For an
+  equipped target, remove its mods and enchantments (`_ApplyItemMods`, `ApplyEnchantment`) before the level
+  changes and reapply them after; removing after the change subtracts the new values, so the character keeps
+  the old stats and loses the difference on unequip.
+- Keep the instance's random-affix family and recalculate only the suffix factor for the new level. The factor
+  is not stored with the item: `Item::LoadFromDB` and `SetItemRandomProperties` recalculate it through
+  `Item::UpdateItemSuffixFactor`, which asks `LocalLevelScaling::ItemSuffixFactorOwner` first. Answer there for
+  rune-raised instances, or the factor falls back to the crafted level on every relog, mail or bank withdrawal.
 - Put one guaranteed rune row in each boss/difficulty `creature_loot_template` table with `Chance = 100`,
   `GroupId = 0` and count 1. It is one shared corpse-loot item governed by normal group loot rules, not one
-  rune per player. Confirm each boss has an active loot template; Majordomo requires `lootid = entry` and an
-  existing nonzero placeholder row so its loot template is loaded.
-- A rune needs no cast spell: the item script handles the use, and an empty spell list on a usable item keeps
-  the client from casting anything.
+  rune per player. Cover every boss of the raid in every difficulty (Molten Core: ten bosses, Shazzrah
+  included) and keep the migration's `DELETE` list equal to its `INSERT` rows. Confirm each boss has an active
+  loot template; Majordomo requires `lootid = entry` and an existing nonzero placeholder row so its loot
+  template is loaded.
+- The rune carries a dummy item-targeting spell (`9978111`, `Targets = 16`) so the client asks for a target
+  item; the item script handles the use and the spell is never cast.

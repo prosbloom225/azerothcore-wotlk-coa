@@ -158,6 +158,19 @@ struct Item
     uint8 GetSlot() const { return slot; }
 };
 
+namespace ProfessionToken
+{
+std::uint32_t CurrentLevel(Item const* item);
+}
+
+struct ModChange
+{
+    char kind = 0;
+    bool apply = false;
+    uint32 level = 0;
+    uint32 suffixFactor = 0;
+};
+
 struct GroupReference
 {
     GroupReference* next() { return nullptr; }
@@ -192,10 +205,17 @@ struct Player
     bool IsInMap(Creature const*) const { return true; }
     bool IsAtLootRewardDistance(Creature const*) const { return true; }
     Group* GetGroup() const { return nullptr; }
-    void _ApplyItemMods(Item* item, uint8, bool)
+    std::vector<ModChange> changes;
+    void _ApplyItemMods(Item* item, uint8, bool apply)
     {
         assert(item);
         ++applied;
+        changes.push_back({ 'm', apply, ProfessionToken::CurrentLevel(item), item->suffixFactor });
+    }
+    void ApplyEnchantment(Item* item, bool apply)
+    {
+        assert(item);
+        changes.push_back({ 'e', apply, ProfessionToken::CurrentLevel(item), item->suffixFactor });
     }
 };
 
@@ -256,17 +276,23 @@ struct Field
 };
 struct ResultSet
 {
-    bool NextRow() { return false; }
-    Field* Fetch() { return nullptr; }
+    std::vector<std::vector<Field>> rows;
+    std::size_t row = 0;
+    bool NextRow() { return ++row < rows.size(); }
+    Field* Fetch() { return rows[row].data(); }
 };
 using QueryResult = std::shared_ptr<ResultSet>;
 struct DatabaseStub
 {
     std::vector<std::string> executed;
     std::vector<std::string> queried;
+    std::map<std::string, std::vector<std::vector<Field>>> results;
     QueryResult Query(std::string const& sql)
     {
         queried.push_back(sql);
+        for (auto const& [table, rows] : results)
+            if (sql.find(table) != std::string::npos && !rows.empty())
+                return std::make_shared<ResultSet>(ResultSet{ rows });
         return nullptr;
     }
     template <typename... Args>
@@ -476,4 +502,87 @@ int main()
     Item ascended2 = RuneItem(15, MakeRune(7800175));
     assert(!ProfessionToken::Apply(&player, &ascended2, &target));
     target.slot = 5;
+
+    Item worn;
+    worn.guid = 90;
+    worn.proto = suffixCraft;
+    worn.owner = &player;
+    worn.randomProperty = -128;
+    worn.suffixFactor = 600;
+    worn.equipped = true;
+    worn.slot = 9;
+    player.changes.clear();
+    Item wornRune = RuneItem(16, MakeRune(7800168));
+    assert(ProfessionToken::Apply(&player, &wornRune, &worn));
+    assert(player.changes.size() == 4);
+    for (std::size_t index : { 0u, 1u })
+    {
+        assert(!player.changes[index].apply);
+        assert(player.changes[index].level == 60 && player.changes[index].suffixFactor == 600);
+    }
+    for (std::size_t index : { 2u, 3u })
+    {
+        assert(player.changes[index].apply);
+        assert(player.changes[index].level == 68 && player.changes[index].suffixFactor == 1360);
+    }
+    assert(player.changes[0].kind == 'e' && player.changes[1].kind == 'm');
+    assert(player.changes[2].kind == 'm' && player.changes[3].kind == 'e');
+    assert(worn.suffixFactor == 1360);
+
+    player.changes.clear();
+    Item unequipped;
+    unequipped.guid = 91;
+    unequipped.proto = suffixCraft;
+    unequipped.owner = &player;
+    unequipped.randomProperty = -128;
+    Item packRune = RuneItem(17, MakeRune(7800168));
+    assert(ProfessionToken::Apply(&player, &packRune, &unequipped));
+    assert(player.changes.empty());
+
+    assert(ProfessionToken::SuffixFactor(&worn) == 1360);
+    assert(ProfessionToken::SuffixFactor(&target) == 0);
+    Item plain;
+    plain.guid = 92;
+    plain.proto = suffixCraft;
+    plain.randomProperty = -128;
+    assert(ProfessionToken::SuffixFactor(&plain) == 0);
+    assert(ProfessionToken::SuffixFactor(nullptr) == 0);
+
+    Item collided;
+    collided.guid = (1u << 24) + 28483u;
+    collided.proto = axe;
+    collided.owner = &player;
+    Item collidedRune = RuneItem(18, MakeRune(7800168));
+    assert(ProfessionToken::Apply(&player, &collidedRune, &collided));
+    ItemTemplate const* queried = ProfessionToken::DerivedForQuery(28483, 68);
+    ItemTemplate const* instance = ProfessionToken::Derived(&collided);
+    assert(queried && instance && queried != instance);
+    assert(queried->ItemId == 28483 && instance->ItemId == 23497);
+
+    WorldDatabase.results["`coa_profession_item_budget`"] = { { Field{ 23482 } }, { Field{ 28483 } } };
+    CharacterDatabase.results["`character_item_scaling`"] = {
+        { Field{ 500 }, Field{ 28483 }, Field{ 72 } },
+        { Field{ 501 }, Field{ 23482 }, Field{ 75 } },
+        { Field{ 502 }, Field{ 99999 }, Field{ 75 } } };
+    ProfessionToken::LoadLevels();
+
+    Item reloaded;
+    reloaded.guid = 500;
+    reloaded.proto = chest;
+    assert(ProfessionToken::CurrentLevel(&reloaded) == 72);
+    ItemTemplate const* restored = ProfessionToken::Derived(&reloaded);
+    assert(restored && restored->ItemLevel == 72 && restored->Quality == 4);
+    assert(restored->ItemStat[0].ItemStatValue > chest.ItemStat[0].ItemStatValue);
+
+    Item reloadedSuffix;
+    reloadedSuffix.guid = 501;
+    reloadedSuffix.proto = suffixCraft;
+    reloadedSuffix.randomProperty = -128;
+    assert(ProfessionToken::SuffixFactor(&reloadedSuffix) == 1500);
+
+    Item foreign;
+    foreign.guid = 502;
+    foreign.proto = chest;
+    assert(ProfessionToken::CurrentLevel(&foreign) == 65);
+    assert(!ProfessionToken::Derived(&foreign));
 }

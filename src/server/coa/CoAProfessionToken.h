@@ -22,6 +22,7 @@ Rune const* FindRune(std::uint32_t entry);
 bool IsEligibleCraft(Item const* item);
 std::uint32_t CurrentLevel(Item const* item);
 bool Apply(Player* player, Item* rune, Item* target);
+std::uint32_t SuffixFactor(Item const* item);
 void LoadLevels();
 void SetLevel(Item* item, std::uint32_t level);
 ItemTemplate const* Derived(Item const* item);

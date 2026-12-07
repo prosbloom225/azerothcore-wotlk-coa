@@ -1,6 +1,7 @@
 #include "CoAProfessionRescale.h"
 #include "CoAProfessionRescaleData.h"
 #include "CoAProfessionRescaleRemainingData.h"
+#include "CoAProfessionRescaleWrathData.h"
 #include "DataMap.h"
 #include <cassert>
 #include <algorithm>
@@ -33,6 +34,16 @@ struct Store
         return row == rows.end() ? nullptr : &row->second;
     }
 } sItemRandomPropertiesStore;
+struct SpellItemEnchantmentEntry { uint32 requiredLevel; };
+struct EnchantmentStore
+{
+    std::map<uint32, SpellItemEnchantmentEntry> rows;
+    SpellItemEnchantmentEntry const* LookupEntry(uint32 id) const
+    {
+        auto row = rows.find(id);
+        return row == rows.end() ? nullptr : &row->second;
+    }
+} sSpellItemEnchantmentStore;
 struct WorldSession
 {
     bool bot = false;
@@ -73,8 +84,10 @@ std::map<uint32, ProfessionRescale::Budget> Items;
 std::map<std::pair<uint32, std::int32_t>, std::int32_t> PropertyMappings;
 constexpr char PendingSaveKey[] = "CoA.ProfessionRescale.PendingSave";
 struct PendingSave : DataMap::Base { };
-#define LOG_ERROR(...) (void)0
-#define LOG_INFO(...) (void)0
+template <typename... Args>
+void DiscardLog(Args const&...) { }
+#define LOG_ERROR(...) DiscardLog(__VA_ARGS__)
+#define LOG_INFO(...) DiscardLog(__VA_ARGS__)
 enum class AuctionHouseId { Alliance, Horde, Neutral };
 struct AuctionEntry { uint32 item_guid; };
 struct AuctionHouseObject
@@ -97,6 +110,7 @@ std::optional<RuneRecord> RuneRecordOf(uint32) { return std::nullopt; }
 }
 
 // ACTUAL_AUCTIONS
+// ACTUAL_CAP
 // ACTUAL_LOAD
 // ACTUAL_OWNS
 // ACTUAL_POWER
@@ -130,12 +144,31 @@ int main()
         objects.items[row.entry] = {row.level, 60, row.propertyPool};
     for (auto const& row : ProfessionRescale::RemainingTbc::Properties)
         sItemRandomPropertiesStore.rows[row.scaled] = {};
+    for (uint32 id : ProfessionRescale::Wrath::EnchantmentRequirements)
+        sSpellItemEnchantmentStore.rows[id] = {70};
+    sSpellItemEnchantmentStore.rows[1] = {70};
     ProfessionRescale::Load();
     assert(Items.size() == 49 + ProfessionRescale::RemainingTbc::Budgets.size());
-    assert(PropertyMappings.size() ==
-        ProfessionRescale::Properties.size() + ProfessionRescale::RemainingTbc::Properties.size());
+    assert(std::all_of(ProfessionRescale::Wrath::EnchantmentRequirements.begin(),
+        ProfessionRescale::Wrath::EnchantmentRequirements.end(),
+        [](uint32 id) { return sSpellItemEnchantmentStore.rows.at(id).requiredLevel == 70; }));
+    for (auto const& row : ProfessionRescale::Wrath::Budgets)
+        objects.items[row.entry] = {row.level, 60, row.propertyPool};
+    for (auto const& row : ProfessionRescale::Wrath::Properties)
+        sItemRandomPropertiesStore.rows[row.scaled] = {};
+    ProfessionRescale::Load();
+    assert(Items.size() == 49 + ProfessionRescale::RemainingTbc::Budgets.size() +
+        ProfessionRescale::Wrath::Budgets.size());
+    assert(PropertyMappings.size() == ProfessionRescale::Properties.size() +
+        ProfessionRescale::RemainingTbc::Properties.size() + ProfessionRescale::Wrath::Properties.size());
+    assert(std::all_of(ProfessionRescale::Wrath::EnchantmentRequirements.begin(),
+        ProfessionRescale::Wrath::EnchantmentRequirements.end(),
+        [](uint32 id) { return sSpellItemEnchantmentStore.rows.at(id).requiredLevel == 60; }));
+    assert(sSpellItemEnchantmentStore.rows.at(1).requiredLevel == 70);
+    assert(ProfessionRescale::OwnsItem(ProfessionRescale::Wrath::Budgets.front().entry));
     RefreshTemplates(&visitor);
-    assert(session.queries.size() == 298 + ProfessionRescale::RemainingTbc::RefreshEntries.size());
+    assert(session.queries.size() == 298 + ProfessionRescale::RemainingTbc::RefreshEntries.size() +
+        ProfessionRescale::Wrath::RefreshEntries.size());
     session.queries.clear();
     session.bot = true;
     RefreshTemplates(&visitor);

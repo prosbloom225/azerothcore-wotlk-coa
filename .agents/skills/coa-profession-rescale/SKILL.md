@@ -42,7 +42,7 @@ level gates, but does not invent a numeric budget for it. Where equipment mappin
 target (gems, enchants, consumables or guardian outputs), obtain an explicit category target/range or effect
 multiplier before scaling its strength. Gates-only conversion is valid and leaves category strength intact.
 Bag slot counts, material quantities and mount speeds are not equipment stats. Preserve the owner's existing
-TBC gems decision: keep their stats/effects unchanged and cap level gates; do not silently extend it to Wrath.
+TBC and Wrath gems decision: keep their stats/effects unchanged and cap level gates.
 
 Confirmed policies:
 
@@ -86,7 +86,8 @@ originals. Keep recipe-book item levels out of equipment budget anchors.
 
 For TBC Jewelcrafting, reuse the pinned cohort and regeneration instructions in
 `apps/coa-world-content/professions/README.md`. The installed run uses equipment 60–65, requirement-only
-non-equipment changes and preserved procs/on-use effects. These are that run's inputs, not defaults for every
+non-equipment changes and preserved procs/on-use effects. The Wrath run (`wrath_baseline.json`,
+`build_wrath.py`) uses equipment 65–70 with the same policies. These are those runs' inputs, not defaults for every
 profession or expansion. The helper does not discover arbitrary new cohorts. Keep test gems excluded.
 
 ## Map equipment item levels

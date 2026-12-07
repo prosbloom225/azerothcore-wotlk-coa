@@ -205,6 +205,11 @@
       "within_ms": 8000
     },
     {
+      "action": "add_item",
+      "actor": "crafter",
+      "item": 21752
+    },
+    {
       "action": "use_item",
       "actor": "crafter",
       "item": 21752,

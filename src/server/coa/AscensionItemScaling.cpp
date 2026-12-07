@@ -33,6 +33,7 @@
 #include <memory>
 #include <mutex>
 #include <shared_mutex>
+#include <string>
 #include <tuple>
 #include <unordered_map>
 #include <unordered_set>
@@ -188,14 +189,18 @@ DisenchantBracket BracketAtOrBelow(Curves const& curves, CurveKey const& key, ui
     return ladder == curves.disenchantLadders.end() ? DisenchantBracket{} : ladder->second.AtOrBelow(itemLevel);
 }
 
-void RebracketDisenchant(ItemTemplate& proto, ItemTemplate const& base, uint32 itemLevel, Curves const& curves)
+void RebracketDisenchant(ItemTemplate& proto, ItemTemplate const& base, uint32 itemLevel, Curves const& curves,
+    uint32 quality = 0)
 {
     if (!Disenchantable(base.DisenchantID, base.RequiredDisenchantSkill))
         return;
 
+    ItemTemplate lookup = base;
+    if (quality)
+        lookup.Quality = quality;
     DisenchantBracket const bracket = NearestDisenchantBracket(
-        BracketAtOrBelow(curves, KeyOf(base), itemLevel),
-        BracketAtOrBelow(curves, SlotKeyOf(base), itemLevel));
+        BracketAtOrBelow(curves, KeyOf(lookup), itemLevel),
+        BracketAtOrBelow(curves, SlotKeyOf(lookup), itemLevel));
     if (!bracket.disenchantId)
         return;
 
@@ -203,13 +208,17 @@ void RebracketDisenchant(ItemTemplate& proto, ItemTemplate const& base, uint32 i
     proto.RequiredDisenchantSkill = std::max(base.RequiredDisenchantSkill, bracket.requiredSkill);
 }
 
-std::unique_ptr<ItemTemplate> BuildTemplate(uint32 entry, ItemTemplate const& base, uint32 lift, Curves const& curves)
+std::unique_ptr<ItemTemplate> BuildTemplate(uint32 entry, ItemTemplate const& base, uint32 lift, Curves const& curves,
+    uint32 quality = 0)
 {
     auto proto = std::make_unique<ItemTemplate>(base);
     uint32 const itemLevel = base.ItemLevel + lift;
+    uint32 const sourceQuality = base.Quality;
+    if (quality)
+        proto->Quality = quality;
     proto->ItemId = entry;
     proto->ItemLevel = itemLevel;
-    RebracketDisenchant(*proto, base, itemLevel, curves);
+    RebracketDisenchant(*proto, base, itemLevel, curves, quality);
     if (CapturedStats::Record const* record = capturedStats.Find(base.ItemId, itemLevel))
     {
         record->Apply(*proto);
@@ -217,8 +226,8 @@ std::unique_ptr<ItemTemplate> BuildTemplate(uint32 entry, ItemTemplate const& ba
         {
             double const price = base.SellPrice ? double(proto->SellPrice) / base.SellPrice :
                 std::max(1.0, SetRatio(curves.sellPrice, KeyOf(base), base.ItemLevel, itemLevel,
-                    PointsRatio(PropertyPoints(base.ItemLevel, base.Quality),
-                        PropertyPoints(itemLevel, base.Quality))));
+                    PointsRatio(PropertyPoints(base.ItemLevel, sourceQuality),
+                        PropertyPoints(itemLevel, proto->Quality))));
             proto->BuyPrice = int32(std::min(std::round(double(base.BuyPrice) * price), double(INT32_MAX)));
         }
         return proto;
@@ -226,8 +235,8 @@ std::unique_ptr<ItemTemplate> BuildTemplate(uint32 entry, ItemTemplate const& ba
     proto->RequiredLevel = LiftedRequiredLevel(base.RequiredLevel, base.ItemLevel, lift,
         sWorld->getIntConfig(CONFIG_MAX_PLAYER_LEVEL));
 
-    double const points = PointsRatio(PropertyPoints(base.ItemLevel, base.Quality),
-        PropertyPoints(itemLevel, base.Quality));
+    double const points = PointsRatio(PropertyPoints(base.ItemLevel, sourceQuality),
+        PropertyPoints(itemLevel, proto->Quality));
     for (auto& stat : proto->ItemStat)
         stat.ItemStatValue = ScaleSigned(stat.ItemStatValue, points);
     for (int32* resistance : { &proto->HolyRes, &proto->FireRes, &proto->NatureRes, &proto->FrostRes,
@@ -258,6 +267,45 @@ std::unique_ptr<ItemTemplate> BuildTemplate(uint32 entry, ItemTemplate const& ba
     return proto;
 }
 
+using PropertySignature = std::pair<std::string, std::vector<std::pair<uint32, uint32>>>;
+
+struct PropertyStats
+{
+    PropertySignature signature;
+    std::vector<uint32> amounts;
+};
+
+std::optional<PropertyStats> StatsOf(ItemRandomPropertiesEntry const& property)
+{
+    PropertyStats stats;
+    stats.signature.first = property.Name[0] ? property.Name[0] : "";
+    for (uint32 enchantId : property.Enchantment)
+    {
+        if (!enchantId)
+            continue;
+        SpellItemEnchantmentEntry const* enchant = sSpellItemEnchantmentStore.LookupEntry(enchantId);
+        if (!enchant)
+            return std::nullopt;
+        for (uint8 effect = 0; effect < MAX_SPELL_ITEM_ENCHANTMENT_EFFECTS; ++effect)
+        {
+            if (!enchant->type[effect])
+                continue;
+            stats.signature.second.emplace_back(enchant->type[effect], enchant->spellid[effect]);
+            stats.amounts.push_back(enchant->amount[effect]);
+        }
+    }
+    return stats;
+}
+
+std::map<PropertySignature, std::vector<PropertyTier>> BuildPropertyTiers()
+{
+    std::map<PropertySignature, std::vector<PropertyTier>> tiers;
+    for (ItemRandomPropertiesEntry const* property : sItemRandomPropertiesStore)
+        if (std::optional<PropertyStats> stats = StatsOf(*property); stats && !stats->amounts.empty())
+            tiers[stats->signature].push_back({ property->ID, std::move(stats->amounts) });
+    return tiers;
+}
+
 ClientItemRow RowOf(ItemTemplate const& proto)
 {
     return { proto.ItemId, proto.Class, proto.SubClass, uint32(proto.SoundOverrideSubclass), uint32(proto.Material),
@@ -275,7 +323,8 @@ public:
 
     void Load()
     {
-        QueryResult result = CharacterDatabase.Query("SELECT `entry`, `base_entry`, `lift` FROM `coa_scaled_item`");
+        QueryResult result = CharacterDatabase.Query(
+            "SELECT `entry`, `base_entry`, `lift`, `quality`, `item_level` FROM `coa_scaled_item`");
 
         std::unique_lock lock(_mutex);
         _records.clear();
@@ -289,15 +338,17 @@ public:
                 uint32 const entry = fields[0].Get<uint32>();
                 uint32 const baseEntry = fields[1].Get<uint32>();
                 uint32 const lift = fields[2].Get<uint32>();
-                if (!IsScaledEntry(entry) || IsScaledEntry(baseEntry) || !lift)
+                uint32 const quality = fields[3].Get<uint32>();
+                uint32 const itemLevel = fields[4].Get<uint32>();
+                _nextEntry = NextEntryAfter(_nextEntry, entry);
+                if (!ValidRecord(entry, baseEntry, lift, quality, itemLevel))
                 {
-                    LOG_ERROR("sql.sql", "coa_scaled_item entry {} (base {}, lift {}) is invalid", entry, baseEntry,
-                        lift);
+                    LOG_ERROR("sql.sql", "coa_scaled_item entry {} (base {}, lift {}, quality {}, item level {}) is "
+                        "invalid", entry, baseEntry, lift, quality, itemLevel);
                     continue;
                 }
-                _records[entry] = Record{ baseEntry, lift, nullptr };
-                _entries[{ baseEntry, lift }] = entry;
-                _nextEntry = std::max(_nextEntry, entry + 1);
+                _records[entry] = Record{ baseEntry, lift, quality, itemLevel, nullptr };
+                _entries[{ baseEntry, lift, quality, itemLevel }] = entry;
             } while (result->NextRow());
         }
 
@@ -327,7 +378,11 @@ public:
             ItemTemplate const* base = sObjectMgr->GetItemTemplate(record->second.baseEntry);
             if (!base)
                 return nullptr;
-            record->second.proto = BuildTemplate(entry, *base, record->second.lift, SampleCurves());
+            uint32 const lift = RecordLift(base->ItemLevel, record->second.lift, record->second.itemLevel);
+            if (IsRuneRecord(record->second.quality) && !lift)
+                LOG_ERROR("coa", "Rune item {} of {} targets item level {} at or below its base level {}", entry,
+                    base->ItemId, record->second.itemLevel, base->ItemLevel);
+            record->second.proto = BuildTemplate(entry, *base, lift, SampleCurves(), record->second.quality);
         }
         return record->second.proto.get();
     }
@@ -336,29 +391,27 @@ public:
     {
         if (!lift || IsScaledEntry(baseEntry))
             return baseEntry;
+        uint32 const entry = Allocate({ baseEntry, lift, 0, 0 });
+        return entry ? entry : baseEntry;
+    }
 
-        {
-            std::shared_lock lock(_mutex);
-            if (auto const entry = _entries.find({ baseEntry, lift }); entry != _entries.end())
-                return entry->second;
-        }
+    uint32 AcquireRune(uint32 baseEntry, uint32 itemLevel, uint32 quality)
+    {
+        if (!itemLevel || !IsRuneRecord(quality) || IsScaledEntry(baseEntry))
+            return 0;
+        return Allocate({ baseEntry, 0, quality, itemLevel });
+    }
 
-        std::unique_lock lock(_mutex);
-        if (auto const entry = _entries.find({ baseEntry, lift }); entry != _entries.end())
-            return entry->second;
-        if (_nextEntry > LastScaledEntry)
-        {
-            LOG_ERROR("coa", "Item scaling exhausted entries {}-{}; {} stays unscaled", FirstScaledEntry,
-                LastScaledEntry, baseEntry);
-            return baseEntry;
-        }
+    std::optional<RuneRecord> RuneOf(uint32 entry)
+    {
+        if (!IsScaledEntry(entry))
+            return std::nullopt;
 
-        uint32 const entry = _nextEntry++;
-        CharacterDatabase.DirectExecute("INSERT INTO `coa_scaled_item` (`entry`, `base_entry`, `lift`) "
-            "VALUES ({}, {}, {})", entry, baseEntry, lift);
-        _records[entry] = Record{ baseEntry, lift, nullptr };
-        _entries[{ baseEntry, lift }] = entry;
-        return entry;
+        std::shared_lock lock(_mutex);
+        auto const record = _records.find(entry);
+        if (record == _records.end() || !IsRuneRecord(record->second.quality))
+            return std::nullopt;
+        return RuneRecord{ record->second.baseEntry, record->second.itemLevel, record->second.quality };
     }
 
     uint32 BaseEntry(uint32 entry)
@@ -377,7 +430,8 @@ public:
         {
             std::shared_lock lock(_mutex);
             for (auto const& [entry, record] : _records)
-                if (ItemTemplate const* base = sObjectMgr->GetItemTemplate(record.baseEntry); base && !Liftable(*base))
+                if (ItemTemplate const* base = sObjectMgr->GetItemTemplate(record.baseEntry);
+                    base && RestoresToBase(Liftable(*base), record.quality))
                     restorable.push_back(entry);
         }
 
@@ -394,16 +448,47 @@ public:
     }
 
 private:
+    using Key = std::tuple<uint32, uint32, uint32, uint32>;
+
     struct Record
     {
         uint32 baseEntry;
         uint32 lift;
+        uint32 quality;
+        uint32 itemLevel;
         std::unique_ptr<ItemTemplate> proto;
     };
 
+    uint32 Allocate(Key const& key)
+    {
+        {
+            std::shared_lock lock(_mutex);
+            if (auto const entry = _entries.find(key); entry != _entries.end())
+                return entry->second;
+        }
+
+        std::unique_lock lock(_mutex);
+        if (auto const entry = _entries.find(key); entry != _entries.end())
+            return entry->second;
+        auto const& [baseEntry, lift, quality, itemLevel] = key;
+        if (_nextEntry > LastScaledEntry)
+        {
+            LOG_ERROR("coa", "Item scaling exhausted entries {}-{}; {} stays unscaled", FirstScaledEntry,
+                LastScaledEntry, baseEntry);
+            return 0;
+        }
+
+        uint32 const entry = _nextEntry++;
+        CharacterDatabase.DirectExecute("INSERT INTO `coa_scaled_item` (`entry`, `base_entry`, `lift`, `quality`, "
+            "`item_level`) VALUES ({}, {}, {}, {}, {})", entry, baseEntry, lift, quality, itemLevel);
+        _records[entry] = Record{ baseEntry, lift, quality, itemLevel, nullptr };
+        _entries[key] = entry;
+        return entry;
+    }
+
     std::shared_mutex _mutex;
     std::map<uint32, Record> _records;
-    std::map<std::pair<uint32, uint32>, uint32> _entries;
+    std::map<Key, uint32> _entries;
     uint32 _nextEntry = FirstScaledEntry;
 };
 
@@ -572,6 +657,24 @@ uint32 BaseEntry(uint32 entry)
     return Registry::Instance().BaseEntry(entry);
 }
 
+uint32 AcquireRuneEntry(uint32 baseEntry, uint32 itemLevel, uint32 quality)
+{
+    return Registry::Instance().AcquireRune(baseEntry, itemLevel, quality);
+}
+
+std::optional<RuneRecord> RuneRecordOf(uint32 entry)
+{
+    return Registry::Instance().RuneOf(entry);
+}
+
+std::unique_ptr<ItemTemplate> DeriveTemplate(uint32 entry, ItemTemplate const& base, uint32 itemLevel,
+    uint32 quality)
+{
+    if (!entry || itemLevel <= base.ItemLevel)
+        return nullptr;
+    return BuildTemplate(entry, base, itemLevel - base.ItemLevel, SampleCurves(), quality);
+}
+
 std::optional<ClientItemRow> ClientRow(uint32 entry)
 {
     if (DungeonRescale::OwnsItem(entry))
@@ -585,6 +688,24 @@ std::optional<ClientItemRow> ClientRow(uint32 entry)
 void RebracketDisenchant(ItemTemplate& scaled, ItemTemplate const& base, uint32 itemLevel)
 {
     RebracketDisenchant(scaled, base, itemLevel, SampleCurves());
+}
+
+int32 RescaledRandomProperty(int32 propertyId, ItemTemplate const& from, ItemTemplate const& to)
+{
+    ItemRandomPropertiesEntry const* property =
+        propertyId > 0 ? sItemRandomPropertiesStore.LookupEntry(propertyId) : nullptr;
+    std::optional<PropertyStats> const stats = property ? StatsOf(*property) : std::nullopt;
+    if (!stats || stats->amounts.empty())
+        return propertyId;
+
+    static std::map<PropertySignature, std::vector<PropertyTier>> const tiers = BuildPropertyTiers();
+    auto const family = tiers.find(stats->signature);
+    if (family == tiers.end())
+        return propertyId;
+
+    double const ratio = PointsRatio(PropertyPoints(from.ItemLevel, from.Quality),
+        PropertyPoints(to.ItemLevel, to.Quality));
+    return int32(RescaledPropertyTier(uint32(propertyId), stats->amounts, ratio, family->second));
 }
 
 bool LiftableEntry(uint32 entry)

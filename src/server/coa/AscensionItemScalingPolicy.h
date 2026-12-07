@@ -29,6 +29,74 @@ inline bool IsScaledEntry(std::uint32_t entry)
     return entry >= FirstScaledEntry && entry <= LastScaledEntry;
 }
 
+constexpr bool IsRuneRecord(std::uint32_t quality)
+{
+    return quality != 0;
+}
+
+constexpr std::uint32_t RecordLift(std::uint32_t baseLevel, std::uint32_t lift, std::uint32_t itemLevel)
+{
+    if (!itemLevel)
+        return lift;
+    return itemLevel > baseLevel ? itemLevel - baseLevel : 0;
+}
+
+constexpr bool RestoresToBase(bool baseLiftable, std::uint32_t quality)
+{
+    return !baseLiftable && !IsRuneRecord(quality);
+}
+
+inline bool ValidRecord(std::uint32_t entry, std::uint32_t baseEntry, std::uint32_t lift, std::uint32_t quality,
+    std::uint32_t itemLevel)
+{
+    if (!IsScaledEntry(entry) || IsScaledEntry(baseEntry))
+        return false;
+    return IsRuneRecord(quality) ? !lift && itemLevel : lift && !itemLevel;
+}
+
+inline std::uint32_t NextEntryAfter(std::uint32_t nextEntry, std::uint32_t loadedEntry)
+{
+    return IsScaledEntry(loadedEntry) ? std::max(nextEntry, loadedEntry + 1) : nextEntry;
+}
+
+struct PropertyTier
+{
+    std::uint32_t id = 0;
+    std::vector<std::uint32_t> amounts;
+};
+
+inline std::uint32_t RescaledPropertyTier(std::uint32_t currentId, std::vector<std::uint32_t> const& current,
+    double ratio, std::vector<PropertyTier> const& tiers)
+{
+    if (ratio <= 1.0)
+        return currentId;
+
+    auto const distance = [&](std::vector<std::uint32_t> const& amounts)
+    {
+        double total = 0.0;
+        for (std::size_t index = 0; index < amounts.size(); ++index)
+            total += std::fabs(double(amounts[index]) - double(current[index]) * ratio);
+        return total;
+    };
+
+    std::uint32_t best = currentId;
+    double bestDistance = distance(current);
+    for (PropertyTier const& tier : tiers)
+    {
+        if (tier.amounts.size() != current.size())
+            continue;
+        if (!std::equal(tier.amounts.begin(), tier.amounts.end(), current.begin(),
+            [](std::uint32_t candidate, std::uint32_t held) { return candidate >= held; }))
+            continue;
+        if (double const tierDistance = distance(tier.amounts); tierDistance < bestDistance)
+        {
+            best = tier.id;
+            bestDistance = tierDistance;
+        }
+    }
+    return best;
+}
+
 inline bool EligibleItem(std::uint32_t quality, std::uint32_t itemClass, std::uint32_t inventoryType,
     std::uint32_t itemLevel, std::uint32_t scalingStatDistribution, std::uint32_t startQuest)
 {

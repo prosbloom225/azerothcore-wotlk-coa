@@ -1,5 +1,6 @@
 /* Copyright (C) 2016+ AzerothCore, GNU AGPL v3. */
 #include "CoAProfessionRescale.h"
+#include "AscensionItemScaling.h"
 #include "CoAProfessionRescaleData.h"
 #include "CoAProfessionRescaleRemainingData.h"
 #include "DBCStores.h"
@@ -102,6 +103,8 @@ bool ProfessionRescale::OwnsItem(std::uint32_t entry)
 
 std::optional<std::uint32_t> ProfessionRescale::ItemPower(std::uint32_t entry, bool pvp)
 {
+    if (auto const rune = ItemScaling::RuneRecordOf(entry))
+        entry = rune->baseEntry;
     auto const row = Items.find(entry);
     return row == Items.end() ? std::nullopt :
         std::optional<std::uint32_t>(pvp ? row->second.pvp : row->second.pve);

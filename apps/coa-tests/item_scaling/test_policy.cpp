@@ -109,4 +109,34 @@ int main()
     assert(NearestDisenchantBracket(sameSubClass.AtOrBelow(66), sameSlot.AtOrBelow(66)).disenchantId == 61);
     assert(NearestDisenchantBracket(sameSubClass.AtOrBelow(110), sameSlot.AtOrBelow(110)).disenchantId == 67);
     assert(NearestDisenchantBracket(empty.AtOrBelow(110), empty.AtOrBelow(110)).disenchantId == 0);
+
+    assert(!IsRuneRecord(0) && IsRuneRecord(4));
+    assert(RecordLift(60, 15, 0) == 15);
+    assert(RecordLift(60, 0, 68) == 8 && RecordLift(67, 0, 75) == 8);
+    assert(RecordLift(70, 0, 68) == 0 && RecordLift(68, 0, 68) == 0);
+    assert(RestoresToBase(false, 0) && !RestoresToBase(false, 4) && !RestoresToBase(true, 0));
+
+    assert(ValidRecord(4400001, 21849, 0, 4, 68) && ValidRecord(4400002, 21849, 5, 0, 0));
+    assert(!ValidRecord(4400001, 21849, 5, 4, 68) && !ValidRecord(4400001, 21849, 0, 4, 0));
+    assert(!ValidRecord(4400001, 21849, 0, 0, 0) && !ValidRecord(4400001, 21849, 5, 0, 68));
+    assert(!ValidRecord(21849, 21849, 5, 0, 0) && !ValidRecord(4400001, 4400002, 5, 0, 0));
+    assert(NextEntryAfter(FirstScaledEntry, 4400009) == 4400010);
+    assert(NextEntryAfter(4400020, 4400009) == 4400020);
+    assert(NextEntryAfter(FirstScaledEntry, 21849) == FirstScaledEntry);
+
+    std::vector<PropertyTier> const wildfire = {
+        { 8075, { 1, 1, 1 } }, { 8175, { 3, 2, 2 } }, { 8275, { 5, 3, 3 } }, { 8375, { 7, 4, 4 } } };
+    assert(RescaledPropertyTier(8175, { 3, 2, 2 }, 1.7, wildfire) == 8275);
+    assert(RescaledPropertyTier(8175, { 3, 2, 2 }, 2.3, wildfire) == 8375);
+    assert(RescaledPropertyTier(8175, { 3, 2, 2 }, 1.1, wildfire) == 8175);
+    assert(RescaledPropertyTier(8175, { 3, 2, 2 }, 1.0, wildfire) == 8175);
+    assert(RescaledPropertyTier(8175, { 3, 2, 2 }, 0.5, wildfire) == 8175);
+    assert(RescaledPropertyTier(8375, { 7, 4, 4 }, 3.0, wildfire) == 8375);
+    assert(RescaledPropertyTier(8175, { 3, 2, 2 }, 1.7, {}) == 8175);
+
+    std::vector<PropertyTier> const owl = { { 761, { 4, 3 } }, { 763, { 4, 4 } }, { 764, { 6, 3 } },
+        { 765, { 5, 5 } }, { 766, { 7, 7 } } };
+    assert(RescaledPropertyTier(763, { 4, 4 }, 1.3, owl) == 765);
+    assert(RescaledPropertyTier(763, { 4, 4 }, 1.6, owl) == 766);
+    assert(RescaledPropertyTier(763, { 4, 4 }, 1.6, { { 763, { 4, 4 } }, { 770, { 9 } } }) == 763);
 }

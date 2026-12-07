@@ -1,0 +1,689 @@
+{
+  "schema": 1,
+  "name": "Profession runes replace crafted items with epics",
+  "contract": "A Molten Core rune used on a profession-crafted item replaces it with an epic copy at the rune's item level, as profession upgrade kits replace items. Worn Netherweave Bracers (21849) become an item level 68 epic with the Heroic rune (7800168): Stamina rises at once, PvE Power stays the crafted item's, a lower Normal rune (7800165) is refused and kept, and the Bolt of Netherweave Upgrade Kit (135291) is refused as a bad target and kept. The Mythic rune (7800172) then raises the epic to 72; destroying it restores Stamina and health exactly. The same kit does fit the crafted bracers (Refined tier 1156407, item level 96), and an Ascended rune (7800175) below that level is refused and kept. Worn Cogspinner Goggles (23758) with the of the Bandit suffix (-40) keep the suffix, raise its factor and Stamina at once, and the factor and Stamina equal the values recalculated at the next login. Bracers upgraded in the bags stay an item level 68 epic after a relog. All checks are deterministic.",
+  "players": [
+    {
+      "id": "worn",
+      "race": 1,
+      "class": 1,
+      "level": 60
+    },
+    {
+      "id": "kitter",
+      "race": 1,
+      "class": 1,
+      "level": 60
+    },
+    {
+      "id": "suffix",
+      "race": 1,
+      "class": 1,
+      "level": 60
+    },
+    {
+      "id": "bagged",
+      "race": 1,
+      "class": 1,
+      "level": 60
+    }
+  ],
+  "location": {
+    "map": 0,
+    "x": -9617.06,
+    "y": -288.949,
+    "z": 57.3053,
+    "o": 0
+  },
+  "timeout_ms": 150000,
+  "steps": [
+    {
+      "action": "wait",
+      "ms": 3000
+    },
+    {
+      "action": "set_skill",
+      "actor": "worn",
+      "skill": 197,
+      "value": 375,
+      "maximum": 375
+    },
+    {
+      "action": "snapshot",
+      "actor": "worn",
+      "metric": "stat",
+      "save_as": "worn_base_stamina",
+      "stat": 2
+    },
+    {
+      "action": "snapshot",
+      "actor": "worn",
+      "metric": "max_health",
+      "save_as": "worn_base_health"
+    },
+    {
+      "action": "add_item",
+      "actor": "worn",
+      "item": 21849
+    },
+    {
+      "action": "add_item",
+      "actor": "worn",
+      "item": 7800165
+    },
+    {
+      "action": "add_item",
+      "actor": "worn",
+      "item": 7800168
+    },
+    {
+      "action": "add_item",
+      "actor": "worn",
+      "item": 7800172
+    },
+    {
+      "action": "add_item",
+      "actor": "worn",
+      "item": 135291
+    },
+    {
+      "action": "assert",
+      "actor": "worn",
+      "metric": "carried_item_pve_power",
+      "item": 21849,
+      "min": 1,
+      "label": "Netherweave Bracers carry PvE Power"
+    },
+    {
+      "action": "snapshot",
+      "actor": "worn",
+      "metric": "carried_item_pve_power",
+      "save_as": "worn_base_power",
+      "item": 21849
+    },
+    {
+      "action": "equip",
+      "actor": "worn",
+      "item": 21849,
+      "slot": 8
+    },
+    {
+      "action": "assert",
+      "actor": "worn",
+      "metric": "stat",
+      "stat": 2,
+      "relative_to": "worn_base_stamina",
+      "min": 1,
+      "label": "The bracers add Stamina when worn"
+    },
+    {
+      "action": "snapshot",
+      "actor": "worn",
+      "metric": "stat",
+      "save_as": "worn_worn_stamina",
+      "stat": 2
+    },
+    {
+      "action": "wait",
+      "ms": 1500
+    },
+    {
+      "action": "use_item",
+      "actor": "worn",
+      "item": 7800168,
+      "spell": 9978111,
+      "target_item": 21849,
+      "label": "Heroic rune on the worn bracers"
+    },
+    {
+      "action": "assert",
+      "actor": "worn",
+      "metric": "item_count",
+      "item": 7800168,
+      "equals": 0,
+      "within_ms": 3000,
+      "label": "The Heroic rune is consumed"
+    },
+    {
+      "action": "assert",
+      "actor": "worn",
+      "metric": "equipped_item",
+      "slot": 8,
+      "min": 4400001,
+      "label": "The worn bracers are replaced by a new item"
+    },
+    {
+      "action": "assert",
+      "actor": "worn",
+      "metric": "carried_item_level",
+      "item": 21849,
+      "equals": 68,
+      "label": "The new bracers are item level 68"
+    },
+    {
+      "action": "assert",
+      "actor": "worn",
+      "metric": "carried_item_quality",
+      "item": 21849,
+      "equals": 4,
+      "label": "The new bracers are epic"
+    },
+    {
+      "action": "assert",
+      "actor": "worn",
+      "metric": "carried_item_pve_power",
+      "item": 21849,
+      "relative_to": "worn_base_power",
+      "equals": 0,
+      "label": "The new bracers keep the crafted item's PvE Power"
+    },
+    {
+      "action": "assert",
+      "actor": "worn",
+      "metric": "stat",
+      "stat": 2,
+      "relative_to": "worn_worn_stamina",
+      "min": 1,
+      "label": "Upgrading worn bracers raises Stamina"
+    },
+    {
+      "action": "use_item",
+      "actor": "worn",
+      "item": 7800165,
+      "spell": 9978111,
+      "target_item": 21849,
+      "label": "Normal rune on the item level 68 bracers"
+    },
+    {
+      "action": "assert",
+      "actor": "worn",
+      "metric": "item_count",
+      "item": 7800165,
+      "equals": 1,
+      "within_ms": 2000,
+      "label": "A lower rune is refused and kept"
+    },
+    {
+      "action": "assert",
+      "actor": "worn",
+      "metric": "carried_item_level",
+      "item": 21849,
+      "equals": 68,
+      "label": "The refused rune leaves the bracers at 68"
+    },
+    {
+      "action": "use_item",
+      "actor": "worn",
+      "item": 135291,
+      "spell": 94726,
+      "target_item": 21849,
+      "label": "Netherweave kit on the rune-made epic bracers"
+    },
+    {
+      "action": "assert",
+      "actor": "worn",
+      "metric": "cast_failure",
+      "spell": 94726,
+      "equals": 12,
+      "within_ms": 2000,
+      "label": "The kit refuses a rune-made epic as a bad target"
+    },
+    {
+      "action": "assert",
+      "actor": "worn",
+      "metric": "item_count",
+      "item": 135291,
+      "equals": 1,
+      "label": "The refused kit is kept"
+    },
+    {
+      "action": "wait",
+      "ms": 1500
+    },
+    {
+      "action": "use_item",
+      "actor": "worn",
+      "item": 7800172,
+      "spell": 9978111,
+      "target_item": 21849,
+      "label": "Mythic rune on the item level 68 bracers"
+    },
+    {
+      "action": "assert",
+      "actor": "worn",
+      "metric": "item_count",
+      "item": 7800172,
+      "equals": 0,
+      "within_ms": 3000,
+      "label": "The Mythic rune is consumed"
+    },
+    {
+      "action": "assert",
+      "actor": "worn",
+      "metric": "carried_item_level",
+      "item": 21849,
+      "equals": 72,
+      "label": "The bracers rise to item level 72"
+    },
+    {
+      "action": "assert",
+      "actor": "worn",
+      "metric": "carried_item_quality",
+      "item": 21849,
+      "equals": 4,
+      "label": "The item level 72 bracers are epic"
+    },
+    {
+      "action": "destroy_item",
+      "actor": "worn",
+      "item": 21849
+    },
+    {
+      "action": "assert",
+      "actor": "worn",
+      "metric": "stat",
+      "stat": 2,
+      "relative_to": "worn_base_stamina",
+      "equals": 0,
+      "within_ms": 2000,
+      "label": "Removing the upgraded bracers restores Stamina exactly"
+    },
+    {
+      "action": "assert",
+      "actor": "worn",
+      "metric": "max_health",
+      "relative_to": "worn_base_health",
+      "equals": 0,
+      "label": "Removing the upgraded bracers restores health exactly"
+    },
+    {
+      "action": "set_skill",
+      "actor": "kitter",
+      "skill": 197,
+      "value": 375,
+      "maximum": 375
+    },
+    {
+      "action": "add_item",
+      "actor": "kitter",
+      "item": 34716
+    },
+    {
+      "action": "equip",
+      "actor": "kitter",
+      "item": 34716,
+      "slot": 8
+    },
+    {
+      "action": "add_item",
+      "actor": "kitter",
+      "item": 21849
+    },
+    {
+      "action": "add_item",
+      "actor": "kitter",
+      "item": 135291
+    },
+    {
+      "action": "add_item",
+      "actor": "kitter",
+      "item": 7800175
+    },
+    {
+      "action": "use_item",
+      "actor": "kitter",
+      "item": 135291,
+      "spell": 94726,
+      "target_item": 21849,
+      "label": "Netherweave kit on the crafted bracers"
+    },
+    {
+      "action": "assert",
+      "actor": "kitter",
+      "metric": "item_count",
+      "item": 1156407,
+      "equals": 1,
+      "within_ms": 3000,
+      "label": "The kit fits the crafted bracers and makes the Refined tier"
+    },
+    {
+      "action": "wait",
+      "ms": 1500
+    },
+    {
+      "action": "use_item",
+      "actor": "kitter",
+      "item": 7800175,
+      "spell": 9978111,
+      "target_item": 1156407,
+      "label": "Ascended rune on the item level 96 Refined bracers"
+    },
+    {
+      "action": "assert",
+      "actor": "kitter",
+      "metric": "item_count",
+      "item": 7800175,
+      "equals": 1,
+      "within_ms": 2000,
+      "label": "A rune below the kit tier's item level is refused and kept"
+    },
+    {
+      "action": "assert",
+      "actor": "kitter",
+      "metric": "item_count",
+      "item": 1156407,
+      "equals": 1,
+      "label": "The Refined bracers are unchanged"
+    },
+    {
+      "action": "set_skill",
+      "actor": "suffix",
+      "skill": 202,
+      "value": 375,
+      "maximum": 375
+    },
+    {
+      "action": "add_item",
+      "actor": "suffix",
+      "item": 3889
+    },
+    {
+      "action": "equip",
+      "actor": "suffix",
+      "item": 3889,
+      "slot": 0
+    },
+    {
+      "action": "snapshot",
+      "actor": "suffix",
+      "metric": "stat",
+      "save_as": "suffix_base_stamina",
+      "stat": 2
+    },
+    {
+      "action": "add_item",
+      "actor": "suffix",
+      "item": 23758
+    },
+    {
+      "action": "set_item_random_property",
+      "actor": "suffix",
+      "item": 23758,
+      "property": -40
+    },
+    {
+      "action": "assert",
+      "actor": "suffix",
+      "metric": "item_random_property",
+      "item": 23758,
+      "equals": -40,
+      "label": "Fixture has the of the Bandit suffix"
+    },
+    {
+      "action": "add_item",
+      "actor": "suffix",
+      "item": 7800168
+    },
+    {
+      "action": "snapshot",
+      "actor": "suffix",
+      "metric": "carried_item_suffix_factor",
+      "save_as": "suffix_base_factor",
+      "item": 23758
+    },
+    {
+      "action": "equip",
+      "actor": "suffix",
+      "item": 23758,
+      "slot": 0
+    },
+    {
+      "action": "assert",
+      "actor": "suffix",
+      "metric": "stat",
+      "stat": 2,
+      "relative_to": "suffix_base_stamina",
+      "min": 1,
+      "label": "The suffix adds Stamina when worn"
+    },
+    {
+      "action": "snapshot",
+      "actor": "suffix",
+      "metric": "stat",
+      "save_as": "suffix_worn_stamina",
+      "stat": 2
+    },
+    {
+      "action": "wait",
+      "ms": 1500
+    },
+    {
+      "action": "use_item",
+      "actor": "suffix",
+      "item": 7800168,
+      "spell": 9978111,
+      "target_item": 23758,
+      "label": "Heroic rune on the worn goggles"
+    },
+    {
+      "action": "assert",
+      "actor": "suffix",
+      "metric": "item_count",
+      "item": 7800168,
+      "equals": 0,
+      "within_ms": 3000,
+      "label": "The Heroic rune is consumed"
+    },
+    {
+      "action": "assert",
+      "actor": "suffix",
+      "metric": "carried_item_random_property",
+      "item": 23758,
+      "equals": -40,
+      "label": "The new goggles keep the suffix"
+    },
+    {
+      "action": "assert",
+      "actor": "suffix",
+      "metric": "carried_item_quality",
+      "item": 23758,
+      "equals": 4,
+      "label": "The new goggles are epic"
+    },
+    {
+      "action": "assert",
+      "actor": "suffix",
+      "metric": "carried_item_suffix_factor",
+      "item": 23758,
+      "relative_to": "suffix_base_factor",
+      "min": 1,
+      "label": "The suffix factor rises to the epic rune level"
+    },
+    {
+      "action": "assert",
+      "actor": "suffix",
+      "metric": "stat",
+      "stat": 2,
+      "relative_to": "suffix_worn_stamina",
+      "min": 1,
+      "label": "Upgrading worn goggles raises Stamina"
+    },
+    {
+      "action": "snapshot",
+      "actor": "suffix",
+      "metric": "carried_item_suffix_factor",
+      "save_as": "suffix_upgraded_factor",
+      "item": 23758
+    },
+    {
+      "action": "snapshot",
+      "actor": "suffix",
+      "metric": "stat",
+      "save_as": "suffix_upgraded_stamina",
+      "stat": 2
+    },
+    {
+      "action": "relog",
+      "actor": "suffix"
+    },
+    {
+      "action": "assert",
+      "actor": "suffix",
+      "metric": "carried_item_random_property",
+      "item": 23758,
+      "equals": -40,
+      "within_ms": 10000,
+      "label": "The suffix survives the relog"
+    },
+    {
+      "action": "assert",
+      "actor": "suffix",
+      "metric": "carried_item_suffix_factor",
+      "item": 23758,
+      "relative_to": "suffix_upgraded_factor",
+      "equals": 0,
+      "label": "The suffix factor set by the rune equals the one recalculated at login"
+    },
+    {
+      "action": "assert",
+      "actor": "suffix",
+      "metric": "stat",
+      "stat": 2,
+      "relative_to": "suffix_upgraded_stamina",
+      "equals": 0,
+      "label": "Stamina after the relog equals Stamina right after the upgrade"
+    },
+    {
+      "action": "assert",
+      "actor": "suffix",
+      "metric": "carried_item_level",
+      "item": 23758,
+      "equals": 68,
+      "label": "The goggles stay item level 68"
+    },
+    {
+      "action": "destroy_item",
+      "actor": "suffix",
+      "item": 23758
+    },
+    {
+      "action": "assert",
+      "actor": "suffix",
+      "metric": "stat",
+      "stat": 2,
+      "relative_to": "suffix_base_stamina",
+      "equals": 0,
+      "within_ms": 2000,
+      "label": "Removing the upgraded goggles restores Stamina exactly"
+    },
+    {
+      "action": "add_item",
+      "actor": "bagged",
+      "item": 34716
+    },
+    {
+      "action": "equip",
+      "actor": "bagged",
+      "item": 34716,
+      "slot": 8
+    },
+    {
+      "action": "add_item",
+      "actor": "bagged",
+      "item": 21849
+    },
+    {
+      "action": "add_item",
+      "actor": "bagged",
+      "item": 7800168
+    },
+    {
+      "action": "wait",
+      "ms": 1500
+    },
+    {
+      "action": "set_item_random_property",
+      "actor": "bagged",
+      "item": 21849,
+      "property": 8175
+    },
+    {
+      "action": "assert",
+      "actor": "bagged",
+      "metric": "carried_item_random_property",
+      "item": 21849,
+      "equals": 8175,
+      "label": "Fixture rolls of the Wildfire at +3/+2/+2"
+    },
+    {
+      "action": "assert",
+      "actor": "bagged",
+      "metric": "equipped_item",
+      "slot": 8,
+      "equals": 34716,
+      "label": "The wrist slot stays taken, so the bracers stay in the bags"
+    },
+    {
+      "action": "use_item",
+      "actor": "bagged",
+      "item": 7800168,
+      "spell": 9978111,
+      "target_item": 21849,
+      "label": "Heroic rune on bracers in the bags"
+    },
+    {
+      "action": "assert",
+      "actor": "bagged",
+      "metric": "item_count",
+      "item": 7800168,
+      "equals": 0,
+      "within_ms": 3000,
+      "label": "The Heroic rune is consumed"
+    },
+    {
+      "action": "assert",
+      "actor": "bagged",
+      "metric": "carried_item_level",
+      "item": 21849,
+      "equals": 68,
+      "label": "The bagged bracers are item level 68"
+    },
+    {
+      "action": "assert",
+      "actor": "bagged",
+      "metric": "carried_item_random_property",
+      "item": 21849,
+      "equals": 8375,
+      "label": "The rune raises of the Wildfire to its +7/+4/+4 tier"
+    },
+    {
+      "action": "relog",
+      "actor": "bagged"
+    },
+    {
+      "action": "assert",
+      "actor": "bagged",
+      "metric": "carried_item_level",
+      "item": 21849,
+      "equals": 68,
+      "within_ms": 10000,
+      "label": "The upgraded bracers stay item level 68 after a relog"
+    },
+    {
+      "action": "assert",
+      "actor": "bagged",
+      "metric": "carried_item_quality",
+      "item": 21849,
+      "equals": 4,
+      "label": "The upgraded bracers stay epic"
+    },
+    {
+      "action": "assert",
+      "actor": "bagged",
+      "metric": "carried_item_random_property",
+      "item": 21849,
+      "equals": 8375,
+      "label": "The raised Wildfire tier survives a relog"
+    }
+  ]
+}

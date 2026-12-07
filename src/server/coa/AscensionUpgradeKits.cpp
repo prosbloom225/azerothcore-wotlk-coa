@@ -1,4 +1,6 @@
 /* Copyright (C) 2016+ AzerothCore, GNU AGPL v3. */
+#include "AscensionUpgradeKits.h"
+#include "CoAItemReplacement.h"
 #include "Config.h"
 #include "DBCStores.h"
 #include "Item.h"
@@ -187,80 +189,6 @@ bool KitMatches(UpgradeCatalog const& catalog, uint32 kitEntry, uint32 targetEnt
     return false;
 }
 
-Item* CreateUpgradedCopy(Player* player, Item* item, uint32 entry)
-{
-    Item* upgraded = Item::CreateItem(entry, 1, player, true);
-    if (!upgraded)
-        return nullptr;
-
-    upgraded->SetInt32Value(ITEM_FIELD_RANDOM_PROPERTIES_ID, item->GetItemRandomPropertyId());
-    upgraded->SetUInt32Value(ITEM_FIELD_PROPERTY_SEED, item->GetItemSuffixFactor());
-
-    player->UpdateEnchantmentDurations();
-    for (uint8 slot = PERM_ENCHANTMENT_SLOT; slot < MAX_ENCHANTMENT_SLOT; ++slot)
-    {
-        EnchantmentSlot const enchantSlot = EnchantmentSlot(slot);
-        if (uint32 enchant = item->GetEnchantmentId(enchantSlot))
-            upgraded->SetEnchantment(enchantSlot, enchant, item->GetEnchantmentDuration(enchantSlot),
-                item->GetEnchantmentCharges(enchantSlot));
-    }
-
-    upgraded->SetGuidValue(ITEM_FIELD_CREATOR, item->GetGuidValue(ITEM_FIELD_CREATOR));
-    if (item->IsSoulBound())
-        upgraded->SetBinding(true);
-
-    uint32 const durability = std::min(item->GetUInt32Value(ITEM_FIELD_DURABILITY),
-        upgraded->GetUInt32Value(ITEM_FIELD_MAXDURABILITY));
-    if (item->GetUInt32Value(ITEM_FIELD_MAXDURABILITY))
-        upgraded->SetUInt32Value(ITEM_FIELD_DURABILITY, durability);
-    return upgraded;
-}
-
-bool ReplaceItem(Player* player, Item* item, uint32 entry, Spell* spell)
-{
-    Item* upgraded = CreateUpgradedCopy(player, item, entry);
-    if (!upgraded)
-        return false;
-
-    uint8 const bag = item->GetBagSlot();
-    uint8 const slot = item->GetSlot();
-    uint16 const pos = item->GetPos();
-    if (player->IsEquipmentPos(pos))
-    {
-        player->DestroyItem(bag, slot, true);
-        spell->m_targets.SetItemTarget(nullptr);
-        player->EquipItem(pos, upgraded, true);
-        player->AutoUnequipOffhandIfNeed();
-        return true;
-    }
-
-    bool const banked = player->IsBankPos(pos);
-    ItemPosCountVec dest;
-    InventoryResult result = EQUIP_ERR_ITEM_NOT_FOUND;
-    if (banked)
-        result = player->CanBankItem(bag, slot, dest, upgraded, true);
-    else if (player->IsInventoryPos(pos))
-        result = player->CanStoreItem(bag, slot, dest, upgraded, true);
-
-    if (result != EQUIP_ERR_OK)
-    {
-        player->SendEquipError(result, item, nullptr);
-        delete upgraded;
-        return false;
-    }
-
-    player->DestroyItem(bag, slot, true);
-    spell->m_targets.SetItemTarget(nullptr);
-    if (banked)
-        player->BankItem(dest, upgraded, true);
-    else
-    {
-        player->StoreItem(dest, upgraded, true);
-        player->ItemAddedQuestCheck(entry, 1);
-    }
-    return true;
-}
-
 class spell_ascension_upgrade_kit : public SpellScript
 {
     PrepareSpellScript(spell_ascension_upgrade_kit);
@@ -309,8 +237,10 @@ class spell_ascension_upgrade_kit : public SpellScript
 
         UpgradeCatalog const& catalog = Catalog();
         auto next = catalog.next.find(target->GetEntry());
-        if (next != catalog.next.end() && UpgradeAllowed(next->second))
-            ReplaceItem(player, target, next->second, GetSpell());
+        if (next != catalog.next.end() && UpgradeAllowed(next->second)
+            && ItemReplacement::Replace(player, target, next->second,
+                ItemReplacement::RandomStats::Keep))
+            GetSpell()->m_targets.SetItemTarget(nullptr);
     }
 
     void Register() override
@@ -320,6 +250,13 @@ class spell_ascension_upgrade_kit : public SpellScript
             SPELL_EFFECT_ENCHANT_ITEM);
     }
 };
+}
+
+std::uint32_t UpgradeKits::CraftedBaseOf(std::uint32_t entry)
+{
+    UpgradeCatalog const& catalog = Catalog();
+    auto const base = catalog.baseOf.find(entry);
+    return base == catalog.baseOf.end() ? 0 : base->second;
 }
 
 void AddSC_AscensionUpgradeKits()

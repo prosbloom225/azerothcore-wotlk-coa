@@ -12,6 +12,7 @@
 #include "AscensionCoATalentState.h"
 #include "AscensionEquippedGearLoot.h"
 #include "AscensionItemLadder.h"
+#include "AscensionItemPower.h"
 #include "AscensionItemScaling.h"
 #include "AscensionNativeItemScaling.h"
 #include "AscensionPingConfig.h"
@@ -3673,6 +3674,21 @@ private:
         return creature->IsAlive() && (creature->GetOwnerGUID() == owner || creature->GetCreatorGUID() == owner ||
                 (creature->ToTempSummon() && creature->ToTempSummon()->GetSummonerGUID() == owner))
             && player->InSamePhase(creature);
+    }
+
+    Item* GetCarriedCopy(Player* player, uint32 baseEntry)
+    {
+        for (uint8 slot = EQUIPMENT_SLOT_START; slot < INVENTORY_SLOT_ITEM_END; ++slot)
+            if (Item* item = player->GetItemByPos(INVENTORY_SLOT_BAG_0, slot))
+                if (ItemScaling::BaseEntry(item->GetEntry()) == baseEntry)
+                    return item;
+        for (uint8 bag = INVENTORY_SLOT_BAG_START; bag < INVENTORY_SLOT_BAG_END; ++bag)
+            if (Bag* container = player->GetBagByPos(bag))
+                for (uint32 slot = 0; slot < container->GetBagSize(); ++slot)
+                    if (Item* item = container->GetItemByPos(uint8(slot)))
+                        if (ItemScaling::BaseEntry(item->GetEntry()) == baseEntry)
+                            return item;
+        return nullptr;
     }
 
     Creature* GetOwnedCreature(Player* player, uint32 entry)
@@ -7749,9 +7765,17 @@ private:
                             countItem(item);
             return count;
         }
+        if (metric == "carried_item_random_property")
+        {
+            uint32 const baseEntry = step.get<uint32>("item");
+            Require(sObjectMgr->GetItemTemplate(baseEntry) != nullptr, "Unknown item in metric");
+            Item const* item = GetCarriedCopy(player, baseEntry);
+            return item ? item->GetItemRandomPropertyId() : 0;
+        }
         if (metric == "carried_item_level" || metric == "carried_item_required_level" ||
             metric == "carried_item_armor" || metric == "carried_item_scaling_level" ||
-            metric == "carried_item_stat")
+            metric == "carried_item_stat" || metric == "carried_item_quality" ||
+            metric == "carried_item_pve_power" || metric == "carried_item_suffix_factor")
         {
             uint32 const baseEntry = step.get<uint32>("item");
             uint32 const statType = metric == "carried_item_stat" ? step.get<uint32>("stat") : 0;
@@ -7769,6 +7793,12 @@ private:
                     value = proto->Armor;
                 else if (metric == "carried_item_scaling_level")
                     value = NativeItemScaling::InstanceLevel(item);
+                else if (metric == "carried_item_quality")
+                    value = proto->Quality;
+                else if (metric == "carried_item_pve_power")
+                    value = AscensionItemPower::OfItem(proto, false);
+                else if (metric == "carried_item_suffix_factor")
+                    value = item->GetItemSuffixFactor();
                 else if (metric == "carried_item_stat")
                 {
                     value = 0;
@@ -9693,6 +9723,8 @@ private:
         else if (action == "destroy_item")
         {
             Item* item = player->GetItemByEntry(step.get<uint32>("item"));
+            if (!item)
+                item = GetCarriedCopy(player, step.get<uint32>("item"));
             Require(item != nullptr, "The player carries no item of that entry");
             WorldPacket packet(CMSG_DESTROYITEM, 6);
             packet << uint8(item->GetBagSlot()) << uint8(item->GetSlot()) << uint8(0)
@@ -10037,6 +10069,8 @@ private:
             if (auto targetItem = step.get_optional<uint32>("target_item"))
             {
                 Item* item = player->GetItemByEntry(*targetItem);
+                if (!item)
+                    item = GetCarriedCopy(player, *targetItem);
                 Require(item != nullptr, "Target item is missing");
                 targets.SetItemTarget(item);
             }

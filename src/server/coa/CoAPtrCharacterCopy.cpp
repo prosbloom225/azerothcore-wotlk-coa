@@ -1,9 +1,12 @@
 /* Copyright (C) 2016+ AzerothCore, GNU AGPL v3. */
 #include "CoAPtrCharacterCopy.h"
 #include "AccountMgr.h"
+#include "AscensionItemScaling.h"
+#include "AscensionItemScalingPolicy.h"
 #include "AsyncCallbackProcessor.h"
 #include "Chat.h"
 #include "ChatCommand.h"
+#include "CoAPtrScaledItems.h"
 #include "CommandScript.h"
 #include "Config.h"
 #include "DatabaseEnv.h"
@@ -22,7 +25,9 @@
 #include <atomic>
 #include <mutex>
 #include <optional>
+#include <string>
 #include <unordered_map>
+#include <vector>
 
 using namespace Acore::ChatCommands;
 
@@ -65,6 +70,7 @@ struct PendingCopy
     uint32 sourceGuid = 0;
     std::string sourceName;
     std::string dump;
+    std::string scaledItems;
 };
 
 struct InterruptedLoad
@@ -172,6 +178,37 @@ void FinishSaving(uint32 sourceGuid)
     savingSince.erase(sourceGuid);
 }
 
+std::string ScaledItemsOf(uint32 guid)
+{
+    std::vector<PtrScaledItems::ScaledItem> items;
+    if (QueryResult result = CharacterDatabase.Query("SELECT DISTINCT itemEntry FROM item_instance "
+        "WHERE owner_guid = {} AND itemEntry BETWEEN {} AND {}", guid, ItemScaling::FirstScaledEntry,
+        ItemScaling::LastScaledEntry))
+    {
+        do
+        {
+            uint32 const entry = result->Fetch()[0].Get<uint32>();
+            if (auto const rune = ItemScaling::RuneRecordOf(entry))
+                items.push_back({ entry, rune->baseEntry, rune->itemLevel, rune->quality });
+        } while (result->NextRow());
+    }
+    return PtrScaledItems::Encode(items);
+}
+
+std::string RemapScaledItems(PendingCopy const& copy)
+{
+    std::unordered_map<uint32, uint32> entries;
+    for (PtrScaledItems::ScaledItem const& item : PtrScaledItems::Decode(copy.scaledItems))
+    {
+        uint32 const entry = ItemScaling::AcquireRuneEntry(item.baseEntry, item.itemLevel, item.quality);
+        if (!entry)
+            LOG_ERROR("misc", "PTR copy request {} of {}: item {} could not be mapped and is restored to its base {}",
+                copy.id, copy.sourceName, item.entry, item.baseEntry);
+        entries[item.entry] = entry ? entry : item.baseEntry;
+    }
+    return PtrScaledItems::RemapItemEntries(copy.dump, entries);
+}
+
 bool QueueCopy(ChatHandler& chat, uint32 accountId, uint32 targetRealm, SourceCharacter const& source,
     std::string const& targetName)
 {
@@ -186,11 +223,13 @@ bool QueueCopy(ChatHandler& chat, uint32 accountId, uint32 targetRealm, SourceCh
     }
 
     std::string name = source.name;
+    std::string const scaledItems = ScaledItemsOf(source.guid);
     LoginDatabase.EscapeString(name);
     LoginDatabase.EscapeString(dump);
     LoginDatabase.DirectExecute("INSERT INTO coa_ptr_copy_request (account, source_realm, source_guid, source_name, "
-        "target_realm, dump, requested_at, state) VALUES ({}, {}, {}, '{}', {}, '{}', {}, {})", accountId,
-        realm.Id.Realm, source.guid, name, targetRealm, dump, Now(), uint8(RequestState::Pending));
+        "target_realm, dump, scaled_items, requested_at, state) VALUES ({}, {}, {}, '{}', {}, '{}', '{}', {}, {})",
+        accountId, realm.Id.Realm, source.guid, name, targetRealm, dump, scaledItems, Now(),
+        uint8(RequestState::Pending));
     chat.PSendSysMessage("{} is on its way to {}. You will be told here when the copy is ready.", source.name,
         targetName);
     return true;
@@ -218,8 +257,8 @@ void Complete(uint32 id, RequestState state, std::string result, uint32 copyGuid
     LoginDatabase.EscapeString(result);
     LoginDatabase.EscapeString(copyName);
     LoginDatabase.DirectExecute("UPDATE coa_ptr_copy_request SET state = {}, result = '{}', copy_guid = {}, "
-        "copy_name = '{}', completed_at = {}, dump = NULL WHERE id = {}", uint8(state), result, copyGuid, copyName,
-        Now(), id);
+        "copy_name = '{}', completed_at = {}, dump = NULL, scaled_items = NULL WHERE id = {}", uint8(state), result,
+        copyGuid, copyName, Now(), id);
 }
 
 bool Claim(uint32 id, uint32 copyGuid)
@@ -284,7 +323,7 @@ void LoadCopy(PendingCopy const& copy)
     loadOptions.DirectCommit = true;
     loadOptions.PlayerMailFromCopy = true;
     PlayerDumpReader reader(loadOptions);
-    DumpReturn const result = reader.LoadDumpFromString(copy.dump, copy.account, copy.sourceName, 0);
+    DumpReturn const result = reader.LoadDumpFromString(RemapScaledItems(copy), copy.account, copy.sourceName, 0);
     if (result != DUMP_SUCCESS)
     {
         LOG_ERROR("misc", "PTR copy request {} of {} (realm {}, guid {}) failed to load: {}", copy.id,
@@ -301,8 +340,9 @@ void LoadCopy(PendingCopy const& copy)
 
 std::string NextCopyRequestQuery()
 {
-    return Acore::StringFormat("SELECT id, account, source_realm, source_guid, source_name, dump, state, copy_guid "
-        "FROM coa_ptr_copy_request WHERE target_realm = {} AND state IN ({}, {}) ORDER BY state, id LIMIT 1",
+    return Acore::StringFormat("SELECT id, account, source_realm, source_guid, source_name, dump, state, copy_guid, "
+        "scaled_items FROM coa_ptr_copy_request WHERE target_realm = {} AND state IN ({}, {}) "
+        "ORDER BY state, id LIMIT 1",
         realm.Id.Realm, uint8(RequestState::Pending), uint8(RequestState::Loading));
 }
 
@@ -320,7 +360,8 @@ void ProcessNextCopyRequest(QueryResult request)
     }
 
     LoadCopy(PendingCopy{ fields[0].Get<uint32>(), fields[1].Get<uint32>(), fields[2].Get<uint32>(),
-        fields[3].Get<uint32>(), fields[4].Get<std::string>(), fields[5].Get<std::string>() });
+        fields[3].Get<uint32>(), fields[4].Get<std::string>(), fields[5].Get<std::string>(),
+        fields[8].IsNull() ? std::string() : fields[8].Get<std::string>() });
 }
 
 std::string FinishedCopiesQuery()

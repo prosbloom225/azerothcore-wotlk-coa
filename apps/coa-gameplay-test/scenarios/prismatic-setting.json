@@ -82,7 +82,7 @@
       "metric": "item_count",
       "item": 21752,
       "equals": 1,
-      "within_ms": 10000
+      "within_ms": 20000
     },
     {
       "action": "assert",

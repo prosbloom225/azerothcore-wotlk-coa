@@ -49,6 +49,19 @@
       "maximum": 375
     },
     {
+      "action": "snapshot",
+      "actor": "worn",
+      "metric": "stat",
+      "save_as": "worn_base_stamina",
+      "stat": 2
+    },
+    {
+      "action": "snapshot",
+      "actor": "worn",
+      "metric": "max_health",
+      "save_as": "worn_base_health"
+    },
+    {
       "action": "add_item",
       "actor": "worn",
       "item": 21849
@@ -89,23 +102,10 @@
       "item": 21849
     },
     {
-      "action": "snapshot",
-      "actor": "worn",
-      "metric": "stat",
-      "save_as": "worn_base_stamina",
-      "stat": 2
-    },
-    {
-      "action": "snapshot",
-      "actor": "worn",
-      "metric": "max_health",
-      "save_as": "worn_base_health"
-    },
-    {
       "action": "equip",
       "actor": "worn",
       "item": 21849,
-      "slot": 9
+      "slot": 8
     },
     {
       "action": "assert",
@@ -148,7 +148,7 @@
       "action": "assert",
       "actor": "worn",
       "metric": "equipped_item",
-      "slot": 9,
+      "slot": 8,
       "min": 4400001,
       "label": "The worn bracers are replaced by a new item"
     },
@@ -306,6 +306,17 @@
     {
       "action": "add_item",
       "actor": "kitter",
+      "item": 34716
+    },
+    {
+      "action": "equip",
+      "actor": "kitter",
+      "item": 34716,
+      "slot": 8
+    },
+    {
+      "action": "add_item",
+      "actor": "kitter",
       "item": 21849
     },
     {
@@ -374,6 +385,24 @@
     {
       "action": "add_item",
       "actor": "suffix",
+      "item": 3889
+    },
+    {
+      "action": "equip",
+      "actor": "suffix",
+      "item": 3889,
+      "slot": 0
+    },
+    {
+      "action": "snapshot",
+      "actor": "suffix",
+      "metric": "stat",
+      "save_as": "suffix_base_stamina",
+      "stat": 2
+    },
+    {
+      "action": "add_item",
+      "actor": "suffix",
       "item": 23758
     },
     {
@@ -401,13 +430,6 @@
       "metric": "carried_item_suffix_factor",
       "save_as": "suffix_base_factor",
       "item": 23758
-    },
-    {
-      "action": "snapshot",
-      "actor": "suffix",
-      "metric": "stat",
-      "save_as": "suffix_base_stamina",
-      "stat": 2
     },
     {
       "action": "equip",
@@ -557,6 +579,17 @@
     {
       "action": "add_item",
       "actor": "bagged",
+      "item": 34716
+    },
+    {
+      "action": "equip",
+      "actor": "bagged",
+      "item": 34716,
+      "slot": 8
+    },
+    {
+      "action": "add_item",
+      "actor": "bagged",
       "item": 21849
     },
     {
@@ -567,6 +600,14 @@
     {
       "action": "wait",
       "ms": 1500
+    },
+    {
+      "action": "assert",
+      "actor": "bagged",
+      "metric": "equipped_item",
+      "slot": 8,
+      "equals": 34716,
+      "label": "The wrist slot stays taken, so the bracers stay in the bags"
     },
     {
       "action": "use_item",

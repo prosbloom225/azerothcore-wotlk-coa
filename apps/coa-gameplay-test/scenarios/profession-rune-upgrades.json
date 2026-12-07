@@ -1,0 +1,349 @@
+{
+  "schema": 1,
+  "name": "Profession rune upgrades of worn and relogged items",
+  "contract": "A Heroic Molten Core rune (7800168, item level 68) used on a profession-crafted item raises that item instance at once. Worn Netherweave Bracers (21849) raise the character's Stamina immediately, and destroying them returns Stamina and health exactly to the pre-equip values. Worn Cogspinner Goggles (23758) with the of the Bandit suffix (-40) keep the suffix, raise its suffix factor and suffix Stamina immediately, and destroying them returns Stamina exactly to the pre-equip value. Goggles upgraded in the bag keep the suffix and the upgraded suffix factor through a relog. All checks are deterministic.",
+  "players": [
+    {
+      "id": "bracers",
+      "race": 1,
+      "class": 1,
+      "level": 60
+    },
+    {
+      "id": "suffix_worn",
+      "race": 1,
+      "class": 1,
+      "level": 60
+    },
+    {
+      "id": "suffix_relog",
+      "race": 1,
+      "class": 1,
+      "level": 60
+    }
+  ],
+  "location": {
+    "map": 0,
+    "x": -9617.06,
+    "y": -288.949,
+    "z": 57.3053,
+    "o": 0
+  },
+  "timeout_ms": 120000,
+  "steps": [
+    {
+      "action": "wait",
+      "ms": 3000
+    },
+    {
+      "action": "add_item",
+      "actor": "bracers",
+      "item": 21849,
+      "count": 1
+    },
+    {
+      "action": "add_item",
+      "actor": "bracers",
+      "item": 7800168,
+      "count": 1
+    },
+    {
+      "action": "snapshot",
+      "actor": "bracers",
+      "metric": "stat",
+      "save_as": "bracers_base",
+      "stat": 2
+    },
+    {
+      "action": "snapshot",
+      "actor": "bracers",
+      "metric": "max_health",
+      "save_as": "bracers_health"
+    },
+    {
+      "action": "equip",
+      "actor": "bracers",
+      "item": 21849,
+      "slot": 9
+    },
+    {
+      "action": "assert",
+      "actor": "bracers",
+      "metric": "stat",
+      "stat": 2,
+      "relative_to": "bracers_base",
+      "min": 1,
+      "label": "Netherweave Bracers add Stamina when worn"
+    },
+    {
+      "action": "snapshot",
+      "actor": "bracers",
+      "metric": "stat",
+      "save_as": "bracers_worn",
+      "stat": 2
+    },
+    {
+      "action": "wait",
+      "ms": 1500
+    },
+    {
+      "action": "use_item",
+      "actor": "bracers",
+      "item": 7800168,
+      "spell": 9978111,
+      "target_item": 21849
+    },
+    {
+      "action": "assert",
+      "actor": "bracers",
+      "metric": "item_count",
+      "item": 7800168,
+      "equals": 0,
+      "within_ms": 3000,
+      "label": "Heroic rune is consumed by the upgrade"
+    },
+    {
+      "action": "assert",
+      "actor": "bracers",
+      "metric": "stat",
+      "stat": 2,
+      "relative_to": "bracers_worn",
+      "min": 1,
+      "label": "Upgrading worn bracers raises Stamina at once"
+    },
+    {
+      "action": "destroy_item",
+      "actor": "bracers",
+      "item": 21849
+    },
+    {
+      "action": "assert",
+      "actor": "bracers",
+      "metric": "stat",
+      "stat": 2,
+      "relative_to": "bracers_base",
+      "equals": 0,
+      "label": "Removing the upgraded bracers restores Stamina exactly"
+    },
+    {
+      "action": "assert",
+      "actor": "bracers",
+      "metric": "max_health",
+      "relative_to": "bracers_health",
+      "equals": 0,
+      "label": "Removing the upgraded bracers restores health exactly"
+    },
+    {
+      "action": "set_skill",
+      "actor": "suffix_worn",
+      "skill": 202,
+      "value": 375,
+      "maximum": 375
+    },
+    {
+      "action": "add_item",
+      "actor": "suffix_worn",
+      "item": 23758,
+      "count": 1
+    },
+    {
+      "action": "set_item_random_property",
+      "actor": "suffix_worn",
+      "item": 23758,
+      "property": -40
+    },
+    {
+      "action": "assert",
+      "actor": "suffix_worn",
+      "metric": "item_random_property",
+      "item": 23758,
+      "equals": -40,
+      "label": "Fixture has the of the Bandit suffix"
+    },
+    {
+      "action": "add_item",
+      "actor": "suffix_worn",
+      "item": 7800168,
+      "count": 1
+    },
+    {
+      "action": "snapshot",
+      "actor": "suffix_worn",
+      "metric": "item_suffix_factor",
+      "save_as": "worn_factor",
+      "item": 23758
+    },
+    {
+      "action": "snapshot",
+      "actor": "suffix_worn",
+      "metric": "stat",
+      "save_as": "worn_base",
+      "stat": 2
+    },
+    {
+      "action": "equip",
+      "actor": "suffix_worn",
+      "item": 23758,
+      "slot": 0
+    },
+    {
+      "action": "assert",
+      "actor": "suffix_worn",
+      "metric": "stat",
+      "stat": 2,
+      "relative_to": "worn_base",
+      "min": 1,
+      "label": "The suffix adds Stamina when worn"
+    },
+    {
+      "action": "snapshot",
+      "actor": "suffix_worn",
+      "metric": "stat",
+      "save_as": "worn_equipped",
+      "stat": 2
+    },
+    {
+      "action": "wait",
+      "ms": 1500
+    },
+    {
+      "action": "use_item",
+      "actor": "suffix_worn",
+      "item": 7800168,
+      "spell": 9978111,
+      "target_item": 23758
+    },
+    {
+      "action": "assert",
+      "actor": "suffix_worn",
+      "metric": "item_count",
+      "item": 7800168,
+      "equals": 0,
+      "within_ms": 3000,
+      "label": "Heroic rune is consumed by the upgrade"
+    },
+    {
+      "action": "assert",
+      "actor": "suffix_worn",
+      "metric": "item_random_property",
+      "item": 23758,
+      "equals": -40,
+      "label": "The upgrade keeps the suffix"
+    },
+    {
+      "action": "assert",
+      "actor": "suffix_worn",
+      "metric": "item_suffix_factor",
+      "item": 23758,
+      "relative_to": "worn_factor",
+      "min": 1,
+      "label": "The suffix factor rises to the rune level"
+    },
+    {
+      "action": "assert",
+      "actor": "suffix_worn",
+      "metric": "stat",
+      "stat": 2,
+      "relative_to": "worn_equipped",
+      "min": 1,
+      "label": "Upgrading worn goggles raises suffix Stamina at once"
+    },
+    {
+      "action": "destroy_item",
+      "actor": "suffix_worn",
+      "item": 23758
+    },
+    {
+      "action": "assert",
+      "actor": "suffix_worn",
+      "metric": "stat",
+      "stat": 2,
+      "relative_to": "worn_base",
+      "equals": 0,
+      "label": "Removing the upgraded goggles restores Stamina exactly"
+    },
+    {
+      "action": "add_item",
+      "actor": "suffix_relog",
+      "item": 23758,
+      "count": 1
+    },
+    {
+      "action": "set_item_random_property",
+      "actor": "suffix_relog",
+      "item": 23758,
+      "property": -40
+    },
+    {
+      "action": "add_item",
+      "actor": "suffix_relog",
+      "item": 7800168,
+      "count": 1
+    },
+    {
+      "action": "snapshot",
+      "actor": "suffix_relog",
+      "metric": "item_suffix_factor",
+      "save_as": "relog_factor",
+      "item": 23758
+    },
+    {
+      "action": "wait",
+      "ms": 1500
+    },
+    {
+      "action": "use_item",
+      "actor": "suffix_relog",
+      "item": 7800168,
+      "spell": 9978111,
+      "target_item": 23758
+    },
+    {
+      "action": "assert",
+      "actor": "suffix_relog",
+      "metric": "item_count",
+      "item": 7800168,
+      "equals": 0,
+      "within_ms": 3000,
+      "label": "Heroic rune is consumed by the upgrade"
+    },
+    {
+      "action": "assert",
+      "actor": "suffix_relog",
+      "metric": "item_suffix_factor",
+      "item": 23758,
+      "relative_to": "relog_factor",
+      "min": 1,
+      "label": "The suffix factor rises to the rune level"
+    },
+    {
+      "action": "snapshot",
+      "actor": "suffix_relog",
+      "metric": "item_suffix_factor",
+      "save_as": "relog_upgraded",
+      "item": 23758
+    },
+    {
+      "action": "relog",
+      "actor": "suffix_relog"
+    },
+    {
+      "action": "assert",
+      "actor": "suffix_relog",
+      "metric": "item_random_property",
+      "item": 23758,
+      "equals": -40,
+      "within_ms": 10000,
+      "label": "The suffix survives the relog"
+    },
+    {
+      "action": "assert",
+      "actor": "suffix_relog",
+      "metric": "item_suffix_factor",
+      "item": 23758,
+      "relative_to": "relog_upgraded",
+      "equals": 0,
+      "label": "The upgraded suffix factor survives the relog"
+    }
+  ]
+}

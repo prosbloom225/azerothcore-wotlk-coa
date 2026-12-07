@@ -90,6 +90,12 @@ struct AuctionMgr
     Item* GetAItem(uint32 guid) { return items.at(guid); }
 } auctions;
 auto* sAuctionMgr = &auctions;
+namespace ItemScaling
+{
+struct RuneRecord { uint32 baseEntry; };
+std::optional<RuneRecord> RuneRecordOf(uint32) { return std::nullopt; }
+}
+
 // ACTUAL_AUCTIONS
 // ACTUAL_LOAD
 // ACTUAL_OWNS

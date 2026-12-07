@@ -52,7 +52,10 @@ def main():
     assert {record['entry'] for record in inserted.values()} == set(icons)
     assert 'player->AddItem' not in source
     assert 'coa_profession_token_award' not in source
-    assert 'MISCHOOK_ON_AFTER_LOOT_TEMPLATE_PROCESS' not in source
+    assert 'MISCHOOK_ON_AFTER_LOOT_TEMPLATE_PROCESS' in source
+    single_spawn = re.search(r'SingleSpawnRaids = \{\{(.*?)\}\};', source, re.S).group(1)
+    assert set(re.findall(r'\{ (\d+), (7800\d{3}) \}', single_spawn)) == {
+        ('531', '7800220'), ('533', '7800230'), ('532', '7800240')}
 
     loot = LOOT.read_text(encoding='utf-8')
     entries = (11502, 11982, 11988, 12018, 12056, 12057, 12098, 12118, 12259, 12264)

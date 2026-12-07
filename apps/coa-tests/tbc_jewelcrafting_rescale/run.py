@@ -137,10 +137,14 @@ with tempfile.TemporaryDirectory(prefix='coa-hf-mysql-') as directory:
                     assert abs(float(value) - float(wanted)) < 0.0001, (entry, field)
                 else:
                     assert value == ('NULL' if wanted is None else str(wanted)), (entry, field, value, wanted)
-        assert plan['anchors'] == [83, 159] and plan['band'] == [60, 77]
+        assert plan['anchors'] == [83, 159] and plan['band'] == [60, 65]
         assert {row['original']: row['target'] for row in plan['details']} == {
-            83: 60, 88: 61, 93: 62, 97: 63, 99: 64, 100: 64, 102: 64, 109: 66,
-            114: 67, 115: 67, 125: 69, 159: 77}
+            83: 60, 88: 60, 93: 61, 97: 61, 99: 61, 100: 61, 102: 61, 109: 62,
+            114: 62, 115: 62, 125: 63, 159: 65}
+        deployed = generator.build(baseline, 60, 77)
+        for row, previous in zip(plan['details'], deployed['details']):
+            for scaled in previous['property_mapping'].values():
+                assert row['property_mapping'][scaled] in row['property_mapping'].values(), (row['entry'], scaled)
         for row in plan['details']:
             item = row['before']
             after = row['after']

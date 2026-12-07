@@ -35,7 +35,26 @@ def profile(row):
             for n in range(1, 4) if int(row[f'Effect_{n}'])}
 
 
-def build(data, low=60, high=77):
+def property_choices(group_families, families, properties, factor):
+    local = {}
+    for key, choices in group_families.items():
+        total = sum(Fraction(choice['chance']) for choice in choices)
+        wanted = [sum(Fraction(choice['chance']) * properties[int(choice['ench'])]['effects'][n][1]
+                      for choice in choices) / total * factor for n in range(len(key[1]))]
+
+        def distance(candidate):
+            return sum(abs(Fraction(value) - want) / max(1, abs(want))
+                       for (stat, value), want in zip(candidate['effects'], wanted))
+        selected = min(families[key], key=lambda row: (distance(row), row['id']))['id']
+        for choice in choices:
+            local[int(choice['ench'])] = selected
+        local[selected] = selected
+    return local
+
+
+def build(data, low=None, high=None):
+    low = data['inputs']['low'] if low is None else low
+    high = data['inputs']['high'] if high is None else high
     if not 0 < low <= high:
         raise ValueError('Invalid target band')
     gear = equipment(data)
@@ -95,19 +114,14 @@ def build(data, low=60, high=77):
             row = properties[int(choice['ench'])]
             key = row['name'], tuple(tuple(key) for key, value in row['effects'])
             group_families[key].append(choice)
-        local = {}
-        for key, choices in group_families.items():
-            total = sum(Fraction(choice['chance']) for choice in choices)
-            wanted = [sum(Fraction(choice['chance']) * properties[int(choice['ench'])]['effects'][n][1]
-                          for choice in choices) / total * factor for n in range(len(key[1]))]
-            def distance(candidate):
-                return sum(abs(Fraction(value) - want) / max(1, abs(want))
-                           for (stat, value), want in zip(candidate['effects'], wanted))
-            selected = min(families[key], key=lambda row: (distance(row), row['id']))['id']
-            for choice in choices:
-                local[int(choice['ench'])] = selected
-            local[selected] = selected
+        local = property_choices(group_families, families, properties, factor)
         assert all(local.get(value, value) == value for value in local.values())
+        for deployed_low, deployed_high in data['inputs'].get('deployed_bands', []):
+            deployed = mapped(original, minimum, maximum, deployed_low, deployed_high) if original > 60 else original
+            deployed_factor = Fraction(int(data['points'][str(deployed)][column]),
+                                       int(data['points'][str(original)][column]))
+            for source, previous in property_choices(group_families, families, properties, deployed_factor).items():
+                local.setdefault(previous, local[source])
         combined = defaultdict(Fraction)
         for choice in pools[original_group]:
             combined[local[int(choice['ench'])]] += Fraction(choice['chance'])
@@ -188,8 +202,8 @@ def header(plan):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument('--low', type=int, default=60)
-    parser.add_argument('--high', type=int, default=77)
+    parser.add_argument('--low', type=int)
+    parser.add_argument('--high', type=int)
     parser.add_argument('--output', type=Path, required=True)
     args = parser.parse_args()
     data = json.loads(BASELINE.read_text())

@@ -34,6 +34,7 @@
 #include "ClientDBC.h"
 #include "CoAChatLog.h"
 #include "CoACreatureScaling.h"
+#include "CoADungeonRescale.h"
 #include "CoADungeonSpellDamage.h"
 #include "CoADungeonTuning.h"
 #include "CoAEconomyLog.h"
@@ -5536,6 +5537,29 @@ private:
                 });
             }
             return 100.0 * hits / rolls;
+        }
+        if (metric == "routed_loot_entry" || metric == "routed_loot_item_level" ||
+            metric == "routed_loot_required_level" || metric == "routed_loot_quality" ||
+            metric == "routed_loot_heroic_tooltip")
+        {
+            uint32 const wanted = step.get<uint32>("item");
+            Loot loot;
+            loot.lootOwnerGUID = player->GetGUID();
+            loot.AddItem(LootStoreItem(wanted, 0, 100.0f, false, LOOT_MODE_DEFAULT, 0, 1, 1));
+            Require(loot.items.size() == 1, "Routed loot fixture did not hold its item");
+            Require(DungeonRescale::ApplyLoot(loot, player->GetMap()), "Routed loot needs a fixed-budget dungeon");
+            uint32 const routed = loot.items.front().itemid;
+            if (metric == "routed_loot_entry")
+                return routed;
+            ItemTemplate const* proto = sObjectMgr->GetItemTemplate(routed);
+            Require(proto != nullptr, "Routed loot item has no template");
+            if (metric == "routed_loot_item_level")
+                return proto->ItemLevel;
+            if (metric == "routed_loot_required_level")
+                return proto->RequiredLevel;
+            if (metric == "routed_loot_quality")
+                return proto->Quality;
+            return proto->HasFlag(ITEM_FLAG_HEROIC_TOOLTIP) ? 1 : 0;
         }
         if (metric == "forced_loot_count")
         {

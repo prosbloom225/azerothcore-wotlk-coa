@@ -56,6 +56,15 @@ dungeons also receive owned budgets, so existing copies match. Random properties
 80 numeric item effects (spells 8810000 onwards) follow the item budgets. Sixty-nine dungeon quests admit level-60
 characters; their 112 equipment rewards use the Normal budget.
 
+Trash and world loot follow the TBC rule as well (`rev_20261208_30` to `_34`): every equipment item a creature in
+these dungeons can roll, through the CoA world-loot and trash-rare references included, routes to a variant at item
+level 60, 62 or 64 by difficulty with required level 60 and its original quality. That adds 2,521 variants, 12,616
+routes, random properties for 747 items and 79 effect copies (spells 8850000 onwards); 43 more items unique to these
+dungeons are rescaled in place for their native difficulty. Boss loot and its Mythic quality are unchanged.
+
+Only Heroic items show the client's Heroic tooltip (`rev_20261208_35`): Normal and Mythic variants, the originals
+rescaled in place for Normal, and the Wrath keystone-rank gear drop the flag, while Heroic variants keep it.
+
 Mythic equipment matches the TBC Mythic gear: per-slot stat medians differ by at most about 15% and weapon damage per
 second is equal for every weapon type except one-handed maces.
 

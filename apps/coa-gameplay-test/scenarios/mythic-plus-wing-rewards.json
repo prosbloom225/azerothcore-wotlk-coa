@@ -5,7 +5,7 @@
   "timeout_ms": 90000,
   "location": { "map": 0, "x": -8914.0, "y": -133.0, "z": 80.6 },
   "players": [
-    { "id": "hero", "race": 1, "class": 1, "level": 60 }
+    { "id": "hero", "race": 1, "class": 1, "level": 60, "security": 3 }
   ],
   "steps": [
     { "action": "wait", "ms": 1000 },
@@ -24,6 +24,9 @@
     { "action": "wait", "ms": 10500 },
     { "action": "summon", "actor": "hero", "entry": 4279, "as": "odo", "distance": 4 },
     { "action": "wait", "ms": 300 },
+    { "action": "select_nearby", "actor": "hero", "entry": 4279, "label": "select Odo so his flags can be cleared" },
+    { "action": "command", "actor": "hero", "command": ".debug setvalue 59 0",
+      "label": "clear UNIT_FIELD_FLAGS: Odo summoned in the lane is not a valid attack target" },
     { "action": "attack_nearby", "actor": "hero", "entry": 4279, "kill": true },
     { "action": "wait", "ms": 500 },
     { "action": "assert", "label": "progress: one encounter", "actor": "hero", "metric": "server_packet_u32", "opcode": 2313, "index": 0, "equals": 1 },

@@ -476,17 +476,24 @@ namespace
     }
 
     // The Violet Hold opens two of six prison cells at random; the client lists them as "First Prisoner" and
-    // "Second Prisoner". A boss from the wing's pool takes the first open encounter that is not the final one.
+    // "Second Prisoner", each under two encounter ids. A boss from the wing's pool takes the first non-final
+    // encounter whose prisoner no earlier kill filled.
     WingEncounter const* NextPoolEncounter(Run const& run, Creature* creature)
     {
         auto const pool = g_wingPool.find(run.lfgId);
         if (pool == g_wingPool.end() ||
             (!pool->second.count(creature->GetEntry()) && !pool->second.count(BaseEntry(creature->GetEntry()))))
             return nullptr;
-        if (std::vector<WingEncounter> const* list = Data::Instance().GetWingEncounters(run.lfgId))
-            for (WingEncounter const& encounter : *list)
-                if (!encounter.final && !run.encounters.count(encounter.id))
-                    return &encounter;
+        std::vector<WingEncounter> const* list = Data::Instance().GetWingEncounters(run.lfgId);
+        if (!list)
+            return nullptr;
+        std::set<uint32> filled;
+        for (WingEncounter const& encounter : *list)
+            if (run.encounters.count(encounter.id))
+                filled.insert(encounter.creature);
+        for (WingEncounter const& encounter : *list)
+            if (!encounter.final && !filled.count(encounter.creature))
+                return &encounter;
         return nullptr;
     }
 

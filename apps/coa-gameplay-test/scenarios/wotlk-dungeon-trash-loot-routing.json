@@ -1,0 +1,331 @@
+{
+  "schema": 2,
+  "name": "Wrath dungeon conversion: trash and world loot route to level-60 variants in Utgarde Keep",
+  "contract": [
+    "Each actor stands in its own Utgarde Keep instance at one difficulty; access is bypassed only by this fixture.",
+    "The routed_loot metrics apply the real coa_dungeon_rescale_loot routing to a fixed item, so the result does",
+    "not depend on drop chances. Trash and world-loot gear requires level 60 at item level 60, 62 or 64, keeps",
+    "its original quality, and only the Heroic difficulty keeps the Heroic tooltip flag. Items that drop only in",
+    "these dungeons are rescaled in place for their native difficulty, so their entry stays the original one."
+  ],
+  "timeout_ms": 120000,
+  "location": {
+    "map": 0,
+    "x": -8914.0,
+    "y": -133.0,
+    "z": 80.6
+  },
+  "players": [
+    {
+      "id": "normal",
+      "race": 1,
+      "class": 1,
+      "level": 60
+    },
+    {
+      "id": "heroic",
+      "race": 1,
+      "class": 1,
+      "level": 60
+    },
+    {
+      "id": "mythic",
+      "race": 1,
+      "class": 1,
+      "level": 60
+    }
+  ],
+  "steps": [
+    {
+      "action": "wait",
+      "ms": 1000
+    },
+    {
+      "action": "ascension_dungeon_difficulty_packet",
+      "actor": "normal",
+      "value": 0
+    },
+    {
+      "action": "wait",
+      "ms": 250
+    },
+    {
+      "action": "teleport",
+      "actor": "normal",
+      "map": 574,
+      "x": 197.121,
+      "y": 197.492,
+      "z": 40.815,
+      "ignore_access": true
+    },
+    {
+      "action": "wait",
+      "ms": 1500
+    },
+    {
+      "action": "assert",
+      "actor": "normal",
+      "label": "CONTROL: Utgarde Keep on difficulty 0",
+      "metric": "map_difficulty",
+      "equals": 0
+    },
+    {
+      "action": "assert",
+      "actor": "normal",
+      "label": "DISCRIMINATING: the level-71 world green Bristlepine Cord drops as 10400599",
+      "metric": "routed_loot_entry",
+      "item": 35987,
+      "equals": 10400599
+    },
+    {
+      "action": "assert",
+      "actor": "normal",
+      "label": "DISCRIMINATING: the level-71 world green Bristlepine Cord is item level 60",
+      "metric": "routed_loot_item_level",
+      "item": 35987,
+      "equals": 60
+    },
+    {
+      "action": "assert",
+      "actor": "normal",
+      "label": "DISCRIMINATING: the level-71 world green Bristlepine Cord requires level 60",
+      "metric": "routed_loot_required_level",
+      "item": 35987,
+      "equals": 60
+    },
+    {
+      "action": "assert",
+      "actor": "normal",
+      "label": "DISCRIMINATING: the level-71 world green Bristlepine Cord keeps quality 2",
+      "metric": "routed_loot_quality",
+      "item": 35987,
+      "equals": 2
+    },
+    {
+      "action": "assert",
+      "actor": "normal",
+      "label": "DISCRIMINATING: the level-71 world green Bristlepine Cord has no Heroic tooltip",
+      "metric": "routed_loot_heroic_tooltip",
+      "item": 35987,
+      "equals": 0
+    },
+    {
+      "action": "assert",
+      "actor": "normal",
+      "label": "The Normal trash rare Vrykul Shackles drops as 35579",
+      "metric": "routed_loot_entry",
+      "item": 35579,
+      "equals": 35579
+    },
+    {
+      "action": "assert",
+      "actor": "normal",
+      "label": "The Normal trash rare Vrykul Shackles is item level 60",
+      "metric": "routed_loot_item_level",
+      "item": 35579,
+      "equals": 60
+    },
+    {
+      "action": "assert",
+      "actor": "normal",
+      "label": "The Normal trash rare Vrykul Shackles requires level 60",
+      "metric": "routed_loot_required_level",
+      "item": 35579,
+      "equals": 60
+    },
+    {
+      "action": "assert",
+      "actor": "normal",
+      "label": "The Normal trash rare Vrykul Shackles keeps quality 3",
+      "metric": "routed_loot_quality",
+      "item": 35579,
+      "equals": 3
+    },
+    {
+      "action": "assert",
+      "actor": "normal",
+      "label": "The Normal trash rare Vrykul Shackles has no Heroic tooltip",
+      "metric": "routed_loot_heroic_tooltip",
+      "item": 35579,
+      "equals": 0
+    },
+    {
+      "action": "ascension_dungeon_difficulty_packet",
+      "actor": "heroic",
+      "value": 1
+    },
+    {
+      "action": "wait",
+      "ms": 250
+    },
+    {
+      "action": "teleport",
+      "actor": "heroic",
+      "map": 574,
+      "x": 197.121,
+      "y": 197.492,
+      "z": 40.815,
+      "ignore_access": true
+    },
+    {
+      "action": "wait",
+      "ms": 1500
+    },
+    {
+      "action": "assert",
+      "actor": "heroic",
+      "label": "CONTROL: Utgarde Keep on difficulty 1",
+      "metric": "map_difficulty",
+      "equals": 1
+    },
+    {
+      "action": "assert",
+      "actor": "heroic",
+      "label": "The Heroic trash rare Tattered Castle Drape drops as 37197",
+      "metric": "routed_loot_entry",
+      "item": 37197,
+      "equals": 37197
+    },
+    {
+      "action": "assert",
+      "actor": "heroic",
+      "label": "The Heroic trash rare Tattered Castle Drape is item level 62",
+      "metric": "routed_loot_item_level",
+      "item": 37197,
+      "equals": 62
+    },
+    {
+      "action": "assert",
+      "actor": "heroic",
+      "label": "The Heroic trash rare Tattered Castle Drape requires level 60",
+      "metric": "routed_loot_required_level",
+      "item": 37197,
+      "equals": 60
+    },
+    {
+      "action": "assert",
+      "actor": "heroic",
+      "label": "The Heroic trash rare Tattered Castle Drape keeps quality 3",
+      "metric": "routed_loot_quality",
+      "item": 37197,
+      "equals": 3
+    },
+    {
+      "action": "assert",
+      "actor": "heroic",
+      "label": "The Heroic trash rare Tattered Castle Drape keeps Heroic tooltip",
+      "metric": "routed_loot_heroic_tooltip",
+      "item": 37197,
+      "equals": 1
+    },
+    {
+      "action": "ascension_dungeon_difficulty_packet",
+      "actor": "mythic",
+      "value": 2
+    },
+    {
+      "action": "wait",
+      "ms": 250
+    },
+    {
+      "action": "teleport",
+      "actor": "mythic",
+      "map": 574,
+      "x": 197.121,
+      "y": 197.492,
+      "z": 40.815,
+      "ignore_access": true
+    },
+    {
+      "action": "wait",
+      "ms": 1500
+    },
+    {
+      "action": "assert",
+      "actor": "mythic",
+      "label": "CONTROL: Utgarde Keep on difficulty 2",
+      "metric": "map_difficulty",
+      "equals": 2
+    },
+    {
+      "action": "assert",
+      "actor": "mythic",
+      "label": "DISCRIMINATING: the Tattered Castle Drape on Mythic drops as 10421443",
+      "metric": "routed_loot_entry",
+      "item": 37197,
+      "equals": 10421443
+    },
+    {
+      "action": "assert",
+      "actor": "mythic",
+      "label": "DISCRIMINATING: the Tattered Castle Drape on Mythic is item level 64",
+      "metric": "routed_loot_item_level",
+      "item": 37197,
+      "equals": 64
+    },
+    {
+      "action": "assert",
+      "actor": "mythic",
+      "label": "DISCRIMINATING: the Tattered Castle Drape on Mythic requires level 60",
+      "metric": "routed_loot_required_level",
+      "item": 37197,
+      "equals": 60
+    },
+    {
+      "action": "assert",
+      "actor": "mythic",
+      "label": "DISCRIMINATING: the Tattered Castle Drape on Mythic keeps quality 3",
+      "metric": "routed_loot_quality",
+      "item": 37197,
+      "equals": 3
+    },
+    {
+      "action": "assert",
+      "actor": "mythic",
+      "label": "DISCRIMINATING: the Tattered Castle Drape on Mythic has no Heroic tooltip",
+      "metric": "routed_loot_heroic_tooltip",
+      "item": 37197,
+      "equals": 0
+    },
+    {
+      "action": "assert",
+      "actor": "mythic",
+      "label": "Prince Keleseth's Battlemap Hide Helm on Mythic drops as 10421428",
+      "metric": "routed_loot_entry",
+      "item": 37180,
+      "equals": 10421428
+    },
+    {
+      "action": "assert",
+      "actor": "mythic",
+      "label": "Prince Keleseth's Battlemap Hide Helm on Mythic is item level 64",
+      "metric": "routed_loot_item_level",
+      "item": 37180,
+      "equals": 64
+    },
+    {
+      "action": "assert",
+      "actor": "mythic",
+      "label": "Prince Keleseth's Battlemap Hide Helm on Mythic requires level 60",
+      "metric": "routed_loot_required_level",
+      "item": 37180,
+      "equals": 60
+    },
+    {
+      "action": "assert",
+      "actor": "mythic",
+      "label": "Prince Keleseth's Battlemap Hide Helm on Mythic keeps quality 4",
+      "metric": "routed_loot_quality",
+      "item": 37180,
+      "equals": 4
+    },
+    {
+      "action": "assert",
+      "actor": "mythic",
+      "label": "Prince Keleseth's Battlemap Hide Helm on Mythic has no Heroic tooltip",
+      "metric": "routed_loot_heroic_tooltip",
+      "item": 37180,
+      "equals": 0
+    }
+  ]
+}

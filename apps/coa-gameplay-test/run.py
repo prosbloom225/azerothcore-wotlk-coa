@@ -245,6 +245,7 @@ METRICS = TIMELINE_METRICS | EVENT_TIME_METRICS | SPELL_DAMAGE_METRICS | SPELL_H
     'aura_apply_count',
     'spell_family_flags',
     'creature_loot_quality_rate', 'creature_loot_item_rate', 'fishing_loot_item_rate', 'item_loot_item_rate', 'gameobject_loot_item_rate', 'equipped_gear_loot_rate', 'forced_loot_count',
+    'routed_loot_entry', 'routed_loot_item_level', 'routed_loot_required_level', 'routed_loot_quality', 'routed_loot_heroic_tooltip',
     'quest_menu_items', 'quest_menu_has', 'player_setting', 'world_state', 'server_packets', 'server_packet_u8', 'server_packet_u32',
     'server_packet_float', 'server_packet_contains', 'server_packet_u16', 'server_packet_guid_of',
     'server_packet_position_of',
@@ -1747,7 +1748,9 @@ def validate(scenario, clock=REAL_CLOCK):
             if metric in {'carried_item_level', 'carried_item_required_level', 'carried_item_armor',
                           'carried_item_scaling_level', 'carried_item_stat', 'carried_item_quality',
                           'carried_item_pve_power', 'carried_item_suffix_factor', 'carried_item_random_property',
-                          'loot_offered_item_count', 'forced_loot_count'}:
+                          'loot_offered_item_count', 'forced_loot_count', 'routed_loot_entry',
+                          'routed_loot_item_level', 'routed_loot_required_level', 'routed_loot_quality',
+                          'routed_loot_heroic_tooltip'}:
                 require('item' in step, f'{where}: metric needs item')
             if metric == 'item_count':
                 require(('item' in step) != ('items' in step), f'{where}: metric needs item or items')

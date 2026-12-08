@@ -1043,6 +1043,10 @@ hooks that fill chest loot, such as the High-Risk Hidden Caches, take part.
 `forced_loot_count` requires `item`, adds it directly through `Loot::AddItem` with the actor as loot owner
 (bypassing any loot table), and reports how many uncollected copies survive that call; a gate inside `AddItem`
 that rejects the item for that actor reports zero.
+`routed_loot_entry`, `routed_loot_item_level`, `routed_loot_required_level`, `routed_loot_quality` and
+`routed_loot_heroic_tooltip` require `item`, put it into a loot fixture, apply the fixed-budget dungeon routing for
+the actor's current map and difficulty (`coa_dungeon_rescale_loot`) and report the routed item's entry, item level,
+required level, quality, or 1 when it carries the Heroic tooltip flag. The actor must stand in a fixed-budget dungeon.
 `loot_slot` accepts an optional `item` to find that item in the current creature corpse's or chest's per-player
 slots, then submits the native pickup request. Without it, `slot` defaults to zero. `respawn_remaining` reads a
 fixture creature's remaining death-time respawn timer in seconds; summoned fixtures still use corpse-based timing.

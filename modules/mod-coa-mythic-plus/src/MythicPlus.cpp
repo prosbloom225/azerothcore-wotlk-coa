@@ -212,6 +212,7 @@ namespace
     std::unordered_map<uint32, Run> g_runs;             // by instance id
     std::unordered_map<uint32, uint32> g_forces;        // creature entry -> enemy forces
     std::unordered_map<uint32, uint32> g_wingCredit;
+    std::unordered_map<uint32, std::set<uint32>> g_wingPool;   // lfg id -> bosses that fill its open encounters
     std::vector<Reward> g_rewards;
     std::unordered_map<ObjectGuid, uint32> g_socketed;   // player -> keystone item used, waiting for Start
 
@@ -474,6 +475,35 @@ namespace
         return nullptr;
     }
 
+    // The Violet Hold opens two of six prison cells at random; the client lists them as "First Prisoner" and
+    // "Second Prisoner", each under two encounter ids. A boss from the wing's pool takes the first non-final
+    // encounter whose prisoner no earlier kill filled.
+    WingEncounter const* NextPoolEncounter(Run const& run, Creature* creature)
+    {
+        auto const pool = g_wingPool.find(run.lfgId);
+        if (pool == g_wingPool.end() ||
+            (!pool->second.count(creature->GetEntry()) && !pool->second.count(BaseEntry(creature->GetEntry()))))
+            return nullptr;
+        std::vector<WingEncounter> const* list = Data::Instance().GetWingEncounters(run.lfgId);
+        if (!list)
+            return nullptr;
+        std::set<uint32> filled;
+        for (WingEncounter const& encounter : *list)
+            if (run.encounters.count(encounter.id))
+                filled.insert(encounter.creature);
+        for (WingEncounter const& encounter : *list)
+            if (!encounter.final && !filled.count(encounter.creature))
+                return &encounter;
+        return nullptr;
+    }
+
+    WingEncounter const* WingEncounterFor(Run const& run, Creature* creature)
+    {
+        if (WingEncounter const* encounter = FindWingEncounter(run, creature))
+            return encounter;
+        return NextPoolEncounter(run, creature);
+    }
+
     // ForcesFor for a spawn that is not loaded yet.
     uint32 ForcesForSpawn(CreatureData const& data)
     {
@@ -625,6 +655,13 @@ namespace
         return uint32(Acore::Time::TimeBreakdown().tm_yday / 7);
     }
 
+    // Burning Crusade and Wrath dungeons share the level-60 endgame tier: one cache ladder, Mythic Coin (TBC), and the
+    // TBC affix and champion spells. The real expansion still decides which dungeons new keys can point at.
+    uint32 Tier(uint32 expansion)
+    {
+        return std::min<uint32>(expansion, 1);
+    }
+
     uint32 CreatureAffixSpell(uint32 affix, uint32 expansion)
     {
         if (affix == AFFIX_PACK_TACTICS)
@@ -666,7 +703,7 @@ namespace
         if (!creature->IsInWorld() || !TakesAffixes(creature))
             return;
         for (uint32 affix : run.affixes)
-            if (uint32 spell = CreatureAffixSpell(affix, run.dungeon.expansion))
+            if (uint32 spell = CreatureAffixSpell(affix, Tier(run.dungeon.expansion)))
                 if (!creature->HasAura(spell) && sSpellMgr->GetSpellInfo(spell))
                     creature->AddAura(spell, creature);
     }
@@ -1172,11 +1209,11 @@ namespace
                         if (run.level >= r.levelMin && run.level <= r.levelMax)
                             Give(player, r.item, r.count);
                 if (caches)
-                    Give(player, CacheForLevel(run.level, run.dungeon.expansion), caches);
+                    Give(player, CacheForLevel(run.level, Tier(run.dungeon.expansion)), caches);
                 if (timed)
                 {
                     SetBestLevel(player->GetGUID(), run.level);
-                    GiveCoins(player, run.level, bonusPercent, run.dungeon.expansion);
+                    GiveCoins(player, run.level, bonusPercent, Tier(run.dungeon.expansion));
                 }
             }
 
@@ -1324,7 +1361,7 @@ namespace
         if (run.level >= ChampionMinLevel())
         {
             LFGDungeonEntry const* lfg = sLFGDungeonStore.LookupEntry(run.lfgId);
-            run.championsPlaced = SpawnChampions(map, run.dungeon.expansion, lfg ? lfg->MaxLevel + 2 : 0);
+            run.championsPlaced = SpawnChampions(map, Tier(run.dungeon.expansion), lfg ? lfg->MaxLevel + 2 : 0);
             run.championsRequired = std::min(ChampionsRequired(), run.championsPlaced);
         }
 
@@ -1387,6 +1424,12 @@ namespace
         if (QueryResult result = WorldDatabase.Query("SELECT encounter, creature FROM coa_mythic_wing_credit"))
             do
                 g_wingCredit[result->Fetch()[0].Get<uint32>()] = result->Fetch()[1].Get<uint32>();
+            while (result->NextRow());
+
+        g_wingPool.clear();
+        if (QueryResult result = WorldDatabase.Query("SELECT lfg_id, creature FROM coa_mythic_wing_pool"))
+            do
+                g_wingPool[result->Fetch()[0].Get<uint32>()].insert(result->Fetch()[1].Get<uint32>());
             while (result->NextRow());
 
         g_rewards.clear();
@@ -1848,7 +1891,7 @@ public:
 
         if (IsChampion(creature->GetEntry()))
             ++run->champions;
-        else if (WingEncounter const* boss = FindWingEncounter(*run, creature))
+        else if (WingEncounter const* boss = WingEncounterFor(*run, creature))
         {
             run->encounters.insert(boss->id);
             if (boss->final)
@@ -2148,6 +2191,45 @@ public:
                 weekly.caches, weekly.cacheCap);
         }
         return true;
+    }
+};
+
+// Encounters that end without a boss kill credit their wing through the encounter's credit spell: the Tribunal of
+// Ages, the escape from Arthas in the Halls of Reflection and the three Trial of the Champion fights.
+class coa_mythic_plus_encounter_credit : public GlobalScript
+{
+public:
+    coa_mythic_plus_encounter_credit() : GlobalScript("coa_mythic_plus_encounter_credit",
+        { GLOBALHOOK_ON_AFTER_UPDATE_ENCOUNTER_STATE }) { }
+
+    void OnAfterUpdateEncounterState(Map* map, EncounterCreditType type, uint32 creditEntry, Unit* /*source*/,
+        Difficulty /*difficulty*/, std::list<DungeonEncounter const*> const* encounters, uint32 /*dungeonCompleted*/,
+        bool /*updated*/) override
+    {
+        if (type != ENCOUNTER_CREDIT_CAST_SPELL || !Enabled() || !map || !map->IsNonRaidDungeon())
+            return;
+        std::lock_guard<std::recursive_mutex> guard(g_lock);
+        Run* run = RunFor(map);
+        if (!run || !run->Scaled() || run->state != STATE_RUNNING)
+            return;
+        std::vector<WingEncounter> const* list = Data::Instance().GetWingEncounters(run->lfgId);
+        if (!list)
+            return;
+        std::set<uint32> credited;
+        if (encounters)
+            for (DungeonEncounter const* encounter : *encounters)
+                if (encounter->creditType == type && encounter->creditEntry == creditEntry)
+                    credited.insert(encounter->dbcEntry->id);
+        auto const wing = std::find_if(list->begin(), list->end(), [&](WingEncounter const& encounter)
+            {
+                return credited.count(encounter.id) || encounter.creature == creditEntry;
+            });
+        if (wing == list->end() || !run->encounters.insert(wing->id).second)
+            return;
+        if (wing->final)
+            run->finalKilled = true;
+        ForEachPlayer(map, [run](Player* p) { SendProgress(p, *run); });
+        CheckComplete(map, *run);
     }
 };
 
@@ -3276,7 +3358,7 @@ public:
         std::set<uint32> const excluded = ExcludedDungeons();
         std::vector<uint32> ids;
         for (auto const& [lfgId, dungeon] : Data::Instance().Dungeons())
-            if (dungeon.expansion <= MaxExpansion() && dungeon.forcesTotal && dungeon.encountersRequired < 20 && !excluded.count(lfgId))
+            if (dungeon.expansion <= MaxExpansion() && dungeon.encountersRequired < 20 && !excluded.count(lfgId))
                 ids.push_back(lfgId);
         std::sort(ids.begin(), ids.end());
         for (uint32 lfgId : ids)
@@ -3426,7 +3508,7 @@ public:
         uint32 expansion = 0;
         for (auto const& [lfgId, dungeon] : Data::Instance().Dungeons())
             if (dungeon.mapId == map->GetId())
-                expansion = dungeon.expansion;
+                expansion = Tier(dungeon.expansion);
         std::lock_guard<std::recursive_mutex> guard(g_lock);
         handler->PSendSysMessage("Mythic+: {} champion(s) placed.", SpawnChampions(map, expansion, 0));
         return true;
@@ -3468,6 +3550,7 @@ void AddCoaMythicPlusScripts()
     new npc_coa_mythic_boon();
     new npc_coa_mythic_champion();
     new item_coa_mythic_boon();
+    new coa_mythic_plus_encounter_credit();
     new coa_mythic_plus_spoils();
     new coa_mythic_plus_boss_casts();
     new coa_mythic_plus_boss_kills();

@@ -1,0 +1,240 @@
+{
+  "schema": 2,
+  "name": "Mythic+: a Halls of Reflection key completes on the escape credit and pays the shared TBC cache",
+  "contract": [
+    "A Halls of Reflection key (LFG 3302, no enemy forces) counts Falric and Marwyn as kills and the escape from Arthas through its credit spell 72830 (instance_encounters 4550), which ends no boss.",
+    "The finished level-1 key pays three Mythical Caches (TBC) 10300001, the cache Burning Crusade keys pay, because Wrath dungeons share the TBC tier."
+  ],
+  "timeout_ms": 120000,
+  "location": {
+    "map": 0,
+    "x": -8914.0,
+    "y": -133.0,
+    "z": 80.6
+  },
+  "players": [
+    {
+      "id": "hero",
+      "race": 1,
+      "class": 1,
+      "level": 60,
+      "security": 3
+    }
+  ],
+  "steps": [
+    {
+      "action": "wait",
+      "ms": 1000
+    },
+    {
+      "action": "set_health",
+      "actor": "hero",
+      "value": 2000000000,
+      "maximum": 2000000000
+    },
+    {
+      "action": "ascension_dungeon_difficulty_packet",
+      "actor": "hero",
+      "value": 2
+    },
+    {
+      "action": "wait",
+      "ms": 250
+    },
+    {
+      "action": "teleport",
+      "actor": "hero",
+      "map": 668,
+      "x": 5278.16,
+      "y": 2030.69,
+      "z": 709.319,
+      "ignore_access": true
+    },
+    {
+      "action": "wait",
+      "ms": 1500
+    },
+    {
+      "action": "assert",
+      "actor": "hero",
+      "label": "CONTROL: map 668 on difficulty 2",
+      "metric": "map_difficulty",
+      "equals": 2
+    },
+    {
+      "action": "add_item",
+      "actor": "hero",
+      "item": 1201783,
+      "count": 1
+    },
+    {
+      "action": "use_item",
+      "actor": "hero",
+      "item": 1201783,
+      "spell": 161
+    },
+    {
+      "action": "assert",
+      "actor": "hero",
+      "label": "the key opens the socket",
+      "metric": "server_packets",
+      "opcode": 2310,
+      "equals": 1,
+      "within_ms": 1000
+    },
+    {
+      "action": "client_packet",
+      "actor": "hero",
+      "opcode": 1319
+    },
+    {
+      "action": "wait",
+      "ms": 10500
+    },
+    {
+      "action": "assert",
+      "actor": "hero",
+      "label": "the countdown ended",
+      "metric": "rooted",
+      "equals": 0
+    },
+    {
+      "action": "set_phase",
+      "actor": "hero",
+      "value": 1
+    },
+    {
+      "action": "teleport",
+      "actor": "hero",
+      "map": 668,
+      "x": 5278.16,
+      "y": 2030.69,
+      "z": 709.319
+    },
+    {
+      "action": "wait",
+      "ms": 1200
+    },
+    {
+      "action": "summon",
+      "actor": "hero",
+      "entry": 38112,
+      "as": "boss_38112",
+      "distance": 4
+    },
+    {
+      "action": "wait",
+      "ms": 300
+    },
+    {
+      "action": "select_nearby",
+      "actor": "hero",
+      "entry": 38112
+    },
+    {
+      "action": "command",
+      "actor": "hero",
+      "command": ".die",
+      "label": "kill the event boss, whose AI keeps it unattackable outside its wave event"
+    },
+    {
+      "action": "wait",
+      "ms": 500
+    },
+    {
+      "action": "assert",
+      "actor": "hero",
+      "label": "Falric credits one encounter",
+      "metric": "server_packet_u32",
+      "opcode": 2313,
+      "index": 0,
+      "equals": 1,
+      "within_ms": 2000
+    },
+    {
+      "action": "summon",
+      "actor": "hero",
+      "entry": 38113,
+      "as": "boss_38113",
+      "distance": 4
+    },
+    {
+      "action": "wait",
+      "ms": 300
+    },
+    {
+      "action": "select_nearby",
+      "actor": "hero",
+      "entry": 38113
+    },
+    {
+      "action": "command",
+      "actor": "hero",
+      "command": ".die",
+      "label": "kill the event boss, whose AI keeps it unattackable outside its wave event"
+    },
+    {
+      "action": "wait",
+      "ms": 500
+    },
+    {
+      "action": "assert",
+      "actor": "hero",
+      "label": "Marwyn credits the second encounter",
+      "metric": "server_packet_u32",
+      "opcode": 2313,
+      "index": 0,
+      "equals": 2,
+      "within_ms": 2000
+    },
+    {
+      "action": "summon",
+      "actor": "hero",
+      "entry": 36955,
+      "as": "credit_caster",
+      "distance": 6
+    },
+    {
+      "action": "wait",
+      "ms": 300
+    },
+    {
+      "action": "encounter_start",
+      "actor": "hero",
+      "boss_entry": 36955
+    },
+    {
+      "action": "select_nearby",
+      "actor": "hero",
+      "entry": 36955
+    },
+    {
+      "action": "command",
+      "actor": "hero",
+      "command": ".cast self 72830 triggered",
+      "label": "the scripted NPC casts the credit spell on itself, as the instance script does"
+    },
+    {
+      "action": "wait",
+      "ms": 500
+    },
+    {
+      "action": "assert",
+      "actor": "hero",
+      "label": "CONTROL: credit spell 72830 was cast",
+      "metric": "timeline_count",
+      "event": "cast",
+      "spell": 72830,
+      "min": 1
+    },
+    {
+      "action": "assert",
+      "actor": "hero",
+      "label": "the escape credit finishes the key with the TBC cache",
+      "metric": "item_count",
+      "item": 10300001,
+      "equals": 3,
+      "within_ms": 4000
+    }
+  ]
+}

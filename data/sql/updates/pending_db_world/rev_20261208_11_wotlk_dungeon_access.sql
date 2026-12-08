@@ -11,22 +11,22 @@ WHERE `difficulty` = 2 AND `map_id` IN (574, 575, 576, 578, 595, 599, 600, 601, 
 INSERT INTO `dungeon_access_template`
     (`id`, `map_id`, `difficulty`, `min_level`, `max_level`, `min_avg_item_level`, `comment`)
 VALUES
-(243, 574, 2, 60, 0, 0, 'Utgarde Keep (Mythic)'),
-(244, 575, 2, 60, 0, 0, 'Utgarde Pinnacle (Mythic)'),
-(245, 576, 2, 60, 0, 0, 'The Nexus (Mythic)'),
-(246, 578, 2, 60, 0, 0, 'The Oculus (Mythic)'),
-(247, 595, 2, 60, 0, 0, 'The Culling of Stratholme (Mythic)'),
-(248, 599, 2, 60, 0, 0, 'Halls of Stone (Mythic)'),
-(249, 600, 2, 60, 0, 0, 'Drak''Tharon Keep (Mythic)'),
-(250, 601, 2, 60, 0, 0, 'Azjol-Nerub (Mythic)'),
-(251, 602, 2, 60, 0, 0, 'Halls of Lightning (Mythic)'),
-(252, 604, 2, 60, 0, 0, 'Gundrak (Mythic)'),
-(253, 608, 2, 60, 0, 0, 'The Violet Hold (Mythic)'),
-(254, 619, 2, 60, 0, 0, 'Ahn''kahet: The Old Kingdom (Mythic)'),
-(255, 632, 2, 60, 0, 0, 'The Forge of Souls (Mythic)'),
-(256, 650, 2, 60, 0, 0, 'Trial of the Champion (Mythic)'),
-(257, 658, 2, 60, 0, 0, 'Pit of Saron (Mythic)'),
-(258, 668, 2, 60, 0, 0, 'Halls of Reflection (Mythic)');
+(200, 574, 2, 60, 0, 0, 'Utgarde Keep (Mythic)'),
+(201, 575, 2, 60, 0, 0, 'Utgarde Pinnacle (Mythic)'),
+(202, 576, 2, 60, 0, 0, 'The Nexus (Mythic)'),
+(203, 578, 2, 60, 0, 0, 'The Oculus (Mythic)'),
+(204, 595, 2, 60, 0, 0, 'The Culling of Stratholme (Mythic)'),
+(205, 599, 2, 60, 0, 0, 'Halls of Stone (Mythic)'),
+(206, 600, 2, 60, 0, 0, 'Drak''Tharon Keep (Mythic)'),
+(207, 601, 2, 60, 0, 0, 'Azjol-Nerub (Mythic)'),
+(208, 602, 2, 60, 0, 0, 'Halls of Lightning (Mythic)'),
+(209, 604, 2, 60, 0, 0, 'Gundrak (Mythic)'),
+(210, 608, 2, 60, 0, 0, 'The Violet Hold (Mythic)'),
+(211, 619, 2, 60, 0, 0, 'Ahn''kahet: The Old Kingdom (Mythic)'),
+(212, 632, 2, 60, 0, 0, 'The Forge of Souls (Mythic)'),
+(213, 650, 2, 60, 0, 0, 'Trial of the Champion (Mythic)'),
+(214, 658, 2, 60, 0, 0, 'Pit of Saron (Mythic)'),
+(215, 668, 2, 60, 0, 0, 'Halls of Reflection (Mythic)');
 
 DELETE FROM `lfgdungeons_dbc` WHERE `ID` IN (202, 203, 204, 205, 206, 207, 208, 209, 210, 211, 212, 213, 214, 215, 216, 217, 218, 219, 220, 221, 225, 226, 241, 242, 245, 249, 251, 252, 253, 254, 255, 256, 465, 466, 467, 3289, 3290, 3291, 3292, 3293, 3294, 3295, 3296, 3297, 3298, 3299, 3300, 3301, 3302, 3303, 3304);
 INSERT INTO `lfgdungeons_dbc`

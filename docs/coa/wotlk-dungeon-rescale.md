@@ -44,7 +44,7 @@ spells are not rescaled; play-test both.
 ## Access
 
 Normal and Heroic entry need level 60 at most and no average item level. Heroic Pit of Saron and Halls of Reflection
-no longer ask for the previous wing's quest at level 80. Mythic has its own level-60 access rows (243-258) and uses
+no longer ask for the previous wing's quest at level 80. Mythic has its own level-60 access rows (200-215) and uses
 the Heroic spawn layout. The 48 Dungeon Finder entries and the three random Wrath queues admit levels 60 to 70.
 
 ## Loot and quests
@@ -61,7 +61,8 @@ second is equal for every weapon type except one-handed maces.
 
 ## Keystones
 
-Mythic runs of these dungeons join the keystone rotation with `MythicPlus.MaxExpansion = 2`. Wrath and TBC share the
+Mythic runs of these dungeons join the keystone rotation with `MythicPlus.MaxExpansion = 2`. Trial of the
+Champion is the exception: the client's `MythicKeystones.dbc` has no keystone for it, so no key points at it. Wrath and TBC share the
 level-60 tier: the same Mythical Caches (TBC) for key levels 1-12, Mythic Coin (TBC), and TBC affixes and champions.
 
 357 Mythic items get keystone ranks 1-40 on the TBC item-level ladder (65 at rank 1, 72 at rank 10, 95 at rank 40):

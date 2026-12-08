@@ -3961,20 +3961,6 @@ void Spell::EffectEnchantItemPerm(SpellEffIndex effIndex)
         if (!item_owner)
             return;
 
-        if (m_spellInfo->Id == PrismaticSetting::Spell)
-        {
-            if (item_owner != p_caster || !PrismaticSetting::IsEligible(*itemTarget->GetTemplate()) ||
-                itemTarget->GetEnchantmentId(PRISMATIC_ENCHANTMENT_SLOT) ||
-                PrismaticSetting::AddedSocket(*itemTarget->GetTemplate()) == MAX_ITEM_PROTO_SOCKETS)
-                return;
-            itemTarget->SetEnchantment(PRISMATIC_ENCHANTMENT_SLOT, enchant_id, 0, 0, m_caster->GetGUID());
-            item_owner->ApplyEnchantment(itemTarget, PRISMATIC_ENCHANTMENT_SLOT, true);
-            itemTarget->SendUpdateSockets();
-            item_owner->RemoveTradeableItem(itemTarget);
-            itemTarget->ClearSoulboundTradeable(item_owner);
-            return;
-        }
-
         // remove old enchanting before applying new if equipped
         item_owner->ApplyEnchantment(itemTarget, PERM_ENCHANTMENT_SLOT, false);
 
@@ -4039,6 +4025,12 @@ void Spell::EffectEnchantItemPrismatic(SpellEffIndex effIndex)
         return;
 
     Player* p_caster = m_caster->ToPlayer();
+    bool const addsSetting = m_spellInfo->Id == PrismaticSetting::Spell;
+    if (addsSetting && (item_owner != p_caster || !PrismaticSetting::IsEligible(*itemTarget->GetTemplate()) ||
+        itemTarget->GetEnchantmentId(PRISMATIC_ENCHANTMENT_SLOT) ||
+        PrismaticSetting::AddedSocket(*itemTarget->GetTemplate()) == MAX_ITEM_PROTO_SOCKETS))
+        return;
+
     if (item_owner != p_caster && p_caster->GetSession()->HasPermission(rbac::RBAC_PERM_LOG_GM_TRADE))
     {
         LOG_GM(p_caster->GetSession()->GetAccountId(), "GM {} (Account: {}) enchanting(prismatic): {} (SpellID: {} EncID: {}) on {}'s item: {} (Entry: {})",
@@ -4054,6 +4046,8 @@ void Spell::EffectEnchantItemPrismatic(SpellEffIndex effIndex)
 
     // add new enchanting if equipped
     item_owner->ApplyEnchantment(itemTarget, PRISMATIC_ENCHANTMENT_SLOT, true);
+    if (addsSetting)
+        itemTarget->SendUpdateSockets();
 
     item_owner->RemoveTradeableItem(itemTarget);
     itemTarget->ClearSoulboundTradeable(item_owner);

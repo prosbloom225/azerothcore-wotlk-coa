@@ -3,7 +3,7 @@
   "name": "Karazhan Ascended: Prince Malchezaar drops the Ascended profession rune",
   "contract": [
     "The native raid difficulty packet selects Ascended Karazhan, whose bosses keep one creature.",
-    "The loot hook swaps the Normal rune for the instance difficulty's rune: the corpse offers exactly one Rune of Karazhan (Ascended) and no rune of another difficulty.",
+    "The loot hook swaps the Normal rune for the instance difficulty's rune: the corpse offers exactly two Rune of Karazhan (Ascended) runes and no rune of another difficulty.",
     "This combat fixture bypasses access."
   ],
   "timeout_ms": 120000,
@@ -103,8 +103,8 @@
       "actor": "leader",
       "metric": "loot_offered_item_count",
       "item": 7800243,
-      "equals": 1,
-      "label": "The corpse offers this difficulty's rune"
+      "equals": 2,
+      "label": "The corpse offers two of this difficulty's runes"
     },
     {
       "action": "assert",

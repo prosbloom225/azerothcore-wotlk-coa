@@ -3,7 +3,7 @@
   "name": "Blackwing Lair Mythic: Broodlord drops the Mythic profession rune",
   "contract": [
     "The native raid difficulty packet selects Mythic Blackwing Lair, whose bosses use their Mythic copies.",
-    "The Mythic Broodlord corpse offers exactly one Rune of Blackwing Lair (Mythic) and no rune of another difficulty.",
+    "The Mythic Broodlord corpse offers exactly two Rune of Blackwing Lair (Mythic) runes and no rune of another difficulty.",
     "This combat fixture bypasses access."
   ],
   "timeout_ms": 120000,
@@ -103,8 +103,8 @@
       "actor": "leader",
       "metric": "loot_offered_item_count",
       "item": 7800212,
-      "equals": 1,
-      "label": "The corpse offers this difficulty's rune"
+      "equals": 2,
+      "label": "The corpse offers two of this difficulty's runes"
     },
     {
       "action": "assert",

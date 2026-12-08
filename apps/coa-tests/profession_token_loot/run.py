@@ -7,6 +7,7 @@ SOURCE = ROOT / 'src/server/coa/CoAProfessionToken.cpp'
 
 LOOT = ROOT / 'data/sql/updates/pending_db_world/rev_20261128_00_coa_profession_rune_loot.sql'
 USE = ROOT / 'data/sql/updates/pending_db_world/rev_20261128_01_coa_profession_rune_use.sql'
+DOUBLE_DROP = ROOT / 'data/sql/updates/pending_db_world/rev_20261208_36_coa_raid_profession_rune_double_drop.sql'
 
 EXPECTED = {
     'Rune of Molten Core': 65,
@@ -75,7 +76,16 @@ def main():
     deleted = set(re.findall(r'\((\d+), (7800\d{3})\)', loot.split('INSERT INTO', 1)[0]))
     assert {(int(entry), int(item)) for entry, item in deleted} == expected_rows
 
-    print('PASS: 4 rune levels, 40 guaranteed shared boss-loot rows including Majordomo and Shazzrah')
+    double_drop = DOUBLE_DROP.read_text(encoding='utf-8')
+    rune_entries = set(re.findall(r'\{ (7800\d{3}), \d+ \}', source))
+    assert len(rune_entries) == 20, rune_entries
+    for table in ('creature_loot_template', 'gameobject_loot_template'):
+        statement = re.search(rf'UPDATE `{table}` SET `MinCount` = 2, `MaxCount` = 2\s+WHERE (.*?);', double_drop, re.S)
+        assert statement, table
+        assert set(re.findall(r'7800\d{3}', statement.group(1))) == rune_entries, table
+
+    print('PASS: 4 rune levels, 40 guaranteed shared boss-loot rows including Majordomo and Shazzrah, '
+          'two runes per raid boss')
 
 
 if __name__ == '__main__':

@@ -3,7 +3,7 @@
   "name": "Temple of Ahn'Qiraj Normal: Huhuran drops the Normal profession rune",
   "contract": [
     "The native raid difficulty packet selects Normal Temple of Ahn'Qiraj; its creatures spawn on Normal only, so the higher difficulties' rune swap is proven by the Naxxramas and Karazhan scenarios.",
-    "The corpse offers exactly one Rune of Ahn'Qiraj and no rune of another difficulty.",
+    "The corpse offers exactly two Rune of Ahn'Qiraj runes and no rune of another difficulty.",
     "This combat fixture bypasses access."
   ],
   "timeout_ms": 120000,
@@ -103,8 +103,8 @@
       "actor": "leader",
       "metric": "loot_offered_item_count",
       "item": 7800220,
-      "equals": 1,
-      "label": "The corpse offers this difficulty's rune"
+      "equals": 2,
+      "label": "The corpse offers two of this difficulty's runes"
     },
     {
       "action": "assert",

@@ -1,0 +1,7 @@
+-- Every raid boss and boss chest drops two profession runes of its raid and difficulty.
+UPDATE `creature_loot_template` SET `MinCount` = 2, `MaxCount` = 2
+WHERE `Reference` = 0 AND `Item` IN (7800165, 7800168, 7800172, 7800175, 7800210, 7800211, 7800212, 7800213, 7800220,
+    7800221, 7800222, 7800223, 7800230, 7800231, 7800232, 7800233, 7800240, 7800241, 7800242, 7800243);
+UPDATE `gameobject_loot_template` SET `MinCount` = 2, `MaxCount` = 2
+WHERE `Reference` = 0 AND `Item` IN (7800165, 7800168, 7800172, 7800175, 7800210, 7800211, 7800212, 7800213, 7800220,
+    7800221, 7800222, 7800223, 7800230, 7800231, 7800232, 7800233, 7800240, 7800241, 7800242, 7800243);

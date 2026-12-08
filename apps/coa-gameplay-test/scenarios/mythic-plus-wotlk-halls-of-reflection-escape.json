@@ -17,7 +17,8 @@
       "id": "hero",
       "race": 1,
       "class": 1,
-      "level": 60
+      "level": 60,
+      "security": 3
     }
   ],
   "steps": [
@@ -98,6 +99,23 @@
       "equals": 0
     },
     {
+      "action": "set_phase",
+      "actor": "hero",
+      "value": 1
+    },
+    {
+      "action": "teleport",
+      "actor": "hero",
+      "map": 668,
+      "x": 5278.16,
+      "y": 2030.69,
+      "z": 709.319
+    },
+    {
+      "action": "wait",
+      "ms": 1200
+    },
+    {
       "action": "summon",
       "actor": "hero",
       "entry": 38112,
@@ -109,10 +127,15 @@
       "ms": 300
     },
     {
-      "action": "attack_nearby",
+      "action": "select_nearby",
       "actor": "hero",
-      "entry": 38112,
-      "kill": true
+      "entry": 38112
+    },
+    {
+      "action": "command",
+      "actor": "hero",
+      "command": ".die",
+      "label": "kill the event boss, whose AI keeps it unattackable outside its wave event"
     },
     {
       "action": "wait",
@@ -140,10 +163,15 @@
       "ms": 300
     },
     {
-      "action": "attack_nearby",
+      "action": "select_nearby",
       "actor": "hero",
-      "entry": 38113,
-      "kill": true
+      "entry": 38113
+    },
+    {
+      "action": "command",
+      "actor": "hero",
+      "command": ".die",
+      "label": "kill the event boss, whose AI keeps it unattackable outside its wave event"
     },
     {
       "action": "wait",
@@ -160,9 +188,44 @@
       "within_ms": 2000
     },
     {
+      "action": "summon",
+      "actor": "hero",
+      "entry": 36955,
+      "as": "credit_caster",
+      "distance": 6
+    },
+    {
+      "action": "wait",
+      "ms": 300
+    },
+    {
+      "action": "encounter_start",
+      "actor": "hero",
+      "boss_entry": 36955
+    },
+    {
+      "action": "select_nearby",
+      "actor": "hero",
+      "entry": 36955
+    },
+    {
       "action": "command",
       "actor": "hero",
-      "command": ".cast self 72830 triggered"
+      "command": ".cast self 72830 triggered",
+      "label": "the scripted NPC casts the credit spell on itself, as the instance script does"
+    },
+    {
+      "action": "wait",
+      "ms": 500
+    },
+    {
+      "action": "assert",
+      "actor": "hero",
+      "label": "CONTROL: credit spell 72830 was cast",
+      "metric": "timeline_count",
+      "event": "cast",
+      "spell": 72830,
+      "min": 1
     },
     {
       "action": "assert",

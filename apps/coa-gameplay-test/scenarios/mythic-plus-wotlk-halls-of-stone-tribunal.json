@@ -16,7 +16,8 @@
       "id": "hero",
       "race": 1,
       "class": 1,
-      "level": 60
+      "level": 60,
+      "security": 3
     }
   ],
   "steps": [
@@ -97,9 +98,53 @@
       "equals": 0
     },
     {
+      "action": "set_phase",
+      "actor": "hero",
+      "value": 1
+    },
+    {
+      "action": "wait",
+      "ms": 1200
+    },
+    {
+      "action": "summon",
+      "actor": "hero",
+      "entry": 28070,
+      "as": "credit_caster",
+      "distance": 6
+    },
+    {
+      "action": "wait",
+      "ms": 300
+    },
+    {
+      "action": "encounter_start",
+      "actor": "hero",
+      "boss_entry": 28070
+    },
+    {
+      "action": "select_nearby",
+      "actor": "hero",
+      "entry": 28070
+    },
+    {
       "action": "command",
       "actor": "hero",
-      "command": ".cast self 59046 triggered"
+      "command": ".cast self 59046 triggered",
+      "label": "the scripted NPC casts the credit spell on itself, as the instance script does"
+    },
+    {
+      "action": "wait",
+      "ms": 500
+    },
+    {
+      "action": "assert",
+      "actor": "hero",
+      "label": "CONTROL: credit spell 59046 was cast",
+      "metric": "timeline_count",
+      "event": "cast",
+      "spell": 59046,
+      "min": 1
     },
     {
       "action": "assert",

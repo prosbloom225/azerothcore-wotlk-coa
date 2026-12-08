@@ -17,7 +17,8 @@
       "id": "hero",
       "race": 1,
       "class": 1,
-      "level": 60
+      "level": 60,
+      "security": 3
     }
   ],
   "steps": [
@@ -98,6 +99,23 @@
       "equals": 0
     },
     {
+      "action": "set_phase",
+      "actor": "hero",
+      "value": 1
+    },
+    {
+      "action": "teleport",
+      "actor": "hero",
+      "map": 608,
+      "x": 1865.46,
+      "y": 871.036,
+      "z": 43.4152
+    },
+    {
+      "action": "wait",
+      "ms": 1200
+    },
+    {
       "action": "summon",
       "actor": "hero",
       "entry": 29315,
@@ -107,6 +125,18 @@
     {
       "action": "wait",
       "ms": 300
+    },
+    {
+      "action": "select_nearby",
+      "actor": "hero",
+      "entry": 29315,
+      "label": "select the boss so its event flags can be cleared"
+    },
+    {
+      "action": "command",
+      "actor": "hero",
+      "command": ".debug setvalue 59 0",
+      "label": "clear UNIT_FIELD_FLAGS: an event boss summoned outside its event is not attackable"
     },
     {
       "action": "attack_nearby",
@@ -140,6 +170,18 @@
       "ms": 300
     },
     {
+      "action": "select_nearby",
+      "actor": "hero",
+      "entry": 29316,
+      "label": "select the boss so its event flags can be cleared"
+    },
+    {
+      "action": "command",
+      "actor": "hero",
+      "command": ".debug setvalue 59 0",
+      "label": "clear UNIT_FIELD_FLAGS: an event boss summoned outside its event is not attackable"
+    },
+    {
       "action": "attack_nearby",
       "actor": "hero",
       "entry": 29316,
@@ -171,6 +213,18 @@
       "ms": 300
     },
     {
+      "action": "select_nearby",
+      "actor": "hero",
+      "entry": 29266,
+      "label": "select the boss so its event flags can be cleared"
+    },
+    {
+      "action": "command",
+      "actor": "hero",
+      "command": ".debug setvalue 59 0",
+      "label": "clear UNIT_FIELD_FLAGS: an event boss summoned outside its event is not attackable"
+    },
+    {
       "action": "attack_nearby",
       "actor": "hero",
       "entry": 29266,
@@ -200,6 +254,18 @@
     {
       "action": "wait",
       "ms": 300
+    },
+    {
+      "action": "select_nearby",
+      "actor": "hero",
+      "entry": 31134,
+      "label": "select the boss so its event flags can be cleared"
+    },
+    {
+      "action": "command",
+      "actor": "hero",
+      "command": ".debug setvalue 59 0",
+      "label": "clear UNIT_FIELD_FLAGS: an event boss summoned outside its event is not attackable"
     },
     {
       "action": "attack_nearby",

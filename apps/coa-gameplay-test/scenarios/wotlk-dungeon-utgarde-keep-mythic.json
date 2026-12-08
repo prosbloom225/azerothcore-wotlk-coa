@@ -54,6 +54,15 @@
       "ms": 1500
     },
     {
+      "action": "set_phase",
+      "actor": "hero",
+      "value": 1
+    },
+    {
+      "action": "wait",
+      "ms": 1000
+    },
+    {
       "action": "assert",
       "actor": "hero",
       "label": "CONTROL: map 574 on difficulty 2",

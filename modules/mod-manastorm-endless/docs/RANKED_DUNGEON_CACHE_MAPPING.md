@@ -7,6 +7,14 @@ These four caches were outside SQL 47's historical Classic award catalogue. The 
 now activates them through `zzzz_rev_20261025_100_manastorm_s9_classic_cache_progression.sql`. Restoration does not activate them,
 change brackets or replace any current raid cache rewards. Existing/manual copies can use their loot.
 
+## Wrath keystone ranks
+
+The world update `rev_20261208_23_wotlk_manastorm_ranked_caches.sql` adds the Wrath keystone variants
+(`coa_mythic_tbc_item` base items 10400000-10429999, 357 per rank) to the same bands: rank N joins the
+reference that holds TBC rank N, 3570 rows per band and 14280 in all, under the comment
+`MS WotLK ranked Mythic cache tier pool`. SQL 61 counts and replaces only its own Classic and TBC rows, so
+rerunning it keeps the Wrath rows; the counts in the table below are the Classic and TBC rows alone.
+
 ## Exported descriptions and selected reconstruction policy
 
 | Cache | Exported depth | Selected gear band | Candidates |

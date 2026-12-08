@@ -3,11 +3,13 @@
 #include "Config.h"
 #include "DBCStores.h"
 #include "Log.h"
+#include "ObjectMgr.h"
 
 #include <algorithm>
 #include <cstring>
 #include <fstream>
 #include <iterator>
+#include <set>
 #include <sstream>
 #include <string>
 #include <tuple>
@@ -260,6 +262,29 @@ namespace CoaMythicPlus
             for (uint32 i = 0; i < wings.records; ++i)
                 _wingEncounters[wings.U32(i, 2)].push_back({ wings.U32(i, 0), wings.U32(i, 1), wings.U32(i, 3) != 0 });
 
+        // Trial of the Champion has no row in DungeonEncounterExtra.dbc; its Mythic encounters and their credit
+        // spells come from instance_encounters. A Wrath wing never asks for more encounters than it has bosses: the
+        // client asks for four in Utgarde Keep (three bosses) and five in the Forge of Souls (two).
+        for (auto& [lfgId, dungeon] : _dungeons)
+        {
+            if (dungeon.expansion != 2)
+                continue;
+            if (!_wingEncounters.count(lfgId))
+                if (DungeonEncounterList const* encounters =
+                    sObjectMgr->GetDungeonEncounterList(dungeon.mapId, DUNGEON_DIFFICULTY_EPIC))
+                    for (DungeonEncounter const* encounter : *encounters)
+                        _wingEncounters[lfgId].push_back({ encounter->dbcEntry->id, encounter->creditEntry,
+                            encounter->lastEncounterDungeon == lfgId });
+            auto const wing = _wingEncounters.find(lfgId);
+            if (wing == _wingEncounters.end())
+                continue;
+            std::set<uint32> bosses;
+            for (WingEncounter const& encounter : wing->second)
+                bosses.insert(encounter.creature);
+            if (!bosses.empty() && bosses.size() < dungeon.encountersRequired)
+                dungeon.encountersRequired = uint32(bosses.size());
+        }
+
         LOG_INFO("server.loading", ">> Mythic+: {} timed dungeons, {} keystones, {} scaling levels, {} affix rows, {} wings",
             uint32(_dungeons.size()), uint32(_keystones.size()), uint32(_scaling.size()), uint32(_affixes.size()),
             uint32(_wingEncounters.size()));
@@ -334,7 +359,9 @@ namespace CoaMythicPlus
         {
             // Rows asking for 20 encounters in 130 minutes are placeholders,
             // not dungeons a key can open (assumption, see protokoll-20260926.md).
-            if (d.expansion > maxExpansion || !d.forcesTotal || d.encountersRequired >= 20)
+            // Rows without enemy forces (Azjol-Nerub, Ahn'kahet, Pit of Saron,
+            // Halls of Reflection) complete on their bosses alone.
+            if (d.expansion > maxExpansion || d.encountersRequired >= 20)
                 continue;
             if (GetKeystoneItem(lfgId, level))
                 pool.push_back(lfgId);

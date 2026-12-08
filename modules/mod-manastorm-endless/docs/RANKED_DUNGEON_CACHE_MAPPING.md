@@ -12,8 +12,14 @@ change brackets or replace any current raid cache rewards. Existing/manual copie
 The world update `rev_20261208_23_wotlk_manastorm_ranked_caches.sql` adds the Wrath keystone variants
 (`coa_mythic_tbc_item` base items 10400000-10429999, 357 per rank) to the same bands: rank N joins the
 reference that holds TBC rank N, 3570 rows per band and 14280 in all, under the comment
-`MS WotLK ranked Mythic cache tier pool`. SQL 61 counts and replaces only its own Classic and TBC rows, so
-rerunning it keeps the Wrath rows; the counts in the table below are the Classic and TBC rows alone.
+`MS WotLK ranked Mythic cache tier pool`. The counts in the table below are the Classic and TBC rows alone.
+
+SQL 61 sorts before that update, so a fresh database applies it before the Wrath rows exist, and an unchanged
+SQL 61 is never re-applied. It does not know about the Wrath rows: an edited SQL 61 that re-runs afterwards stops
+at its rank mapping check (`TBC keystone rank mapping is incomplete`), because the Wrath variants share
+`coa_mythic_tbc_item`. Any change to SQL 61 must limit its mapping selection and checks to
+`base_item < 10400000`, allow the Wrath comment in its collision check, and exclude that comment from its
+`DELETE` and post-write counts.
 
 ## Exported descriptions and selected reconstruction policy
 

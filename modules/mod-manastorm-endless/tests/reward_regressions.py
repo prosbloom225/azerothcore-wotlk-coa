@@ -216,8 +216,6 @@ def main() -> None:
     assert "BETWEEN 11 AND 20 THEN 9003802" in ranked_cache_sql
     assert "BETWEEN 21 AND 30 THEN 9003803" in ranked_cache_sql
     assert "MS TBC ranked Mythic cache tier pool" in ranked_cache_sql
-    assert "AND `mapping`.`base_item` < 10400000" in ranked_cache_sql
-    assert "AND `Comment` <> 'MS WotLK ranked Mythic cache tier pool';" in ranked_cache_sql
     assert "TBC Keystone 40" in mythic_cache_docs
     assert "10301001" in mythic_cache_docs and "10319120" in mythic_cache_docs
     assert "tmp_ms_tbc_mythic64_candidate" not in mythic_cache_sql

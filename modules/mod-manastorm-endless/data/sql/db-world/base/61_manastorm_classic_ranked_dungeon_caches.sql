@@ -5,7 +5,6 @@
 -- Tome of the Lost +3 is ambiguous; both conflicting variants are omitted.
 -- Four Classic rank pools extended with matching TBC Mythic ranks 1-40.
 -- TBC rank N is placed only in the band containing N; no ranks are flattened or duplicated.
--- Wrath keystone ranks join the same bands from a world update; this file keeps their rows.
 -- Self-contained four pools; no dependency on previous cache migrations.
 -- Does not activate these caches or change Classic depth brackets.
 -- Keeps scriptless HAS_LOOT opening and existing stat preference.
@@ -43,7 +42,7 @@ SELECT CASE
 FROM `coa_mythic_tbc_item` AS `mapping`
 JOIN `item_template` AS `base` ON `base`.`entry` = `mapping`.`base_item`
 JOIN `item_template` AS `reward` ON `reward`.`entry` = `mapping`.`reward_item`
-WHERE `mapping`.`key_level` BETWEEN 1 AND 40 AND `mapping`.`base_item` < 10400000
+WHERE `mapping`.`key_level` BETWEEN 1 AND 40
     AND `base`.`class` IN (2, 4) AND `base`.`InventoryType` <> 0;
 
 DROP TEMPORARY TABLE IF EXISTS `tmp_ms_ranked_candidate`;
@@ -48980,12 +48979,12 @@ BEGIN
         SELECT `mapping`.`key_level`, COUNT(*)
         FROM `coa_mythic_tbc_item` AS `mapping`
         JOIN `item_template` AS `base` ON `base`.`entry` = `mapping`.`base_item`
-        WHERE `mapping`.`key_level` BETWEEN 1 AND 40 AND `mapping`.`base_item` < 10400000
+        WHERE `mapping`.`key_level` BETWEEN 1 AND 40
             AND `base`.`class` IN (2, 4) AND `base`.`InventoryType` <> 0
         GROUP BY `mapping`.`key_level`
         HAVING COUNT(*) <> 453
     ) OR (SELECT COUNT(DISTINCT `key_level`) FROM `coa_mythic_tbc_item`
-        WHERE `key_level` BETWEEN 1 AND 40 AND `base_item` < 10400000) <> 40 THEN
+        WHERE `key_level` BETWEEN 1 AND 40) <> 40 THEN
         SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Ranked caches: TBC keystone rank mapping is incomplete';
     END IF;
     IF EXISTS (
@@ -49055,8 +49054,7 @@ BEGIN
     END IF;
     IF EXISTS (SELECT 1 FROM `reference_loot_template`
         WHERE `Entry` IN (9003801, 9003802, 9003803, 9003804)
-            AND `Comment` NOT IN ('MS Classic ranked dungeon cache pool', 'MS TBC ranked Mythic cache tier pool',
-                'MS WotLK ranked Mythic cache tier pool'))
+            AND `Comment` NOT IN ('MS Classic ranked dungeon cache pool', 'MS TBC ranked Mythic cache tier pool'))
         OR EXISTS (SELECT 1 FROM `item_loot_template`
             WHERE `Reference` IN (-9003801, -9003802, -9003803, -9003804)
                 AND NOT ((`Entry` = 1278059 AND `Item` = 1 AND `Reference` = -9003801)
@@ -49099,7 +49097,7 @@ BEGIN
         SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Ranked caches: existing loot conditions require review';
     END IF;
     DELETE FROM `reference_loot_template`
-    WHERE `Entry` IN (9003801, 9003802, 9003803, 9003804) AND `Comment` <> 'MS WotLK ranked Mythic cache tier pool';
+    WHERE `Entry` IN (9003801, 9003802, 9003803, 9003804);
     INSERT INTO `reference_loot_template`
         (`Entry`, `Item`, `Reference`, `Chance`, `QuestRequired`, `LootMode`, `GroupId`,
             `MinCount`, `MaxCount`, `Comment`)
@@ -49124,11 +49122,11 @@ BEGIN
         OR (SELECT COUNT(*) FROM `item_loot_template` WHERE `Entry` = 1278073) <> 1
         OR (SELECT COUNT(*) FROM `item_loot_template` WHERE `Entry` = 1278082) <> 1
         OR (SELECT COUNT(*) FROM `reference_loot_template`
-            WHERE `Entry` IN (9003801,9003802,9003803,9003804) AND `Comment` <> 'MS WotLK ranked Mythic cache tier pool') <> 42559
-        OR (SELECT COUNT(*) FROM `reference_loot_template` WHERE `Entry` = 9003801 AND `Comment` <> 'MS WotLK ranked Mythic cache tier pool') <> 10639
-        OR (SELECT COUNT(*) FROM `reference_loot_template` WHERE `Entry` = 9003802 AND `Comment` <> 'MS WotLK ranked Mythic cache tier pool') <> 10640
-        OR (SELECT COUNT(*) FROM `reference_loot_template` WHERE `Entry` = 9003803 AND `Comment` <> 'MS WotLK ranked Mythic cache tier pool') <> 10640
-        OR (SELECT COUNT(*) FROM `reference_loot_template` WHERE `Entry` = 9003804 AND `Comment` <> 'MS WotLK ranked Mythic cache tier pool') <> 10640 THEN
+            WHERE `Entry` IN (9003801,9003802,9003803,9003804)) <> 42559
+        OR (SELECT COUNT(*) FROM `reference_loot_template` WHERE `Entry` = 9003801) <> 10639
+        OR (SELECT COUNT(*) FROM `reference_loot_template` WHERE `Entry` = 9003802) <> 10640
+        OR (SELECT COUNT(*) FROM `reference_loot_template` WHERE `Entry` = 9003803) <> 10640
+        OR (SELECT COUNT(*) FROM `reference_loot_template` WHERE `Entry` = 9003804) <> 10640 THEN
         SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Ranked caches: post-write row count mismatch';
     END IF;
     COMMIT;

@@ -1,0 +1,90 @@
+{
+  "schema": 2,
+  "name": "Wrath dungeon conversion: Utgarde Keep normal boss health and corpse loot",
+  "contract": [
+    "Use the real instance and native difficulty selection. Access is bypassed only by this fixture.",
+    "Prince Keleseth has his exact level-63 normal health budget (276667) and his corpse offers equipment at item level 60, the TBC tier."
+  ],
+  "timeout_ms": 120000,
+  "location": {
+    "map": 0,
+    "x": -8914.0,
+    "y": -133.0,
+    "z": 80.6
+  },
+  "players": [
+    {
+      "id": "hero",
+      "race": 1,
+      "class": 1,
+      "level": 60
+    }
+  ],
+  "steps": [
+    {
+      "action": "wait",
+      "ms": 1000
+    },
+    {
+      "action": "set_health",
+      "actor": "hero",
+      "value": 2000000000,
+      "maximum": 2000000000
+    },
+    {
+      "action": "ascension_dungeon_difficulty_packet",
+      "actor": "hero",
+      "value": 0
+    },
+    {
+      "action": "wait",
+      "ms": 250
+    },
+    {
+      "action": "teleport",
+      "actor": "hero",
+      "map": 574,
+      "x": 197.121,
+      "y": 197.492,
+      "z": 40.815,
+      "ignore_access": true
+    },
+    {
+      "action": "wait",
+      "ms": 1500
+    },
+    {
+      "action": "assert",
+      "actor": "hero",
+      "label": "CONTROL: map 574 on difficulty 0",
+      "metric": "map_difficulty",
+      "equals": 0
+    },
+    {
+      "action": "assert",
+      "actor": "hero",
+      "label": "Keleseth has the normal budget",
+      "metric": "nearby_creature_max_health",
+      "entry": 23953,
+      "equals": 276667
+    },
+    {
+      "action": "attack_nearby",
+      "actor": "hero",
+      "entry": 23953,
+      "kill": true
+    },
+    {
+      "action": "loot_nearby",
+      "actor": "hero",
+      "entry": 23953
+    },
+    {
+      "action": "assert",
+      "actor": "hero",
+      "label": "corpse gear is item level 60",
+      "metric": "loot_gear_item_level",
+      "equals": 60
+    }
+  ]
+}

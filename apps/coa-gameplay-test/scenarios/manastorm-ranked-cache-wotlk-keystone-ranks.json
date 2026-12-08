@@ -1,0 +1,78 @@
+{
+  "schema": 2,
+  "name": "Manastorm ranked dungeon caches offer the Wrath keystone ranks in their band",
+  "contract": [
+    "The Wrath keystone chain of base item 10420390 has rank 1 as 10601001 and rank 11 as 10601011. Rank 1 is in the Mythic 1-10 cache 1278059 and not in the Mythic 11-20 cache 1278064; rank 11 is the reverse."
+  ],
+  "timeout_ms": 60000,
+  "location": {
+    "map": 0,
+    "x": -8914.0,
+    "y": -133.0,
+    "z": 80.6
+  },
+  "players": [
+    {
+      "id": "hero",
+      "race": 1,
+      "class": 1,
+      "level": 60
+    }
+  ],
+  "steps": [
+    {
+      "action": "wait",
+      "ms": 1000
+    },
+    {
+      "action": "assert",
+      "actor": "hero",
+      "label": "rank 1 in the 1-10 cache",
+      "metric": "pool_item_present",
+      "cache": 1278059,
+      "table": "loot",
+      "item": 10601001,
+      "equals": 1
+    },
+    {
+      "action": "assert",
+      "actor": "hero",
+      "label": "rank 11 in the 11-20 cache",
+      "metric": "pool_item_present",
+      "cache": 1278064,
+      "table": "loot",
+      "item": 10601011,
+      "equals": 1
+    },
+    {
+      "action": "assert",
+      "actor": "hero",
+      "label": "rank 1 not in the 11-20 cache",
+      "metric": "pool_item_present",
+      "cache": 1278064,
+      "table": "loot",
+      "item": 10601001,
+      "equals": 0
+    },
+    {
+      "action": "assert",
+      "actor": "hero",
+      "label": "rank 11 not in the 1-10 cache",
+      "metric": "pool_item_present",
+      "cache": 1278059,
+      "table": "loot",
+      "item": 10601011,
+      "equals": 0
+    },
+    {
+      "action": "assert",
+      "actor": "hero",
+      "label": "CONTROL: a TBC rank stays in its cache",
+      "metric": "pool_item_present",
+      "cache": 1278059,
+      "table": "loot",
+      "item": 10301001,
+      "equals": 1
+    }
+  ]
+}

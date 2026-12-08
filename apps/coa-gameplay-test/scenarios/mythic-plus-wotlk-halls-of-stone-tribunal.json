@@ -1,0 +1,124 @@
+{
+  "schema": 2,
+  "name": "Mythic+: the Tribunal of Ages credits its Halls of Stone encounter through its credit spell",
+  "contract": [
+    "In a Halls of Stone key (LFG 3293) the Tribunal of Ages ends without a boss kill. Its credit spell 59046 (instance_encounters 3071) credits the client encounter 3071 in the progress packet."
+  ],
+  "timeout_ms": 120000,
+  "location": {
+    "map": 0,
+    "x": -8914.0,
+    "y": -133.0,
+    "z": 80.6
+  },
+  "players": [
+    {
+      "id": "hero",
+      "race": 1,
+      "class": 1,
+      "level": 60
+    }
+  ],
+  "steps": [
+    {
+      "action": "wait",
+      "ms": 1000
+    },
+    {
+      "action": "set_health",
+      "actor": "hero",
+      "value": 2000000000,
+      "maximum": 2000000000
+    },
+    {
+      "action": "ascension_dungeon_difficulty_packet",
+      "actor": "hero",
+      "value": 2
+    },
+    {
+      "action": "wait",
+      "ms": 250
+    },
+    {
+      "action": "teleport",
+      "actor": "hero",
+      "map": 599,
+      "x": 1002.56,
+      "y": 759.914,
+      "z": 208.706,
+      "ignore_access": true
+    },
+    {
+      "action": "wait",
+      "ms": 1500
+    },
+    {
+      "action": "assert",
+      "actor": "hero",
+      "label": "CONTROL: map 599 on difficulty 2",
+      "metric": "map_difficulty",
+      "equals": 2
+    },
+    {
+      "action": "add_item",
+      "actor": "hero",
+      "item": 1199626,
+      "count": 1
+    },
+    {
+      "action": "use_item",
+      "actor": "hero",
+      "item": 1199626,
+      "spell": 161
+    },
+    {
+      "action": "assert",
+      "actor": "hero",
+      "label": "the key opens the socket",
+      "metric": "server_packets",
+      "opcode": 2310,
+      "equals": 1,
+      "within_ms": 1000
+    },
+    {
+      "action": "client_packet",
+      "actor": "hero",
+      "opcode": 1319
+    },
+    {
+      "action": "wait",
+      "ms": 10500
+    },
+    {
+      "action": "assert",
+      "actor": "hero",
+      "label": "the countdown ended",
+      "metric": "rooted",
+      "equals": 0
+    },
+    {
+      "action": "command",
+      "actor": "hero",
+      "command": ".cast self 59046 triggered"
+    },
+    {
+      "action": "assert",
+      "actor": "hero",
+      "label": "the Tribunal credits one encounter",
+      "metric": "server_packet_u32",
+      "opcode": 2313,
+      "index": 0,
+      "equals": 1,
+      "within_ms": 2000
+    },
+    {
+      "action": "assert",
+      "actor": "hero",
+      "label": "the progress packet names the Tribunal of Ages",
+      "metric": "server_packet_u32",
+      "opcode": 2313,
+      "index": 1,
+      "equals": 3071
+    }
+  ]
+}

@@ -1,0 +1,225 @@
+{
+  "schema": 2,
+  "name": "Mythic+: Violet Hold prison bosses fill the two prisoner encounters",
+  "contract": [
+    "The Violet Hold (LFG 3297) lists two prisoner encounters under placeholder creatures 31011 and 32174. Any two of the six prison bosses (coa_mythic_wing_pool) fill them, and Cyanigosa is the third, final encounter.",
+    "A third prison boss credits nothing more, because both prisoner encounters are already filled."
+  ],
+  "timeout_ms": 120000,
+  "location": {
+    "map": 0,
+    "x": -8914.0,
+    "y": -133.0,
+    "z": 80.6
+  },
+  "players": [
+    {
+      "id": "hero",
+      "race": 1,
+      "class": 1,
+      "level": 60
+    }
+  ],
+  "steps": [
+    {
+      "action": "wait",
+      "ms": 1000
+    },
+    {
+      "action": "set_health",
+      "actor": "hero",
+      "value": 2000000000,
+      "maximum": 2000000000
+    },
+    {
+      "action": "ascension_dungeon_difficulty_packet",
+      "actor": "hero",
+      "value": 2
+    },
+    {
+      "action": "wait",
+      "ms": 250
+    },
+    {
+      "action": "teleport",
+      "actor": "hero",
+      "map": 608,
+      "x": 1865.46,
+      "y": 871.036,
+      "z": 43.4152,
+      "ignore_access": true
+    },
+    {
+      "action": "wait",
+      "ms": 1500
+    },
+    {
+      "action": "assert",
+      "actor": "hero",
+      "label": "CONTROL: map 608 on difficulty 2",
+      "metric": "map_difficulty",
+      "equals": 2
+    },
+    {
+      "action": "add_item",
+      "actor": "hero",
+      "item": 1200897,
+      "count": 1
+    },
+    {
+      "action": "use_item",
+      "actor": "hero",
+      "item": 1200897,
+      "spell": 161
+    },
+    {
+      "action": "assert",
+      "actor": "hero",
+      "label": "the key opens the socket",
+      "metric": "server_packets",
+      "opcode": 2310,
+      "equals": 1,
+      "within_ms": 1000
+    },
+    {
+      "action": "client_packet",
+      "actor": "hero",
+      "opcode": 1319
+    },
+    {
+      "action": "wait",
+      "ms": 10500
+    },
+    {
+      "action": "assert",
+      "actor": "hero",
+      "label": "the countdown ended",
+      "metric": "rooted",
+      "equals": 0
+    },
+    {
+      "action": "summon",
+      "actor": "hero",
+      "entry": 29315,
+      "as": "boss_29315",
+      "distance": 4
+    },
+    {
+      "action": "wait",
+      "ms": 300
+    },
+    {
+      "action": "attack_nearby",
+      "actor": "hero",
+      "entry": 29315,
+      "kill": true
+    },
+    {
+      "action": "wait",
+      "ms": 500
+    },
+    {
+      "action": "assert",
+      "actor": "hero",
+      "label": "Erekem fills the first prisoner encounter",
+      "metric": "server_packet_u32",
+      "opcode": 2313,
+      "index": 0,
+      "equals": 1,
+      "within_ms": 2000
+    },
+    {
+      "action": "summon",
+      "actor": "hero",
+      "entry": 29316,
+      "as": "boss_29316",
+      "distance": 4
+    },
+    {
+      "action": "wait",
+      "ms": 300
+    },
+    {
+      "action": "attack_nearby",
+      "actor": "hero",
+      "entry": 29316,
+      "kill": true
+    },
+    {
+      "action": "wait",
+      "ms": 500
+    },
+    {
+      "action": "assert",
+      "actor": "hero",
+      "label": "Moragg fills the second prisoner encounter",
+      "metric": "server_packet_u32",
+      "opcode": 2313,
+      "index": 0,
+      "equals": 2,
+      "within_ms": 2000
+    },
+    {
+      "action": "summon",
+      "actor": "hero",
+      "entry": 29266,
+      "as": "boss_29266",
+      "distance": 4
+    },
+    {
+      "action": "wait",
+      "ms": 300
+    },
+    {
+      "action": "attack_nearby",
+      "actor": "hero",
+      "entry": 29266,
+      "kill": true
+    },
+    {
+      "action": "wait",
+      "ms": 500
+    },
+    {
+      "action": "assert",
+      "actor": "hero",
+      "label": "a third prison boss credits nothing more",
+      "metric": "server_packet_u32",
+      "opcode": 2313,
+      "index": 0,
+      "equals": 2,
+      "within_ms": 2000
+    },
+    {
+      "action": "summon",
+      "actor": "hero",
+      "entry": 31134,
+      "as": "boss_31134",
+      "distance": 4
+    },
+    {
+      "action": "wait",
+      "ms": 300
+    },
+    {
+      "action": "attack_nearby",
+      "actor": "hero",
+      "entry": 31134,
+      "kill": true
+    },
+    {
+      "action": "wait",
+      "ms": 500
+    },
+    {
+      "action": "assert",
+      "actor": "hero",
+      "label": "Cyanigosa is the final encounter",
+      "metric": "server_packet_u32",
+      "opcode": 2313,
+      "index": 0,
+      "equals": 3,
+      "within_ms": 2000
+    }
+  ]
+}

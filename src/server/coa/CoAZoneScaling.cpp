@@ -5,6 +5,7 @@
 #include "CoAProfessionRescale.h"
 #include "CoAZoneScalingPolicy.h"
 #include "Creature.h"
+#include "DBCStores.h"
 #include "DatabaseEnv.h"
 #include "Field.h"
 #include "Log.h"
@@ -14,6 +15,7 @@
 #include "QueryResult.h"
 #include "TemporarySummon.h"
 #include "World.h"
+#include <array>
 #include <map>
 #include <utility>
 #include <unordered_set>
@@ -42,6 +44,18 @@ std::map<std::uint32_t, std::pair<std::uint32_t, std::uint32_t>> Items;
 std::unordered_set<std::uint32_t> Maps;
 std::unordered_set<std::uint32_t> ReputationItems;
 std::map<std::pair<std::uint32_t, std::int32_t>, std::int32_t> Properties;
+
+constexpr std::array<std::uint32_t, 18> ReputationEnchantments = {
+    3806, 3807, 3808, 3809, 3810, 3811, 3812, 3813, 3814, 3815, 3816, 3817, 3818, 3819, 3820, 3842, 3875, 3876
+};
+
+void CapReputationEnchantments()
+{
+    for (std::uint32_t id : ReputationEnchantments)
+        if (SpellItemEnchantmentEntry const* enchantment = sSpellItemEnchantmentStore.LookupEntry(id))
+            if (enchantment->requiredLevel > 60)
+                const_cast<SpellItemEnchantmentEntry*>(enchantment)->requiredLevel = 60;
+}
 
 bool OutdoorCombatant(Creature const* creature)
 {
@@ -73,6 +87,7 @@ Runtime const* State(Unit const* attacker)
 
 void ZoneScaling::Load()
 {
+    CapReputationEnchantments();
     Zones.clear();
     Budgets.clear();
     Items.clear();

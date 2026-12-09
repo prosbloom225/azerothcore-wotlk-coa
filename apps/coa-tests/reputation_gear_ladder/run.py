@@ -7,6 +7,11 @@ RUNGS = {62, 63, 64}
 VANILLA_FACTIONS = {529, 576, 749, 910, 1601}
 SAMPLES = {29123: 64, 30368: 63, 50375: 64, 29287: 64, 44187: 63, 25823: 63}
 OVERSEERS_BADGE = 32694
+ZONE_SCALING = ROOT / 'src/server/coa/CoAZoneScaling.cpp'
+ENCHANTMENTS = {3806, 3807, 3808, 3809, 3810, 3811, 3812, 3813, 3814, 3815, 3816, 3817, 3818, 3819, 3820, 3842, 3875,
+                3876}
+ENCHANTING_ITEMS = {44129, 44130, 44131, 44132, 44133, 44134, 44135, 44136, 44137, 44138, 44139, 44140, 44141, 44149,
+                    44150, 44152, 44159, 44701, 44702, 50335, 50336, 50337, 50338, 50367, 50368, 50369, 50370}
 
 
 def entries(text):
@@ -51,13 +56,18 @@ def main():
     gates = entries(re.search(r'UPDATE `item_template` SET `RequiredLevel` = 60\nWHERE `RequiredLevel` > 60 AND '
                               r'`entry` IN \((.*?)\);', body, re.S).group(1))
     assert len(gates) == 38 and not set(gates) & set(registry)
+    assert ENCHANTING_ITEMS <= set(gates)
+    source = ZONE_SCALING.read_text(encoding='utf-8')
+    capped = re.search(r'ReputationEnchantments = \{(.*?)\};', source, re.S)
+    assert capped and set(entries(capped.group(1))) == ENCHANTMENTS
+    assert 'CapReputationEnchantments()' in source.split('void ZoneScaling::Load()', 1)[1].split('\n}\n', 1)[0]
 
     assert re.search(r'DELETE FROM `coa_zone_property_mapping` WHERE `zone_id` = 3520 AND `entry` = 32694;', body)
     assert len(re.findall(r'^\(3520, 32694, \d+, \d+\)', body, re.M)) == 683
     assert f'UPDATE `item_template` SET `RandomProperty` = 60{OVERSEERS_BADGE} WHERE `entry` = {OVERSEERS_BADGE};' \
         in body
     assert registry[OVERSEERS_BADGE]['level'] == 62
-    print('PASS: reputation gear ladder 62/63/64, registry, zone ownership move and level-60 gates')
+    print('PASS: reputation gear ladder 62/63/64, registry, zone ownership move, level-60 gates and enchantments')
 
 
 if __name__ == '__main__':

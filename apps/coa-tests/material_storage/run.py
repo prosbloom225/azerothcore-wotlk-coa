@@ -58,8 +58,12 @@ def check_engine_untouched():
 def check_client_lua():
     storage = read(STORAGE)
     lua = re.search(r'R"lua\((.*?)\)lua"', storage, re.S)[1]
-    for needle in ('DoTradeSkill = function', 'send("PREPARE "', '"READY "', 'GetTradeSkillReagentInfo = function'):
+    for needle in ('DoTradeSkill = function', 'send("PREPARE "', '"READY "', 'GetTradeSkillReagentInfo = function',
+                   'UIDropDownMenu_Initialize(professionMenu', 'UIDropDownMenu_Initialize(sortMenu',
+                   'info.text = "All"', 'sortMode = "name"', '"Alphabetical"', '"Quantity"',
+                   'strlower(name):find(query, 1, true)', 'message:sub(1, 2) == "P "', '"(%d+):(%d+):(%d+)"'):
         assert needle in lua, needle
+    assert 'state.selected = {}' not in lua and 'selected = {}' in lua, 'All professions is the default'
     assert 'SETTLE' not in lua, 'prepared reagents stay in the bags'
     interpreter = shutil.which('lua5.1') or shutil.which('lua')
     if interpreter:

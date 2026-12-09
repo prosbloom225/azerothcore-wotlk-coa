@@ -42,6 +42,11 @@ Clients with the hot-patch channel (`docs/coa/client-hot-patch.md`) also get, 5 
 
 - `/materials` (or `/mats`) and a **Materials** button on the trade skill window, which open a window listing the
   stored materials. **Deposit All** deposits; clicking a row withdraws a stack, shift-clicking withdraws one.
+  - **Search** filters by item name (case-insensitive, as you type; Escape clears it).
+  - The **professions** dropdown has **All** (the default) and a checkable entry per profession whose recipes use a
+    reagent. Checking professions shows the materials any checked profession uses; checking **All**, or unchecking
+    every profession, shows everything. Materials no recipe uses appear only under **All**.
+  - **Sort by** orders the list **Alphabetical** (the default) or by **Quantity**, largest first.
 - Trade skill counts that include storage: reagent counts show bags plus storage, and recipes storage can supply
   are craftable.
 - Crafting from storage: Create, Create All and Enchant ask the server to prepare the craft when the bags are short
@@ -71,8 +76,11 @@ the character's inventory and the changed rows in one transaction.
 
 Prefix `COAMATS`, a whisper to self in `LANG_ADDON`. The client sends `LIST`, `DEPOSIT`,
 `WITHDRAW <item> <count>` (count 0 means one stack) or `PREPARE <spell> <times>`. The server answers
-`BEGIN`, then `I id:count,id:count…` bodies of at most 240 characters, then `END`, and repeats that after every
-change; it answers `PREPARE` with `READY <spell>` after moving the reagents.
+`BEGIN`, then `P skill:name,…` bodies listing the professions, then `I id:count:professions,…` bodies, each at most
+240 characters, then `END`, and repeats that after every change; it answers `PREPARE` with `READY <spell>` after
+moving the reagents. `professions` is a bit mask over the `P` list in order (bit 0 is its first entry). The server
+builds that list at startup from every profession and secondary skill line (SkillLineAbility.dbc) whose recipes take
+reagents, sorted by name, and logs `Material storage: N professions use M reagent items`.
 
 Regressions: `apps/coa-tests/material_storage` (eligibility, bag-first split, protocol, schema, client Lua and
 wiring) and the gameplay scenario `material-storage-enchanting`.

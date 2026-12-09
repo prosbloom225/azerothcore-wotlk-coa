@@ -73,14 +73,27 @@ int main()
 
     Entries entries;
     for (uint32 i = 0; i < 60; ++i)
-        entries.emplace_back(1203148 + i * 1000, 4294967295u - i);
+        entries.push_back({1203148 + i * 1000, 4294967295u - i, 0xFFFFFFFFu >> (i % 32)});
     std::vector<std::string> const bodies = EncodeEntries(entries);
     Check(bodies.size() > 1, "many entries split into several bodies");
     for (std::string const& body : bodies)
         Check(body.size() <= MaxAddonBody && body.compare(0, 2, "I ") == 0, "body within the addon limit");
     Check(DecodeEntries(bodies) == entries, "bodies decode to the input");
     Check(EncodeEntries({}).empty(), "empty storage sends no bodies");
-    Check((EncodeEntries({{10940, 3}}) == std::vector<std::string>{"I 10940:3"}), "single entry format");
+    Check((EncodeEntries({{10940, 3, 8}}) == std::vector<std::string>{"I 10940:3:8"}), "single entry format");
+
+    Professions const skills{{171, "Alchemy"}, {164, "Blacksmithing"}, {185, "Cooking"}, {333, "Enchanting"},
+        {197, "Tailoring"}, {999, "Odd, name: with|separators"}};
+    std::vector<std::string> const professionBodies = EncodeProfessions(skills, 40);
+    Check(professionBodies.size() > 1, "a long profession list splits into several bodies");
+    for (std::string const& body : professionBodies)
+        Check(body.size() <= 40 && body.compare(0, 2, "P ") == 0, "profession body within its limit");
+    Professions const decoded = DecodeProfessions(professionBodies);
+    Check(decoded.size() == skills.size() && decoded[3] == skills[3], "professions decode in order");
+    Check(decoded[5].second == "Odd  name  with separators", "separators in a name are blanked");
+    Check(ProfessionBit(skills, 171) == 1 && ProfessionBit(skills, 333) == 8, "bits follow list order");
+    Check(ProfessionBit(skills, 755) == 0, "an unlisted profession has no bit");
+    Check(DecodeEntries(professionBodies).empty() && DecodeProfessions(bodies).empty(), "tags keep kinds apart");
 
     if (failures)
         return EXIT_FAILURE;

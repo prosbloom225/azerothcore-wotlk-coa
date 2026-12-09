@@ -6,7 +6,9 @@
 #include "CoAMaterialStoragePolicy.h"
 #include "CommandScript.h"
 #include "Config.h"
+#include "DBCStores.h"
 #include "DatabaseEnv.h"
+#include "Log.h"
 #include "Item.h"
 #include "ObjectAccessor.h"
 #include "ObjectMgr.h"
@@ -140,13 +142,82 @@ uint32 Stored(uint32 account, uint32 item)
     return entry == store->second.Items.end() ? 0 : entry->second;
 }
 
+struct ProfessionIndex
+{
+    Professions List;
+    std::unordered_map<uint32, uint32> ItemMasks;
+};
+
+bool IsProfessionSkill(SkillLineEntry const* skill)
+{
+    return skill && (skill->categoryId == SKILL_CATEGORY_PROFESSION || skill->categoryId == SKILL_CATEGORY_SECONDARY);
+}
+
+template<class Visit>
+void ForEachRecipeReagent(Visit visit)
+{
+    for (SkillLineAbilityEntry const* ability : sSkillLineAbilityStore)
+    {
+        SkillLineEntry const* skill = sSkillLineStore.LookupEntry(ability->SkillLine);
+        SpellInfo const* spell = IsProfessionSkill(skill) ? sSpellMgr->GetSpellInfo(ability->Spell) : nullptr;
+        if (!spell)
+            continue;
+        for (uint32 i = 0; i < MAX_SPELL_REAGENTS; ++i)
+            if (spell->Reagent[i] > 0)
+                visit(skill, uint32(spell->Reagent[i]));
+    }
+}
+
+ProfessionIndex BuildProfessionIndex()
+{
+    ProfessionIndex index;
+    std::map<uint32, std::string> names;
+    ForEachRecipeReagent([&](SkillLineEntry const* skill, uint32)
+    {
+        names.try_emplace(skill->id, skill->name[0] ? skill->name[0] : "");
+    });
+    for (auto const& [skill, name] : names)
+        index.List.emplace_back(skill, name);
+    std::sort(index.List.begin(), index.List.end(), [](auto const& a, auto const& b) { return a.second < b.second; });
+    if (index.List.size() > 32)
+        index.List.resize(32);
+    ForEachRecipeReagent([&](SkillLineEntry const* skill, uint32 item)
+    {
+        if (uint32 const bit = ProfessionBit(index.List, skill->id))
+            index.ItemMasks[item] |= bit;
+    });
+    LOG_INFO("server.loading", ">> Material storage: {} professions use {} reagent items",
+        index.List.size(), index.ItemMasks.size());
+    return index;
+}
+
+ProfessionIndex const& GetProfessionIndex()
+{
+    static ProfessionIndex const index = BuildProfessionIndex();
+    return index;
+}
+
+uint32 ProfessionMask(uint32 item)
+{
+    auto const& masks = GetProfessionIndex().ItemMasks;
+    auto it = masks.find(item);
+    return it == masks.end() ? 0 : it->second;
+}
+
 Entries Snapshot(uint32 account)
 {
-    std::lock_guard<std::mutex> guard(StoreLock);
-    auto store = Stores.find(account);
-    if (store == Stores.end())
-        return {};
-    return Entries(store->second.Items.begin(), store->second.Items.end());
+    std::vector<std::pair<uint32, uint32>> items;
+    {
+        std::lock_guard<std::mutex> guard(StoreLock);
+        auto store = Stores.find(account);
+        if (store == Stores.end())
+            return {};
+        items.assign(store->second.Items.begin(), store->second.Items.end());
+    }
+    Entries entries;
+    for (auto const& [item, count] : items)
+        entries.push_back({item, count, ProfessionMask(item)});
+    return entries;
 }
 
 uint32 Adjust(uint32 account, uint32 item, int64 delta)
@@ -192,6 +263,8 @@ void PushContents(Player* player)
     if (!UsesStore(player))
         return;
     SendAddon(player, "BEGIN");
+    for (std::string const& body : EncodeProfessions(GetProfessionIndex().List))
+        SendAddon(player, body);
     for (std::string const& body : EncodeEntries(Snapshot(AccountOf(player))))
         SendAddon(player, body);
     SendAddon(player, "END");
@@ -339,9 +412,9 @@ void List(Player* player, ChatHandler* handler)
         return;
     }
     std::vector<std::pair<ItemTemplate const*, uint32>> rows;
-    for (auto const& [item, count] : entries)
-        if (ItemTemplate const* proto = sObjectMgr->GetItemTemplate(item))
-            rows.emplace_back(proto, count);
+    for (Entry const& entry : entries)
+        if (ItemTemplate const* proto = sObjectMgr->GetItemTemplate(entry.Item))
+            rows.emplace_back(proto, entry.Count);
     std::sort(rows.begin(), rows.end(), [](auto const& a, auto const& b) { return a.first->Name1 < b.first->Name1; });
     handler->PSendSysMessage("Material storage ({} kinds):", rows.size());
     for (auto const& [proto, count] : rows)
@@ -366,7 +439,7 @@ if not CoAMaterialStorage then
   local PREFIX = "COAMATS"
   local ROWS = 14
   local ROW_HEIGHT = 22
-  local state = { counts = {}, incoming = nil, sorted = {} }
+  local state = { counts = {}, masks = {}, professions = {}, selected = {}, sortMode = "name", sorted = {} }
   CoAMaterialStorage = state
 
   local function send(body)
@@ -439,9 +512,10 @@ if not CoAMaterialStorage then
     send("PREPARE " .. spellId .. " " .. times)
   end
 
+  local TOP = 104
   local frame = CreateFrame("Frame", "CoAMaterialStorageFrame", UIParent)
   frame:Hide()
-  frame:SetSize(320, 84 + ROWS * ROW_HEIGHT)
+  frame:SetSize(360, TOP + 44 + ROWS * ROW_HEIGHT)
   frame:SetPoint("CENTER")
   frame:SetFrameStrata("DIALOG")
   frame:SetToplevel(true)
@@ -466,23 +540,83 @@ if not CoAMaterialStorage then
   close:SetPoint("TOPRIGHT", -6, -6)
 
   local empty = frame:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-  empty:SetPoint("CENTER")
-  empty:SetText("No materials stored.")
+  empty:SetPoint("CENTER", 0, -30)
+
+  local search = CreateFrame("EditBox", "CoAMaterialStorageSearch", frame, "InputBoxTemplate")
+  search:SetSize(140, 20)
+  search:SetPoint("TOPLEFT", 28, -46)
+  search:SetAutoFocus(false)
+  local searchHint = search:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+  searchHint:SetPoint("LEFT", 2, 0)
+  searchHint:SetText("Search")
+
+  local professionMenu = CreateFrame("Frame", "CoAMaterialStorageProfessions", frame, "UIDropDownMenuTemplate")
+  professionMenu:SetPoint("TOPRIGHT", 0, -40)
+  UIDropDownMenu_SetWidth(professionMenu, 130)
+
+  local sortLabel = frame:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
+  sortLabel:SetPoint("TOPLEFT", 26, -80)
+  sortLabel:SetText("Sort by:")
+  local sortMenu = CreateFrame("Frame", "CoAMaterialStorageSort", frame, "UIDropDownMenuTemplate")
+  sortMenu:SetPoint("LEFT", sortLabel, "RIGHT", -10, -2)
+  UIDropDownMenu_SetWidth(sortMenu, 110)
 
   local scroll = CreateFrame("ScrollFrame", "CoAMaterialStorageScroll", frame, "FauxScrollFrameTemplate")
-  scroll:SetPoint("TOPLEFT", 16, -42)
+  scroll:SetPoint("TOPLEFT", 16, -TOP)
   scroll:SetPoint("BOTTOMRIGHT", -36, 44)
+
+  local function allProfessions()
+    return next(state.selected) == nil
+  end
+
+  local function selectedMask()
+    local mask = 0
+    for index, profession in ipairs(state.professions) do
+      if state.selected[profession.skill] then
+        mask = mask + 2 ^ (index - 1)
+      end
+    end
+    return mask
+  end
+
+  local function professionText()
+    if allProfessions() then
+      return "All professions"
+    end
+    local count, last = 0
+    for _, profession in ipairs(state.professions) do
+      if state.selected[profession.skill] then
+        count = count + 1
+        last = profession.name
+      end
+    end
+    return count == 1 and last or (count .. " professions")
+  end
 
   local rows = {}
   local function refresh()
     local sorted = state.sorted
     wipe(sorted)
+    local query = strlower(strtrim(search:GetText() or ""))
+    local mask = selectedMask()
     for itemId, count in pairs(state.counts) do
       local name, _, quality, _, _, _, _, _, _, texture = GetItemInfo(itemId)
-      sorted[#sorted + 1] = { id = itemId, count = count, name = name or ("item " .. itemId),
-        quality = quality or 1, texture = texture or "Interface\\Icons\\INV_Misc_QuestionMark" }
+      name = name or ("item " .. itemId)
+      local professions = state.masks[itemId] or 0
+      if (allProfessions() or bit.band(professions, mask) ~= 0)
+        and (query == "" or strlower(name):find(query, 1, true)) then
+        sorted[#sorted + 1] = { id = itemId, count = count, name = name, quality = quality or 1,
+          texture = texture or "Interface\\Icons\\INV_Misc_QuestionMark" }
+      end
     end
-    table.sort(sorted, function(a, b) return a.name < b.name end)
+    if state.sortMode == "count" then
+      table.sort(sorted, function(a, b)
+        if a.count ~= b.count then return a.count > b.count end
+        return a.name < b.name
+      end)
+    else
+      table.sort(sorted, function(a, b) return a.name < b.name end)
+    end
     FauxScrollFrame_Update(scroll, #sorted, ROWS, ROW_HEIGHT)
     local offset = FauxScrollFrame_GetOffset(scroll)
     for index = 1, ROWS do
@@ -500,17 +634,92 @@ if not CoAMaterialStorage then
         row:Hide()
       end
     end
-    if #sorted == 0 then empty:Show() else empty:Hide() end
+    if #sorted > 0 then
+      empty:Hide()
+    else
+      empty:SetText(next(state.counts) and "No stored materials match." or "No materials stored.")
+      empty:Show()
+    end
   end
   state.Refresh = refresh
+
+  local function restart()
+    FauxScrollFrame_SetOffset(scroll, 0)
+    scroll:SetVerticalScroll(0)
+    refresh()
+  end
+
   scroll:SetScript("OnVerticalScroll", function(self, value)
     FauxScrollFrame_OnVerticalScroll(self, value, ROW_HEIGHT, refresh)
   end)
 
+  search:SetScript("OnTextChanged", function(self)
+    if self:GetText() == "" and not self:HasFocus() then searchHint:Show() else searchHint:Hide() end
+    restart()
+  end)
+  search:SetScript("OnEditFocusGained", function() searchHint:Hide() end)
+  search:SetScript("OnEditFocusLost", function(self)
+    if self:GetText() == "" then searchHint:Show() end
+  end)
+  search:SetScript("OnEscapePressed", function(self)
+    self:SetText("")
+    self:ClearFocus()
+  end)
+  search:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
+
+  local function professionsChanged()
+    UIDropDownMenu_SetText(professionMenu, professionText())
+    restart()
+    CloseDropDownMenus()
+    ToggleDropDownMenu(1, nil, professionMenu)
+  end
+
+  UIDropDownMenu_Initialize(professionMenu, function(self, level)
+    local info = UIDropDownMenu_CreateInfo()
+    info.text = "All"
+    info.checked = allProfessions()
+    info.keepShownOnClick = true
+    info.func = function()
+      wipe(state.selected)
+      professionsChanged()
+    end
+    UIDropDownMenu_AddButton(info, level)
+    for _, profession in ipairs(state.professions) do
+      local skill = profession.skill
+      info = UIDropDownMenu_CreateInfo()
+      info.text = profession.name
+      info.checked = state.selected[skill] and true or false
+      info.isNotRadio = true
+      info.keepShownOnClick = true
+      info.func = function()
+        state.selected[skill] = not state.selected[skill] or nil
+        professionsChanged()
+      end
+      UIDropDownMenu_AddButton(info, level)
+    end
+  end)
+  UIDropDownMenu_SetText(professionMenu, professionText())
+
+  local sortModes = { { key = "name", text = "Alphabetical" }, { key = "count", text = "Quantity" } }
+  UIDropDownMenu_Initialize(sortMenu, function(self, level)
+    for _, mode in ipairs(sortModes) do
+      local info = UIDropDownMenu_CreateInfo()
+      info.text = mode.text
+      info.checked = state.sortMode == mode.key
+      info.func = function()
+        state.sortMode = mode.key
+        UIDropDownMenu_SetText(sortMenu, mode.text)
+        restart()
+      end
+      UIDropDownMenu_AddButton(info, level)
+    end
+  end)
+  UIDropDownMenu_SetText(sortMenu, sortModes[1].text)
+
   for index = 1, ROWS do
     local row = CreateFrame("Button", nil, frame)
-    row:SetSize(264, ROW_HEIGHT)
-    row:SetPoint("TOPLEFT", 18, -42 - (index - 1) * ROW_HEIGHT)
+    row:SetSize(304, ROW_HEIGHT)
+    row:SetPoint("TOPLEFT", 18, -TOP - (index - 1) * ROW_HEIGHT)
     row:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
     row.icon = row:CreateTexture(nil, "ARTWORK")
     row.icon:SetSize(18, 18)
@@ -578,10 +787,19 @@ if not CoAMaterialStorage then
       return
     end
     if message == "BEGIN" then
-      state.incoming = {}
+      state.incoming = { counts = {}, masks = {}, professions = {} }
     elseif message == "END" then
-      state.counts = state.incoming or {}
+      local incoming = state.incoming or { counts = {}, masks = {}, professions = state.professions }
       state.incoming = nil
+      state.counts, state.masks, state.professions = incoming.counts, incoming.masks, incoming.professions
+      local known = {}
+      for _, profession in ipairs(state.professions) do
+        known[profession.skill] = true
+      end
+      for skill in pairs(state.selected) do
+        if not known[skill] then state.selected[skill] = nil end
+      end
+      UIDropDownMenu_SetText(professionMenu, professionText())
       if frame:IsShown() then refresh() end
       if TradeSkillFrame and TradeSkillFrame:IsShown() and TradeSkillFrame_Update then
         TradeSkillFrame_Update()
@@ -590,9 +808,15 @@ if not CoAMaterialStorage then
       if pending and tonumber(message:sub(7)) == pending.spellId then
         pending.ready = true
       end
+    elseif state.incoming and message:sub(1, 2) == "P " then
+      for skill, name in message:sub(3):gmatch("(%d+):([^,]*)") do
+        table.insert(state.incoming.professions, { skill = tonumber(skill), name = name })
+      end
     elseif state.incoming and message:sub(1, 2) == "I " then
-      for itemId, count in message:sub(3):gmatch("(%d+):(%d+)") do
-        state.incoming[tonumber(itemId)] = tonumber(count)
+      for itemId, count, mask in message:sub(3):gmatch("(%d+):(%d+):(%d+)") do
+        itemId = tonumber(itemId)
+        state.incoming.counts[itemId] = tonumber(count)
+        state.incoming.masks[itemId] = tonumber(mask)
       end
     end
   end)
@@ -648,7 +872,8 @@ void HandleAddonRequest(Player* player, std::string_view request)
 class CoAMaterialStorageWorld final : public WorldScript
 {
 public:
-    CoAMaterialStorageWorld() : WorldScript("coa_material_storage_world", {WORLDHOOK_ON_AFTER_CONFIG_LOAD}) { }
+    CoAMaterialStorageWorld() : WorldScript("coa_material_storage_world",
+        {WORLDHOOK_ON_AFTER_CONFIG_LOAD, WORLDHOOK_ON_STARTUP}) { }
 
     void OnAfterConfigLoad(bool) override
     {
@@ -659,6 +884,12 @@ public:
             Subclasses = std::move(subclasses);
         }
         Enabled = sConfigMgr->GetOption<bool>("CoA.MaterialStorage.Enable", true);
+    }
+
+    void OnStartup() override
+    {
+        if (Enabled)
+            GetProfessionIndex();
     }
 };
 

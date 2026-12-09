@@ -110,7 +110,7 @@ class EncounterTests(unittest.TestCase):
         claims = progression.index('ManastormCoATokenClaims coaTokenClaims;')
         self.assertLess(progression.index('AsyncCommitTransaction(transaction)', claims),
             progression.index('coaTokenClaims.Keep();'))
-        self.assertIn('entry == 1478051', source)
+        self.assertIn('Ascension::Manastorm::IsMaterialsCache(entry)', source)
         self.assertIn('"item_manastorm_material_cache"', source)
         self.assertIn('if (!IsCoAMaterialCache(cacheItemEntry))', source)
         self.assertIn('cacheCount = 0;', source)

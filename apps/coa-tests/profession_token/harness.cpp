@@ -213,7 +213,7 @@ void Reset()
     objectMgr.templates[KitTierLow] = { KitTierLow, ITEM_CLASS_ARMOR, INVTYPE_WRISTS, 70, ITEM_QUALITY_RARE };
     objectMgr.templates[RepRare] = { RepRare, ITEM_CLASS_ARMOR, INVTYPE_WRISTS, 63, ITEM_QUALITY_RARE };
     objectMgr.templates[RepEpic] = { RepEpic, ITEM_CLASS_ARMOR, INVTYPE_HEAD, 64, ITEM_QUALITY_EPIC };
-    objectMgr.templates[VanillaRep] = { VanillaRep, ITEM_CLASS_ARMOR, INVTYPE_HEAD, 72, ITEM_QUALITY_EPIC };
+    objectMgr.templates[VanillaRep] = { VanillaRep, ITEM_CLASS_ARMOR, INVTYPE_HEAD, 60, ITEM_QUALITY_EPIC };
     for (uint32 rune : { Normal, Heroic, Mythic, Ascended })
         objectMgr.templates[rune] = { rune, ITEM_CLASS_CONSUMABLE, INVTYPE_NON_EQUIP, 60 };
     ItemScaling::records.clear();

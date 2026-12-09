@@ -20,7 +20,6 @@ stacks that are soulbound, refundable, wrapped, in a trade window or enchanted.
 | `.materials deposit` | moves every accepted stack from the backpack and bags into storage |
 | `.materials withdraw <item> [count]` | moves `count` (default one stack) of an item link or id back into the bags |
 | `.materials prepare <spell> [times]` | moves what a known recipe lacks for `times` crafts (1 to 100) into the bags |
-| `.materials settle` | returns prepared reagents that no craft used to storage |
 
 Clients with the hot-patch channel (`docs/coa/client-hot-patch.md`) also get, 5 seconds after login:
 
@@ -38,10 +37,8 @@ the server, so storage cannot pay a reagent cost directly. The client Lua theref
 bags lack a reagent that bags plus storage cover, it sends `PREPARE`, waits for the reagents to reach the bags and
 calls the original `DoTradeSkill`. The engine's reagent checks are unchanged.
 
-The server records, per character and item, how many it moved and how many the bags held before. Once no
-targeting cursor and no cast has been active for 1.5 seconds (the craft finished, failed or was cancelled at the
-targeting cursor), the client sends `SETTLE`, and the server returns `min(moved, bags now - bags before)` to
-storage, so the character's own reagents stay in the bags. Logout settles too.
+Prepared reagents stay in the bags whether or not the craft uses them (a cancelled targeting cursor, a failed
+cast); deposit them again to store them.
 
 Only crafts started from the trade skill window prepare. Vendors (extended costs), quest objectives, trades, mail,
 NPC scripts and macros casting a recipe still need the items in the bags; withdraw first for those. Clients without
@@ -56,7 +53,7 @@ the character's inventory and the changed rows in one transaction.
 ## Addon protocol
 
 Prefix `COAMATS`, a whisper to self in `LANG_ADDON`. The client sends `LIST`, `DEPOSIT`,
-`WITHDRAW <item> <count>` (count 0 means one stack), `PREPARE <spell> <times>` or `SETTLE`. The server answers
+`WITHDRAW <item> <count>` (count 0 means one stack) or `PREPARE <spell> <times>`. The server answers
 `BEGIN`, then `I id:count,id:count…` bodies of at most 240 characters, then `END`, and repeats that after every
 change; it answers `PREPARE` with `READY <spell>` after moving the reagents.
 

@@ -58,9 +58,9 @@ def check_engine_untouched():
 def check_client_lua():
     storage = read(STORAGE)
     lua = re.search(r'R"lua\((.*?)\)lua"', storage, re.S)[1]
-    for needle in ('DoTradeSkill = function', 'send("PREPARE "', '"READY "', 'GetTradeSkillReagentInfo = function',
-                   'send("SETTLE")', 'SpellIsTargeting()'):
+    for needle in ('DoTradeSkill = function', 'send("PREPARE "', '"READY "', 'GetTradeSkillReagentInfo = function'):
         assert needle in lua, needle
+    assert 'SETTLE' not in lua, 'prepared reagents stay in the bags'
     interpreter = shutil.which('lua5.1') or shutil.which('lua')
     if interpreter:
         subprocess.run([interpreter, '-e', 'assert(loadstring(io.read("*a")))'], input=lua, text=True, check=True,
@@ -74,7 +74,7 @@ def check_wiring():
     assert 'void AddSC_CoAMaterialStorage();' in loader and '    AddSC_CoAMaterialStorage();' in loader
     storage = read(STORAGE)
     for needle in ('SaveInventoryAndGoldToDB', 'IsBot()', 'SplitReagent', 'RunAscensionClientLua',
-                   '"COAMATS"', '"PREPARE "', 'MaxPrepareTimes = 100', 'request == "SETTLE"', 'BagsBefore'):
+                   '"COAMATS"', '"PREPARE "', 'MaxPrepareTimes = 100'):
         assert needle in storage, needle
     ready = storage[storage.index('bool Ready('):]
     assert 'IsLoaded(AccountOf(player))' in ready[:ready.index('return true;')], 'commands need a loaded store'

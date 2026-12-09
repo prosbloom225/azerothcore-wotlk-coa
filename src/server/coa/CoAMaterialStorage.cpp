@@ -53,15 +53,6 @@ std::vector<uint32> Subclasses{EnchantingSubclass};
 std::mutex StoreLock;
 std::unordered_map<uint32, AccountStore> Stores;
 
-struct PreparedReagent
-{
-    uint32 BagsBefore = 0;
-    uint32 Moved = 0;
-};
-
-std::mutex PreparedLock;
-std::unordered_map<ObjectGuid::LowType, std::map<uint32, PreparedReagent>> Prepared;
-
 bool IsStorableTemplate(ItemTemplate const* proto)
 {
     if (!proto)
@@ -329,55 +320,14 @@ uint32 Prepare(Player* player, uint32 spellId, uint32 times)
         ItemTemplate const* proto = sObjectMgr->GetItemTemplate(uint32(spell->Reagent[i]));
         if (!IsStorableTemplate(proto))
             continue;
-        uint32 const inBags = player->GetItemCount(proto->ItemId);
-        uint32 const fromStore = SplitReagent(inBags, Stored(AccountOf(player), proto->ItemId),
-            spell->ReagentCount[i] * times).FromStore;
-        uint32 const movedNow = fromStore ? MoveToBags(player, proto, fromStore) : 0;
-        if (!movedNow)
-            continue;
-        moved += movedNow;
-        std::lock_guard<std::mutex> guard(PreparedLock);
-        PreparedReagent& record = Prepared[player->GetGUID().GetCounter()][proto->ItemId];
-        if (!record.Moved)
-            record.BagsBefore = inBags;
-        record.Moved += movedNow;
+        uint32 const fromStore = SplitReagent(player->GetItemCount(proto->ItemId),
+            Stored(AccountOf(player), proto->ItemId), spell->ReagentCount[i] * times).FromStore;
+        if (fromStore)
+            moved += MoveToBags(player, proto, fromStore);
     }
     if (moved)
         PushContents(player);
     return moved;
-}
-
-uint32 Settle(Player* player)
-{
-    std::map<uint32, PreparedReagent> records;
-    {
-        std::lock_guard<std::mutex> guard(PreparedLock);
-        auto it = Prepared.find(player->GetGUID().GetCounter());
-        if (it == Prepared.end())
-            return 0;
-        records = std::move(it->second);
-        Prepared.erase(it);
-    }
-
-    uint32 const account = AccountOf(player);
-    std::vector<std::pair<uint32, uint32>> rows;
-    uint32 returned = 0;
-    for (auto const& [item, record] : records)
-    {
-        uint32 const inBags = player->GetItemCount(item);
-        uint32 const unused = std::min(record.Moved, inBags > record.BagsBefore ? inBags - record.BagsBefore : 0);
-        if (!unused)
-            continue;
-        player->DestroyItemCount(item, unused, true);
-        rows.emplace_back(item, Adjust(account, item, unused));
-        returned += unused;
-    }
-    if (!rows.empty())
-    {
-        CommitWithInventory(player, rows);
-        PushContents(player);
-    }
-    return returned;
 }
 
 void List(Player* player, ChatHandler* handler)
@@ -646,31 +596,17 @@ if not CoAMaterialStorage then
       end
     end
   end)
-  local watching
   events:SetScript("OnUpdate", function()
-    local now = GetTime()
     local p = pending
-    if p then
-      if p.ready and not shortfall(p.index, p.times) then
-        pending = nil
-        watching = { idle = nil }
-        doTradeSkill(p.index, p.repeatCount)
-      elseif now - p.at > 5 then
-        pending = nil
-        send("SETTLE")
-        UIErrorsFrame:AddMessage("Material storage could not move the reagents into your bags.", 1, 0.1, 0.1)
-      end
+    if not p then
       return
     end
-    if watching then
-      if SpellIsTargeting() or UnitCastingInfo("player") then
-        watching.idle = nil
-      elseif not watching.idle then
-        watching.idle = now
-      elseif now - watching.idle > 1.5 then
-        watching = nil
-        send("SETTLE")
-      end
+    if p.ready and not shortfall(p.index, p.times) then
+      pending = nil
+      doTradeSkill(p.index, p.repeatCount)
+    elseif GetTime() - p.at > 5 then
+      pending = nil
+      UIErrorsFrame:AddMessage("Material storage could not move the reagents into your bags.", 1, 0.1, 0.1)
     end
   end)
   addTradeSkillButton()
@@ -696,8 +632,7 @@ void HandleAddonRequest(Player* player, std::string_view request)
             SendAddon(player, Acore::StringFormat("READY {}", spellId));
         }
     }
-    else if (request == "SETTLE")
-        Settle(player);
+
     else if (request.substr(0, 9) == "WITHDRAW ")
     {
         std::string const args(request.substr(9));
@@ -756,12 +691,6 @@ public:
     {
         if (!player->GetSession() || player->GetSession()->IsBot())
             return;
-        if (UsesStore(player) && IsLoaded(AccountOf(player)))
-            Settle(player);
-        {
-            std::lock_guard<std::mutex> guard(PreparedLock);
-            Prepared.erase(player->GetGUID().GetCounter());
-        }
         Release(AccountOf(player));
     }
 
@@ -793,7 +722,6 @@ public:
             { "deposit", HandleDeposit, SEC_PLAYER, Console::No },
             { "withdraw", HandleWithdraw, SEC_PLAYER, Console::No },
             { "prepare", HandlePrepare, SEC_PLAYER, Console::No },
-            { "settle", HandleSettle, SEC_PLAYER, Console::No },
         };
         static ChatCommandTable commandTable =
         {
@@ -832,14 +760,6 @@ public:
         if (Ready(handler, player))
             handler->PSendSysMessage("Moved {} reagents from material storage into your bags.",
                 Prepare(player, spellId, times.value_or(1)));
-        return true;
-    }
-
-    static bool HandleSettle(ChatHandler* handler)
-    {
-        Player* player = nullptr;
-        if (Ready(handler, player))
-            handler->PSendSysMessage("Returned {} unused prepared reagents to material storage.", Settle(player));
         return true;
     }
 };

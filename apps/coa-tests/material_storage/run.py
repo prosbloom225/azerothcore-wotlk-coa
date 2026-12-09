@@ -69,7 +69,9 @@ def check_client_lua():
 
 def check_wiring():
     assert re.search(r'^CoA\.MaterialStorage\.Enable = 1$', read(CONFIG), re.M)
-    assert re.search(r'^CoA\.MaterialStorage\.Subclasses = "12"$', read(CONFIG), re.M)
+    configured = re.search(r'^CoA\.MaterialStorage\.Subclasses = "([^"]*)"$', read(CONFIG), re.M)[1]
+    default = re.search(r'DefaultSubclasses\[\] = "([^"]*)"', read(POLICY))[1]
+    assert configured == default == '1,4,5,6,7,8,9,10,11,12,13', (configured, default)
     loader = read(LOADER)
     assert 'void AddSC_CoAMaterialStorage();' in loader and '    AddSC_CoAMaterialStorage();' in loader
     storage = read(STORAGE)

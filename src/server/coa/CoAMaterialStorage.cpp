@@ -49,7 +49,7 @@ struct AccountStore
 
 std::atomic<bool> Enabled{false};
 std::shared_mutex SubclassLock;
-std::vector<uint32> Subclasses{EnchantingSubclass};
+std::vector<uint32> Subclasses = ParseSubclasses(DefaultSubclasses);
 std::mutex StoreLock;
 std::unordered_map<uint32, AccountStore> Stores;
 
@@ -653,7 +653,7 @@ public:
     void OnAfterConfigLoad(bool) override
     {
         std::vector<uint32> subclasses = ParseSubclasses(
-            sConfigMgr->GetOption<std::string>("CoA.MaterialStorage.Subclasses", "12"));
+            sConfigMgr->GetOption<std::string>("CoA.MaterialStorage.Subclasses", DefaultSubclasses));
         {
             std::unique_lock<std::shared_mutex> guard(SubclassLock);
             Subclasses = std::move(subclasses);

@@ -13,7 +13,7 @@
 namespace CoAMaterialStoragePolicy
 {
 constexpr uint32 TradeGoodsClass = 7;
-constexpr uint32 EnchantingSubclass = 12;
+constexpr char DefaultSubclasses[] = "1,4,5,6,7,8,9,10,11,12,13";
 constexpr uint32 ConjuredFlag = 0x2;
 constexpr uint32 HasLootFlag = 0x4;
 constexpr std::size_t MaxAddonBody = 240;
@@ -37,7 +37,7 @@ struct ReagentSplit
 
 using Entries = std::vector<std::pair<uint32, uint32>>;
 
-inline std::vector<uint32> ParseSubclasses(std::string_view text)
+inline std::vector<uint32> ParseSubclasses(std::string_view text, bool fallback = true)
 {
     std::vector<uint32> subclasses;
     uint64 value = 0;
@@ -61,8 +61,8 @@ inline std::vector<uint32> ParseSubclasses(std::string_view text)
             flush();
     }
     flush();
-    if (subclasses.empty())
-        subclasses.push_back(EnchantingSubclass);
+    if (subclasses.empty() && fallback)
+        return ParseSubclasses(DefaultSubclasses, false);
     return subclasses;
 }
 

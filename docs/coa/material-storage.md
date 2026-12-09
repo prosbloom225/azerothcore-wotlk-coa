@@ -6,11 +6,28 @@ before the cast, which uses them up.
 
 ## What it accepts
 
-`CoA.MaterialStorage.Subclasses` lists the Trade Goods (class 7) subclasses accepted; the default `12` is
-Enchanting. An item must also stack (`stackable > 1`), never bind, have no duration, and be neither conjured nor
-openable. With the default this accepts dusts, essences, shards and crystals (146 items in the production world
-database on 2026-12-09) and leaves out rods, which recipes need as tools, and bound quest items. Deposits skip
-stacks that are soulbound, refundable, wrapped, in a trade window or enchanted.
+`CoA.MaterialStorage.Subclasses` lists the Trade Goods (class 7) subclasses accepted. The default
+`1,4,5,6,7,8,9,10,11,12,13` covers every profession's materials:
+
+| Subclass | Materials | Accepted items (production world database, 2026-12-09) |
+|---|---|---|
+| 1 Parts | blasting powder, tubes, bolts | 90 |
+| 4 Jewelcrafting | wire, settings, cut low-level gems | 21 |
+| 5 Cloth | cloth and threads | 173 |
+| 6 Leather | leather and hides | 171 |
+| 7 Metal & Stone | ore, bars, stone | 192 |
+| 8 Meat | cooking ingredients | 312 |
+| 9 Herb | herbs | 171 |
+| 10 Elemental | elementals, cores, motes | 69 |
+| 11 Other | dyes, spices, venom sacs, vials | 165 |
+| 12 Enchanting | dusts, essences, shards, crystals | 146 |
+| 13 Materials | CoA shafts, fibers, pages | 47 |
+
+Explosives (2), devices such as scopes (3), vellums and oils (14, 15) and generic trade goods (0) are used rather
+than crafted with and stay out. An item must also stack (`stackable > 1`), never bind, have no duration, and be
+neither conjured nor openable, which leaves out tools such as enchanting rods and bound quest items. Deposits skip
+stacks that are soulbound, refundable, wrapped, in a trade window or enchanted. Deposit All takes every accepted
+stack, including cloth or meat a player keeps for a quest turn-in; withdraw it again for those.
 
 ## Using it
 

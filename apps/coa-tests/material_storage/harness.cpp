@@ -35,6 +35,7 @@ bool Same(ReagentSplit const& split, uint32 bags, uint32 store, bool enough)
 int main()
 {
     std::vector<uint32> const enchanting = ParseSubclasses("12");
+    std::vector<uint32> const defaults = ParseSubclasses(DefaultSubclasses);
     Check(IsStorable({7, 12, 20, 0, 0, 0}, enchanting), "Strange Dust is storable");
     Check(IsStorable({7, 12, 10, 0, 1024, 0}, enchanting), "Lesser Magic Essence is storable");
     Check(!IsStorable({7, 12, 1, 1, 0, 0}, enchanting), "Runed Copper Rod is a tool, not storable");
@@ -43,14 +44,25 @@ int main()
     Check(!IsStorable({7, 12, 20, 0, 0x4, 0}, enchanting), "an openable item is not storable");
     Check(!IsStorable({7, 12, 20, 0, 0x2, 0}, enchanting), "a conjured item is not storable");
     Check(!IsStorable({7, 12, 20, 0, 0, 3600}, enchanting), "an expiring item is not storable");
-    Check(!IsStorable({7, 5, 20, 0, 0, 0}, enchanting), "cloth is outside the enchanting default");
+    Check(!IsStorable({7, 5, 20, 0, 0, 0}, enchanting), "cloth is outside an enchanting-only list");
     Check(!IsStorable({0, 12, 20, 0, 0, 0}, enchanting), "a consumable of subclass 12 is not a trade good");
     Check(IsStorable({7, 5, 20, 0, 0, 0}, ParseSubclasses("12, 5")), "configured cloth is storable");
 
-    Check(ParseSubclasses("") == std::vector<uint32>{12}, "empty config falls back to enchanting");
-    Check(ParseSubclasses("x y") == std::vector<uint32>{12}, "junk config falls back to enchanting");
+    std::vector<uint32> const professions{1, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13};
+    Check(defaults == professions, "default covers every profession material subclass");
+    Check(IsStorable({7, 5, 20, 0, 0, 0}, defaults), "Linen Cloth is storable by default");
+    Check(IsStorable({7, 9, 20, 0, 0, 0}, defaults), "Peacebloom is storable by default");
+    Check(IsStorable({7, 7, 20, 0, 0, 0}, defaults), "Copper Ore is storable by default");
+    Check(!IsStorable({7, 2, 100, 0, 0, 0}, defaults), "Rough Dynamite is used, not crafted with");
+    Check(!IsStorable({7, 3, 20, 0, 0, 0}, defaults), "a scope is used, not crafted with");
+    Check(!IsStorable({7, 14, 20, 0, 0, 0}, defaults), "Armor Vellum is not a recipe reagent");
+    Check(!IsStorable({7, 15, 20, 0, 0, 0}, defaults), "Weapon Vellum is not a recipe reagent");
+    Check(!IsStorable({7, 0, 20, 0, 0, 0}, defaults), "generic trade goods are left out");
+
+    Check(ParseSubclasses("") == professions, "empty config falls back to the defaults");
+    Check(ParseSubclasses("x y") == professions, "junk config falls back to the defaults");
     Check((ParseSubclasses("12,5;12 6") == std::vector<uint32>{12, 5, 6}), "separators and duplicates");
-    Check(ParseSubclasses("99999999999") == std::vector<uint32>{12}, "overflowing value is ignored");
+    Check(ParseSubclasses("99999999999") == professions, "overflowing value is ignored");
 
     Check(Same(SplitReagent(3, 10, 5), 3, 2, true), "bags first, store pays the rest");
     Check(Same(SplitReagent(5, 0, 5), 5, 0, true), "bags alone");

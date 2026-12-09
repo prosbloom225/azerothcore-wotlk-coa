@@ -55,6 +55,17 @@ def check_engine_untouched():
     assert 'MaterialStorage' not in read(SPELL), 'the client checks bag reagents itself; crafts withdraw first'
 
 
+def check_trade_skill_scan_is_bounded(lua):
+    override = lua[lua.index('GetTradeSkillInfo = function'):lua.index('local pending')]
+    gate = override.index('shownInTradeSkillFrame(skill)')
+    assert gate < override.index('GetTradeSkillNumReagents(skill)'), 'only shown recipes read their reagents'
+    shown = lua[lua.index('local function shownInTradeSkillFrame'):lua.index('local skillInfo')]
+    for needle in ('TradeSkillFrame:IsShown()', 'GetTradeSkillSelectionIndex()',
+                   'FauxScrollFrame_GetOffset(TradeSkillListScrollFrame)', 'TRADE_SKILLS_DISPLAYED'):
+        assert needle in shown, needle
+    assert 'GetTradeSkillReagent' not in shown
+
+
 def check_client_lua():
     storage = read(STORAGE)
     lua = re.search(r'R"lua\((.*?)\)lua"', storage, re.S)[1]
@@ -65,6 +76,7 @@ def check_client_lua():
         assert needle in lua, needle
     assert 'state.selected = {}' not in lua and 'selected = {}' in lua, 'All professions is the default'
     assert 'SETTLE' not in lua, 'prepared reagents stay in the bags'
+    check_trade_skill_scan_is_bounded(lua)
     interpreter = shutil.which('lua5.1') or shutil.which('lua')
     if interpreter:
         subprocess.run([interpreter, '-e', 'assert(loadstring(io.read("*a")))'], input=lua, text=True, check=True,

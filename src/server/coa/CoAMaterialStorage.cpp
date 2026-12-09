@@ -464,10 +464,21 @@ if not CoAMaterialStorage then
     return name, texture, count, playerCount
   end
 
+  local function shownInTradeSkillFrame(skill)
+    if not (TradeSkillFrame and TradeSkillFrame:IsShown() and TradeSkillListScrollFrame) then
+      return false
+    end
+    if skill == GetTradeSkillSelectionIndex() then
+      return true
+    end
+    local offset = FauxScrollFrame_GetOffset(TradeSkillListScrollFrame)
+    return skill > offset and skill <= offset + (TRADE_SKILLS_DISPLAYED or 8)
+  end
+
   local skillInfo = GetTradeSkillInfo
   GetTradeSkillInfo = function(skill)
     local name, kind, available, expanded, altVerb = skillInfo(skill)
-    if kind and kind ~= "header" and next(state.counts) then
+    if kind and kind ~= "header" and next(state.counts) and shownInTradeSkillFrame(skill) then
       local reagents = GetTradeSkillNumReagents(skill) or 0
       local craftable
       for reagent = 1, reagents do

@@ -21,6 +21,7 @@ void SelectOutdoorLevel(Creature* creature, std::uint8_t& level);
 [[nodiscard]] float MeleeMultiplier(Unit const* attacker);
 [[nodiscard]] float SpellMultiplier(Unit const* attacker);
 [[nodiscard]] bool OwnsItem(std::uint32_t entry);
+[[nodiscard]] bool IsReputationItem(std::uint32_t entry);
 [[nodiscard]] std::optional<std::uint32_t> ItemPower(std::uint32_t entry, bool pvp);
 void NormalizeProperty(Item* item);
 }

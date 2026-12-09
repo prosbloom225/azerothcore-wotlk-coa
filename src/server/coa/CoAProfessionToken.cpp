@@ -6,6 +6,7 @@
 #include "CoAItemReplacement.h"
 #include "CoAProfessionRescale.h"
 #include "CoAProfessionToken.h"
+#include "CoAZoneScaling.h"
 #include "Chat.h"
 #include "Item.h"
 #include "LootMgr.h"
@@ -87,7 +88,7 @@ Rune const* FindRune(std::uint32_t entry)
     return nullptr;
 }
 
-std::uint32_t CraftedBase(std::uint32_t entry)
+std::uint32_t RuneBase(std::uint32_t entry)
 {
     if (auto const record = ItemScaling::RuneRecordOf(entry))
         return record->baseEntry;
@@ -96,12 +97,13 @@ std::uint32_t CraftedBase(std::uint32_t entry)
     return entry;
 }
 
-bool IsEligibleCraft(Item const* item)
+bool IsEligibleTarget(Item const* item)
 {
     if (!item)
         return false;
-    ItemTemplate const* base = sObjectMgr->GetItemTemplate(CraftedBase(item->GetEntry()));
-    return base && ProfessionRescale::OwnsItem(base->ItemId) && Gear(*base);
+    ItemTemplate const* base = sObjectMgr->GetItemTemplate(RuneBase(item->GetEntry()));
+    return base && (ProfessionRescale::OwnsItem(base->ItemId) || ZoneScaling::IsReputationItem(base->ItemId))
+        && Gear(*base);
 }
 
 SpellCastResult Apply(Player* player, Item* rune, Item* target)
@@ -110,7 +112,7 @@ SpellCastResult Apply(Player* player, Item* rune, Item* target)
         return SPELL_FAILED_BAD_TARGETS;
 
     Rune const* selected = FindRune(rune->GetEntry());
-    if (!selected || !IsEligibleCraft(target) || target->GetOwner() != player || target->IsInTrade())
+    if (!selected || !IsEligibleTarget(target) || target->GetOwner() != player || target->IsInTrade())
         return SPELL_FAILED_BAD_TARGETS;
 
     if (target->IsNotEmptyBag())
@@ -125,7 +127,7 @@ SpellCastResult Apply(Player* player, Item* rune, Item* target)
         return SPELL_FAILED_DONT_REPORT;
     }
 
-    std::uint32_t const entry = ItemScaling::AcquireRuneEntry(CraftedBase(target->GetEntry()), selected->TargetLevel,
+    std::uint32_t const entry = ItemScaling::AcquireRuneEntry(RuneBase(target->GetEntry()), selected->TargetLevel,
         target->GetTemplate()->Quality);
     ItemTemplate const* upgraded = entry ? sObjectMgr->GetItemTemplate(entry) : nullptr;
     if (!upgraded)

@@ -1,5 +1,6 @@
 /* Copyright (C) 2016+ AzerothCore, GNU AGPL v3. */
 #include "CoAZoneScaling.h"
+#include "AscensionItemScaling.h"
 #include "CoADungeonRescale.h"
 #include "CoAProfessionRescale.h"
 #include "CoAZoneScalingPolicy.h"
@@ -39,6 +40,7 @@ std::map<std::uint32_t, ZoneScaling::Definition> Zones;
 std::map<std::pair<std::uint32_t, std::uint32_t>, ZoneScaling::Budget> Budgets;
 std::map<std::uint32_t, std::pair<std::uint32_t, std::uint32_t>> Items;
 std::unordered_set<std::uint32_t> Maps;
+std::unordered_set<std::uint32_t> ReputationItems;
 std::map<std::pair<std::uint32_t, std::int32_t>, std::int32_t> Properties;
 
 bool OutdoorCombatant(Creature const* creature)
@@ -74,6 +76,7 @@ void ZoneScaling::Load()
     Zones.clear();
     Budgets.clear();
     Items.clear();
+    ReputationItems.clear();
     Maps.clear();
     Properties.clear();
     if (!WorldDatabase.Query("SHOW TABLES LIKE 'coa_zone_scaling'"))
@@ -128,6 +131,7 @@ void ZoneScaling::Load()
             do
             {
                 Field* row = result->Fetch();
+                ReputationItems.insert(row[0].Get<std::uint32_t>());
                 Items.insert_or_assign(row[0].Get<std::uint32_t>(),
                     std::make_pair(row[1].Get<std::uint32_t>(), row[2].Get<std::uint32_t>()));
             } while (result->NextRow());
@@ -263,6 +267,11 @@ float ZoneScaling::SpellMultiplier(Unit const* attacker)
     return 1.0f;
 }
 
+bool ZoneScaling::IsReputationItem(std::uint32_t entry)
+{
+    return ReputationItems.count(entry) != 0;
+}
+
 bool ZoneScaling::OwnsItem(std::uint32_t entry)
 {
     return Items.count(entry) != 0 || DungeonRescale::OwnsItem(entry) || ProfessionRescale::OwnsItem(entry);
@@ -274,6 +283,8 @@ std::optional<std::uint32_t> ZoneScaling::ItemPower(std::uint32_t entry, bool pv
         return power;
     if (auto const power = DungeonRescale::ItemPower(entry, pvp))
         return power;
+    if (auto const rune = ItemScaling::RuneRecordOf(entry); rune && ReputationItems.count(rune->baseEntry))
+        entry = rune->baseEntry;
     auto const item = Items.find(entry);
     return item == Items.end() ? std::nullopt :
         std::optional<std::uint32_t>(pvp ? item->second.second : item->second.first);

@@ -48,7 +48,9 @@ Clients with the hot-patch channel (`docs/coa/client-hot-patch.md`) also get, 5 
     every profession, shows everything. Materials no recipe uses appear only under **All**.
   - **Sort by** orders the list **Alphabetical** (the default) or by **Quantity**, largest first.
 - Trade skill counts that include storage: reagent counts show bags plus storage, and recipes storage can supply
-  are craftable.
+  are craftable. Only the recipes on screen and the selected one count storage in the list. The trade skill window
+  asks for every recipe on each refresh, and reading every recipe's reagents on a fresh item cache took minutes the
+  first time a profession opened.
 - Crafting from storage: Create, Create All and Enchant ask the server to prepare the craft when the bags are short
   and storage covers it, then continue the craft once the reagents arrive (within 5 seconds).
 

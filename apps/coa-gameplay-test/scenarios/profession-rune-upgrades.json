@@ -1,7 +1,7 @@
 {
   "schema": 1,
-  "name": "Profession runes replace crafted items with epics",
-  "contract": "A Molten Core rune used on a profession-crafted item replaces it with an epic copy at the rune's item level, as profession upgrade kits replace items. Worn Netherweave Bracers (21849) become an item level 68 epic with the Heroic rune (7800168): Stamina rises at once, PvE Power stays the crafted item's, a lower Normal rune (7800165) is refused and kept, and the Bolt of Netherweave Upgrade Kit (135291) is refused as a bad target and kept. The Mythic rune (7800172) then raises the epic to 72; destroying it restores Stamina and health exactly. The same kit does fit the crafted bracers (Refined tier 1156407, item level 96), and an Ascended rune (7800175) below that level is refused and kept. Worn Cogspinner Goggles (23758) with the of the Bandit suffix (-40) keep the suffix, raise its factor and Stamina at once, and the factor and Stamina equal the values recalculated at the next login. Bracers upgraded in the bags stay an item level 68 epic after a relog. All checks are deterministic.",
+  "name": "Profession runes raise crafted items and keep their quality",
+  "contract": "A Molten Core rune used on a profession-crafted item replaces it with a copy at the rune's item level that keeps the crafted item's quality, as profession upgrade kits replace items. Worn Netherweave Bracers (21849) become item level 68 uncommon bracers with the Heroic rune (7800168): Stamina rises at once, PvE Power stays the crafted item's, a lower Normal rune (7800165) is refused and kept, and the Bolt of Netherweave Upgrade Kit (135291) is refused as a bad target and kept. The Mythic rune (7800172) then raises them to 72; destroying it restores Stamina and health exactly. The same kit does fit the crafted bracers (Refined tier 1156407, item level 96), and an Ascended rune (7800175) below that level is refused and kept. Worn Cogspinner Goggles (23758) with the of the Bandit suffix (-40) stay rare, keep the suffix, raise its factor and Stamina at once, and the factor and Stamina equal the values recalculated at the next login. Bracers upgraded in the bags stay item level 68 uncommon bracers after a relog. All checks are deterministic.",
   "players": [
     {
       "id": "worn",
@@ -165,8 +165,8 @@
       "actor": "worn",
       "metric": "carried_item_quality",
       "item": 21849,
-      "equals": 4,
-      "label": "The new bracers are epic"
+      "equals": 2,
+      "label": "The new bracers stay uncommon"
     },
     {
       "action": "assert",
@@ -217,7 +217,7 @@
       "item": 135291,
       "spell": 94726,
       "target_item": 21849,
-      "label": "Netherweave kit on the rune-made epic bracers"
+      "label": "Netherweave kit on the rune-made bracers"
     },
     {
       "action": "assert",
@@ -226,7 +226,7 @@
       "spell": 94726,
       "equals": 12,
       "within_ms": 2000,
-      "label": "The kit refuses a rune-made epic as a bad target"
+      "label": "The kit refuses rune-made bracers as a bad target"
     },
     {
       "action": "assert",
@@ -270,8 +270,8 @@
       "actor": "worn",
       "metric": "carried_item_quality",
       "item": 21849,
-      "equals": 4,
-      "label": "The item level 72 bracers are epic"
+      "equals": 2,
+      "label": "The item level 72 bracers stay uncommon"
     },
     {
       "action": "destroy_item",
@@ -487,8 +487,8 @@
       "actor": "suffix",
       "metric": "carried_item_quality",
       "item": 23758,
-      "equals": 4,
-      "label": "The new goggles are epic"
+      "equals": 3,
+      "label": "The new goggles stay rare"
     },
     {
       "action": "assert",
@@ -497,7 +497,7 @@
       "item": 23758,
       "relative_to": "suffix_base_factor",
       "min": 1,
-      "label": "The suffix factor rises to the epic rune level"
+      "label": "The suffix factor rises to the rune level"
     },
     {
       "action": "assert",
@@ -653,8 +653,8 @@
       "actor": "bagged",
       "metric": "carried_item_random_property",
       "item": 21849,
-      "equals": 8375,
-      "label": "The rune raises of the Wildfire to its +7/+4/+4 tier"
+      "equals": 8175,
+      "label": "An uncommon rune copy keeps of the Wildfire at +3/+2/+2, the closest tier at 68"
     },
     {
       "action": "relog",
@@ -674,16 +674,16 @@
       "actor": "bagged",
       "metric": "carried_item_quality",
       "item": 21849,
-      "equals": 4,
-      "label": "The upgraded bracers stay epic"
+      "equals": 2,
+      "label": "The upgraded bracers stay uncommon"
     },
     {
       "action": "assert",
       "actor": "bagged",
       "metric": "carried_item_random_property",
       "item": 21849,
-      "equals": 8375,
-      "label": "The raised Wildfire tier survives a relog"
+      "equals": 8175,
+      "label": "The Wildfire tier survives a relog"
     }
   ]
 }

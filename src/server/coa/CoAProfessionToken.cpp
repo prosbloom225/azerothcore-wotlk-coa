@@ -9,18 +9,24 @@
 #include "CoAProfessionToken.h"
 #include "Chat.h"
 #include "Item.h"
+#include "ItemEnchantmentMgr.h"
 #include "LootMgr.h"
 #include "Map.h"
 #include "ItemScript.h"
 #include "ObjectMgr.h"
 #include "Player.h"
+#include "PlayerScript.h"
 #include "ScriptMgr.h"
 #include "Spell.h"
 #include "SpellMgr.h"
+#include "StringFormat.h"
+#include "WorldPacket.h"
 #include "WorldSession.h"
 #include <array>
+#include <charconv>
 #include <cstdint>
 #include <string>
+#include <string_view>
 
 namespace ProfessionToken
 {
@@ -132,13 +138,27 @@ void AppendRuneLine(std::uint32_t entry, std::string& description)
     description += description.size() > TagEnd(description) ? "\n" + line : line;
 }
 
+namespace
+{
+bool CanTarget(Player const* player, Item const* rune, Item const* target)
+{
+    return player && rune && target && rune != target && target->GetOwner() == player && !target->IsInTrade()
+        && IsEligibleCraft(target);
+}
+
+bool RaisesLevel(ItemTemplate const& target, Rune const& rune)
+{
+    return target.ItemLevel < rune.TargetLevel;
+}
+}
+
 SpellCastResult Apply(Player* player, Item* rune, Item* target)
 {
-    if (!player || !rune || !target || rune == target)
+    if (!CanTarget(player, rune, target))
         return SPELL_FAILED_BAD_TARGETS;
 
     Rune const* selected = FindRune(rune->GetEntry());
-    if (!selected || !IsEligibleCraft(target) || target->GetOwner() != player || target->IsInTrade())
+    if (!selected)
         return SPELL_FAILED_BAD_TARGETS;
 
     if (target->IsNotEmptyBag())
@@ -147,7 +167,7 @@ SpellCastResult Apply(Player* player, Item* rune, Item* target)
         return SPELL_FAILED_DONT_REPORT;
     }
 
-    if (target->GetTemplate()->ItemLevel >= selected->TargetLevel)
+    if (!RaisesLevel(*target->GetTemplate(), *selected))
     {
         Message(player, "The rune is spent only when it raises an item's level.");
         return SPELL_FAILED_DONT_REPORT;
@@ -195,6 +215,110 @@ public:
     }
 };
 
+namespace ProfessionToken
+{
+namespace
+{
+constexpr std::string_view PreviewPrefix = "CoARunePreview\t";
+
+template<typename T>
+bool ReadPreviewField(std::string_view& request, T& value)
+{
+    std::size_t const separator = request.find(' ');
+    std::string_view const field = request.substr(0, separator);
+    auto const result = std::from_chars(field.data(), field.data() + field.size(), value);
+    request.remove_prefix(separator == std::string_view::npos ? request.size() : separator + 1);
+    return result.ec == std::errc{} && result.ptr == field.data() + field.size();
+}
+
+Item* GetPreviewItem(Player* player, int32 bag, uint32 slot)
+{
+    if (!slot || slot > UINT8_MAX)
+        return nullptr;
+
+    if (bag == -2 && (slot <= EQUIPMENT_SLOT_END || (slot > BANK_SLOT_ITEM_START && slot <= BANK_SLOT_ITEM_END)))
+        return player->GetItemByPos(INVENTORY_SLOT_BAG_0, uint8(slot - 1));
+    if (bag == -1 && slot <= BANK_SLOT_ITEM_END - BANK_SLOT_ITEM_START)
+        return player->GetItemByPos(INVENTORY_SLOT_BAG_0, uint8(BANK_SLOT_ITEM_START + slot - 1));
+    if (bag == 0 && slot <= INVENTORY_SLOT_ITEM_END - INVENTORY_SLOT_ITEM_START)
+        return player->GetItemByPos(INVENTORY_SLOT_BAG_0, uint8(INVENTORY_SLOT_ITEM_START + slot - 1));
+    if (bag >= 1 && bag <= INVENTORY_SLOT_BAG_END - INVENTORY_SLOT_BAG_START)
+        return player->GetItemByPos(uint8(INVENTORY_SLOT_BAG_START + bag - 1), uint8(slot - 1));
+    if (bag >= 5 && bag < 5 + BANK_SLOT_BAG_END - BANK_SLOT_BAG_START)
+        return player->GetItemByPos(uint8(BANK_SLOT_BAG_START + bag - 5), uint8(slot - 1));
+    return nullptr;
+}
+
+void SendPreview(Player* player, std::string_view request)
+{
+    uint32 sequence;
+    int32 runeBag;
+    uint32 runeSlot;
+    uint32 runeEntry;
+    int32 targetBag;
+    uint32 targetSlot;
+    uint32 targetEntry;
+    if (!ReadPreviewField(request, sequence) || !ReadPreviewField(request, runeBag)
+        || !ReadPreviewField(request, runeSlot) || !ReadPreviewField(request, runeEntry)
+        || !ReadPreviewField(request, targetBag) || !ReadPreviewField(request, targetSlot)
+        || request.find(' ') != std::string_view::npos || !ReadPreviewField(request, targetEntry))
+        return;
+
+    if (runeBag < 0 || runeBag > 4)
+        return;
+    Item* rune = GetPreviewItem(player, runeBag, runeSlot);
+    Item const* target = GetPreviewItem(player, targetBag, targetSlot);
+    Rune const* selected = rune && rune->GetEntry() == runeEntry ? FindRune(runeEntry) : nullptr;
+    if (!selected || !target || target->GetEntry() != targetEntry || rune->IsInTrade()
+        || !CanTarget(player, rune, target) || target->IsNotEmptyBag() || player->CanUseItem(rune) != EQUIP_ERR_OK)
+        return;
+
+    ItemTemplate const& current = *target->GetTemplate();
+    if (!RaisesLevel(current, *selected))
+        return;
+
+    uint32 const baseEntry = CraftedBase(current.ItemId);
+    ItemTemplate const* base = sObjectMgr->GetItemTemplate(baseEntry);
+    if (!base || base->ItemLevel >= selected->TargetLevel)
+        return;
+
+    uint32 const entry = ItemScaling::AcquireRuneEntry(baseEntry, selected->TargetLevel, current.Quality);
+    ItemTemplate const* upgraded = entry ? sObjectMgr->GetItemTemplate(entry) : nullptr;
+    if (!upgraded || CheckEquipped(player, target, *upgraded) != SPELL_CAST_OK)
+        return;
+
+    int32 const property = ItemScaling::RescaledRandomProperty(target->GetItemRandomPropertyId(), current, *upgraded);
+    uint32 const suffixFactor = property < 0 ? GenerateEnchSuffixFactor(entry, true) : 0;
+    std::string const reply = Acore::StringFormat("{}PREVIEW {} {} {} {} {}", PreviewPrefix, sequence,
+        entry, property, suffixFactor, upgraded->ItemLevel);
+    player->GetSession()->SendItemQuerySingleResponse(entry);
+    WorldPacket response;
+    ChatHandler::BuildChatPacket(response, CHAT_MSG_WHISPER, LANG_ADDON, player, player, reply);
+    player->SendDirectMessage(&response);
+}
+}
+}
+
+class CoAProfessionRunePreview final : public PlayerScript
+{
+public:
+    CoAProfessionRunePreview() : PlayerScript("coa_profession_rune_preview", { PLAYERHOOK_CAN_PLAYER_USE_PRIVATE_CHAT })
+    {
+    }
+
+    bool OnPlayerCanUseChat(Player* player, uint32 type, uint32 language, std::string& message,
+        Player* receiver) override
+    {
+        if (receiver != player || type != CHAT_MSG_WHISPER || language != LANG_ADDON
+            || !message.starts_with(ProfessionToken::PreviewPrefix))
+            return true;
+
+        if (player->IsInWorld())
+            ProfessionToken::SendPreview(player, std::string_view(message).substr(ProfessionToken::PreviewPrefix.size()));
+        return false;
+    }
+};
+
 class CoAProfessionRuneLoot final : public MiscScript
 {
 public:
@@ -223,4 +347,5 @@ void AddSC_CoAProfessionToken()
         Ascension::ClientItemPatches::Instance().Register(rune.Entry);
     new item_coa_profession_rune();
     new CoAProfessionRuneLoot();
+    new CoAProfessionRunePreview();
 }

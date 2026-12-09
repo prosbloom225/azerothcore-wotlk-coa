@@ -394,6 +394,7 @@
     "src/server/coa/CoAProfessionRescale.cpp",
     "src/server/coa/CoAProfessionRescale.h",
     "src/server/coa/CoAProfessionRescaleData.h",
+    "src/server/coa/CoAProfessionRescaleEnchantmentValue.h",
     "src/server/coa/CoAProfessionRescaleRemainingData.h",
     "src/server/coa/CoAProfessionRescaleWrathData.h",
     "src/server/coa/CoAProfessionToken.cpp",

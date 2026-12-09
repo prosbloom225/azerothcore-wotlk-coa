@@ -1,0 +1,211 @@
+{
+  "schema": 1,
+  "name": "Reputation gear sits on the 62-64 ladder and takes raid runes",
+  "contract": "TBC and Wrath reputation equipment sits on a 62/63/64 item level ladder at RequiredLevel 60, below the first raid rune. Medallion of the Lightbearer (29123, epic, The Aldor) is item level 64 with RequiredLevel 60 and carries PvE Power; the Molten Core Normal rune (7800165) is consumed and makes an item level 65 copy that stays epic and keeps the medallion's PvE Power. A vanilla reputation item (21196, item level 60) is refused by the Heroic rune (7800168), which is kept. A level 60 character applies Arcanum of Torment (44149, RequiredLevel lowered from 80 to 60) to a worn helm, the arcanum is consumed after its 4 second cast and its enchantment adds at least 50 attack power at once. All checks are deterministic.",
+  "players": [
+    {
+      "id": "runner",
+      "race": 1,
+      "class": 1,
+      "level": 60
+    },
+    {
+      "id": "arcanist",
+      "race": 1,
+      "class": 1,
+      "level": 60
+    }
+  ],
+  "location": {
+    "map": 0,
+    "x": -9617.06,
+    "y": -288.949,
+    "z": 57.3053,
+    "o": 0
+  },
+  "timeout_ms": 90000,
+  "steps": [
+    {
+      "action": "wait",
+      "ms": 3000
+    },
+    {
+      "action": "add_item",
+      "actor": "runner",
+      "item": 29123
+    },
+    {
+      "action": "assert",
+      "actor": "runner",
+      "metric": "carried_item_level",
+      "item": 29123,
+      "equals": 64,
+      "label": "The epic reputation medallion sits on the item level 64 rung"
+    },
+    {
+      "action": "assert",
+      "actor": "runner",
+      "metric": "carried_item_required_level",
+      "item": 29123,
+      "equals": 60,
+      "label": "The medallion requires level 60"
+    },
+    {
+      "action": "assert",
+      "actor": "runner",
+      "metric": "carried_item_pve_power",
+      "item": 29123,
+      "min": 1,
+      "label": "The medallion carries PvE Power"
+    },
+    {
+      "action": "snapshot",
+      "actor": "runner",
+      "metric": "carried_item_pve_power",
+      "save_as": "medallion_power",
+      "item": 29123
+    },
+    {
+      "action": "add_item",
+      "actor": "runner",
+      "item": 7800165
+    },
+    {
+      "action": "add_item",
+      "actor": "runner",
+      "item": 21196
+    },
+    {
+      "action": "add_item",
+      "actor": "runner",
+      "item": 7800168
+    },
+    {
+      "action": "wait",
+      "ms": 1500
+    },
+    {
+      "action": "use_item",
+      "actor": "runner",
+      "item": 7800165,
+      "spell": 9978111,
+      "target_item": 29123,
+      "label": "Normal Molten Core rune on the reputation medallion"
+    },
+    {
+      "action": "assert",
+      "actor": "runner",
+      "metric": "item_count",
+      "item": 7800165,
+      "equals": 0,
+      "within_ms": 3000,
+      "label": "The Normal rune is consumed"
+    },
+    {
+      "action": "assert",
+      "actor": "runner",
+      "metric": "carried_item_level",
+      "item": 29123,
+      "equals": 65,
+      "label": "The medallion rises to item level 65"
+    },
+    {
+      "action": "assert",
+      "actor": "runner",
+      "metric": "carried_item_quality",
+      "item": 29123,
+      "equals": 4,
+      "label": "The upgraded medallion stays epic"
+    },
+    {
+      "action": "assert",
+      "actor": "runner",
+      "metric": "carried_item_pve_power",
+      "item": 29123,
+      "relative_to": "medallion_power",
+      "equals": 0,
+      "label": "The upgraded medallion keeps its PvE Power"
+    },
+    {
+      "action": "wait",
+      "ms": 1500
+    },
+    {
+      "action": "use_item",
+      "actor": "runner",
+      "item": 7800168,
+      "spell": 9978111,
+      "target_item": 21196,
+      "label": "Heroic rune on a vanilla reputation item"
+    },
+    {
+      "action": "assert",
+      "actor": "runner",
+      "metric": "item_count",
+      "item": 7800168,
+      "equals": 1,
+      "within_ms": 2000,
+      "label": "The rune refuses vanilla reputation gear and is kept"
+    },
+    {
+      "action": "assert",
+      "actor": "runner",
+      "metric": "carried_item_level",
+      "item": 21196,
+      "equals": 60,
+      "label": "The vanilla reputation item is unchanged"
+    },
+    {
+      "action": "add_item",
+      "actor": "arcanist",
+      "item": 18568
+    },
+    {
+      "action": "equip",
+      "actor": "arcanist",
+      "item": 18568,
+      "slot": 0
+    },
+    {
+      "action": "snapshot",
+      "actor": "arcanist",
+      "metric": "attack_power",
+      "save_as": "helm_attack_power"
+    },
+    {
+      "action": "add_item",
+      "actor": "arcanist",
+      "item": 44149
+    },
+    {
+      "action": "wait",
+      "ms": 1500
+    },
+    {
+      "action": "use_item",
+      "actor": "arcanist",
+      "item": 44149,
+      "spell": 59954,
+      "target_item": 18568,
+      "label": "Arcanum of Torment on the worn helm"
+    },
+    {
+      "action": "assert",
+      "actor": "arcanist",
+      "metric": "item_count",
+      "item": 44149,
+      "equals": 0,
+      "within_ms": 8000,
+      "label": "The arcanum is consumed"
+    },
+    {
+      "action": "assert",
+      "actor": "arcanist",
+      "metric": "attack_power",
+      "relative_to": "helm_attack_power",
+      "min": 50,
+      "within_ms": 3000,
+      "label": "The arcanum's enchantment is active at level 60"
+    }
+  ]
+}

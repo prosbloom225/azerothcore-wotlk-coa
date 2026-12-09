@@ -7,6 +7,7 @@
 #include "CoAItemReplacement.h"
 #include "CoAProfessionRescale.h"
 #include "CoAProfessionToken.h"
+#include "CoAZoneScaling.h"
 #include "Chat.h"
 #include "Item.h"
 #include "ItemEnchantmentMgr.h"
@@ -122,7 +123,8 @@ std::uint32_t CraftedBase(std::uint32_t entry)
 bool IsEligibleEntry(std::uint32_t entry)
 {
     ItemTemplate const* base = sObjectMgr->GetItemTemplate(CraftedBase(entry));
-    return base && ProfessionRescale::OwnsItem(base->ItemId) && Gear(*base);
+    return base && (ProfessionRescale::OwnsItem(base->ItemId) || ZoneScaling::IsReputationItem(base->ItemId))
+        && Gear(*base);
 }
 
 bool IsEligibleCraft(Item const* item)

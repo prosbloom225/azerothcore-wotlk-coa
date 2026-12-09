@@ -106,6 +106,11 @@ namespace ProfessionRescale
 bool OwnsItem(uint32 entry) { return entry == 21849 || entry == 23758; }
 }
 
+namespace ZoneScaling
+{
+bool IsReputationItem(uint32 entry) { return entry == 29123 || entry == 44180; }
+}
+
 namespace ItemScaling
 {
 struct RuneRecord
@@ -193,6 +198,9 @@ constexpr uint32 Unbudgeted = 30000;
 constexpr uint32 Tabard = 30001;
 constexpr uint32 KitTierHigh = 25000;
 constexpr uint32 KitTierLow = 25001;
+constexpr uint32 RepRare = 29123;
+constexpr uint32 RepEpic = 44180;
+constexpr uint32 VanillaRep = 21196;
 
 void Reset()
 {
@@ -203,6 +211,9 @@ void Reset()
     objectMgr.templates[Tabard] = { Tabard, ITEM_CLASS_ARMOR, INVTYPE_TABARD, 60 };
     objectMgr.templates[KitTierHigh] = { KitTierHigh, ITEM_CLASS_ARMOR, INVTYPE_WRISTS, 96 };
     objectMgr.templates[KitTierLow] = { KitTierLow, ITEM_CLASS_ARMOR, INVTYPE_WRISTS, 70, ITEM_QUALITY_RARE };
+    objectMgr.templates[RepRare] = { RepRare, ITEM_CLASS_ARMOR, INVTYPE_WRISTS, 63, ITEM_QUALITY_RARE };
+    objectMgr.templates[RepEpic] = { RepEpic, ITEM_CLASS_ARMOR, INVTYPE_HEAD, 64, ITEM_QUALITY_EPIC };
+    objectMgr.templates[VanillaRep] = { VanillaRep, ITEM_CLASS_ARMOR, INVTYPE_HEAD, 60, ITEM_QUALITY_EPIC };
     for (uint32 rune : { Normal, Heroic, Mythic, Ascended })
         objectMgr.templates[rune] = { rune, ITEM_CLASS_CONSUMABLE, INVTYPE_NON_EQUIP, 60 };
     ItemScaling::records.clear();
@@ -368,6 +379,29 @@ void KeepsRuneWhenReplacementFails()
     assert(use.target.entry == Bracers);
 }
 
+void UpgradesReputationItemKeepingQuality()
+{
+    Reset();
+    Case first(Normal, RepEpic);
+    assert(first.Use() == SPELL_CAST_OK);
+    assert(ItemScaling::acquired.back() == std::make_tuple(RepEpic, 65u, uint32(ITEM_QUALITY_EPIC)));
+
+    Case higher(Mythic, first.target.entry);
+    assert(higher.Use() == SPELL_CAST_OK);
+    assert(ItemScaling::acquired.back() == std::make_tuple(RepEpic, 72u, uint32(ITEM_QUALITY_EPIC)));
+
+    Case rare(Heroic, RepRare);
+    assert(rare.Use() == SPELL_CAST_OK);
+    assert(ItemScaling::acquired.back() == std::make_tuple(RepRare, 68u, uint32(ITEM_QUALITY_RARE)));
+}
+
+void RefusesVanillaReputationItem()
+{
+    Reset();
+    Case(Heroic, VanillaRep).AssertRefused(SPELL_FAILED_BAD_TARGETS);
+    assert(ItemScaling::acquired.empty());
+}
+
 void FindsEveryRaidRune()
 {
     assert(ProfessionToken::FindRune(Normal)->TargetLevel == 65);
@@ -444,6 +478,8 @@ int main()
     EquippedTargetsFollowKitRules();
     KeepsRuneWhenNoEntryCanBeMade();
     KeepsRuneWhenReplacementFails();
+    UpgradesReputationItemKeepingQuality();
+    RefusesVanillaReputationItem();
     FindsEveryRaidRune();
     LootsTheRuneOfTheInstanceDifficulty();
     DescribesRuneTargetsInItemQueries();

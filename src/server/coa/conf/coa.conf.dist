@@ -18,8 +18,9 @@ CoA.RotationAssist.Enable = 1
 CoA.Crafting.MaxUpgradeSteps = 2
 
 # Account-wide material storage. Players deposit materials with .materials deposit (or the /materials window
-# sent to hot-patch clients); spell reagent costs the bags cannot cover are paid from the account's storage.
-# Only spell reagents draw from storage: vendors, quests and NPC scripts still need the items in the bags.
+# sent to hot-patch clients). A craft started from the trade skill window first moves the reagents its bags lack
+# from storage into the bags (.materials prepare without that window). Vendors, quests and NPC scripts still need
+# the items in the bags.
 # Subclasses lists the Trade Goods (class 7) subclasses accepted; 12 is Enchanting. Stackable, non-binding,
 # non-expiring items only. Applies on startup and config reload.
 CoA.MaterialStorage.Enable = 1

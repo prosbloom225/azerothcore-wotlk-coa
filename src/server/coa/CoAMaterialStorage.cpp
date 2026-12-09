@@ -4,7 +4,6 @@
 #include "Chat.h"
 #include "ChatCommand.h"
 #include "CoAMaterialStoragePolicy.h"
-#include "CoASpellReagentSource.h"
 #include "CommandScript.h"
 #include "Config.h"
 #include "DatabaseEnv.h"
@@ -13,6 +12,8 @@
 #include "ObjectMgr.h"
 #include "Player.h"
 #include "PlayerScript.h"
+#include "SpellInfo.h"
+#include "SpellMgr.h"
 #include "StringFormat.h"
 #include "WorldPacket.h"
 #include "WorldScript.h"
@@ -38,6 +39,7 @@ constexpr char LuaToken[] = "COA_MATERIAL_STORAGE";
 constexpr uint32 LuaRequirementType = 28;
 constexpr uint32 LuaRequirementRow = 16268;
 constexpr Milliseconds LoginLuaDelay = 5s;
+constexpr uint32 MaxPrepareTimes = 100;
 
 struct AccountStore
 {
@@ -50,6 +52,15 @@ std::shared_mutex SubclassLock;
 std::vector<uint32> Subclasses{EnchantingSubclass};
 std::mutex StoreLock;
 std::unordered_map<uint32, AccountStore> Stores;
+
+struct PreparedReagent
+{
+    uint32 BagsBefore = 0;
+    uint32 Moved = 0;
+};
+
+std::mutex PreparedLock;
+std::unordered_map<ObjectGuid::LowType, std::map<uint32, PreparedReagent>> Prepared;
 
 bool IsStorableTemplate(ItemTemplate const* proto)
 {
@@ -201,43 +212,6 @@ std::string ItemLink(ItemTemplate const* proto)
         proto->ItemId, proto->Name1);
 }
 
-bool Covers(Player* player, uint32 itemId, uint32 inBags, uint32 needed)
-{
-    if (!UsesStore(player) || !IsStorableTemplate(sObjectMgr->GetItemTemplate(itemId)))
-        return false;
-    return SplitReagent(inBags, Stored(AccountOf(player), itemId), needed).Enough;
-}
-
-uint32 Take(Player* player, uint32 itemId, uint32 inBags, uint32 needed)
-{
-    if (!UsesStore(player) || !IsStorableTemplate(sObjectMgr->GetItemTemplate(itemId)))
-        return needed;
-
-    uint32 const account = AccountOf(player);
-    uint32 fromStore = 0;
-    uint32 remaining = 0;
-    {
-        std::lock_guard<std::mutex> guard(StoreLock);
-        auto store = Stores.find(account);
-        if (store == Stores.end())
-            return needed;
-        auto entry = store->second.Items.find(itemId);
-        if (entry == store->second.Items.end())
-            return needed;
-        fromStore = SplitReagent(inBags, entry->second, needed).FromStore;
-        entry->second -= fromStore;
-        remaining = entry->second;
-        if (!remaining)
-            store->second.Items.erase(entry);
-    }
-    if (fromStore)
-    {
-        CharacterDatabase.Execute(RowSql(account, itemId, remaining));
-        PushContents(player);
-    }
-    return needed - fromStore;
-}
-
 void CommitWithInventory(Player* player, std::vector<std::pair<uint32, uint32>> const& rows)
 {
     CharacterDatabaseTransaction trans = CharacterDatabase.BeginTransaction();
@@ -294,6 +268,35 @@ void Deposit(Player* player, ChatHandler* handler)
     PushContents(player);
 }
 
+uint32 MoveToBags(Player* player, ItemTemplate const* proto, uint32 requested)
+{
+    uint32 const account = AccountOf(player);
+    uint32 want = std::min(requested, Stored(account, proto->ItemId));
+    if (!want)
+        return 0;
+
+    ItemPosCountVec dest;
+    uint32 noSpace = 0;
+    if (player->CanStoreNewItem(NULL_BAG, NULL_SLOT, dest, proto->ItemId, want, &noSpace) != EQUIP_ERR_OK)
+    {
+        want = want > noSpace ? want - noSpace : 0;
+        dest.clear();
+        if (!want || player->CanStoreNewItem(NULL_BAG, NULL_SLOT, dest, proto->ItemId, want) != EQUIP_ERR_OK)
+        {
+            player->SendEquipError(EQUIP_ERR_INVENTORY_FULL, nullptr, nullptr, proto->ItemId);
+            return 0;
+        }
+    }
+
+    uint32 left = 0;
+    if (!TryTake(account, proto->ItemId, want, left))
+        return 0;
+    if (Item* item = player->StoreNewItem(dest, proto->ItemId, true))
+        player->SendNewItem(item, want, true, false);
+    CommitWithInventory(player, {{proto->ItemId, left}});
+    return want;
+}
+
 void Withdraw(Player* player, ChatHandler* handler, ItemTemplate const* proto, uint32 requested)
 {
     if (!IsStorableTemplate(proto))
@@ -301,41 +304,80 @@ void Withdraw(Player* player, ChatHandler* handler, ItemTemplate const* proto, u
         handler->SendSysMessage("Material storage does not hold that item.");
         return;
     }
-    uint32 const account = AccountOf(player);
-    uint32 const stored = Stored(account, proto->ItemId);
-    if (!stored)
+    if (!Stored(AccountOf(player), proto->ItemId))
     {
         handler->PSendSysMessage("You have no {} in material storage.", ItemLink(proto));
         return;
     }
-
-    uint32 want = std::min(requested ? requested : proto->GetMaxStackSize(), stored);
-    ItemPosCountVec dest;
-    uint32 noSpace = 0;
-    InventoryResult result = player->CanStoreNewItem(NULL_BAG, NULL_SLOT, dest, proto->ItemId, want, &noSpace);
-    if (result != EQUIP_ERR_OK)
-    {
-        want = want > noSpace ? want - noSpace : 0;
-        dest.clear();
-        if (!want || player->CanStoreNewItem(NULL_BAG, NULL_SLOT, dest, proto->ItemId, want) != EQUIP_ERR_OK)
-        {
-            player->SendEquipError(EQUIP_ERR_INVENTORY_FULL, nullptr, nullptr, proto->ItemId);
-            return;
-        }
-    }
-
-    uint32 left = 0;
-    if (!TryTake(account, proto->ItemId, want, left))
-    {
-        handler->SendSysMessage("Material storage changed; try again.");
-        PushContents(player);
-        return;
-    }
-    if (Item* item = player->StoreNewItem(dest, proto->ItemId, true))
-        player->SendNewItem(item, want, true, false);
-    CommitWithInventory(player, {{proto->ItemId, left}});
-    handler->PSendSysMessage("Withdrew {} x{} from material storage ({} left).", ItemLink(proto), want, left);
+    if (uint32 const moved = MoveToBags(player, proto, requested ? requested : proto->GetMaxStackSize()))
+        handler->PSendSysMessage("Withdrew {} x{} from material storage ({} left).", ItemLink(proto), moved,
+            Stored(AccountOf(player), proto->ItemId));
     PushContents(player);
+}
+
+uint32 Prepare(Player* player, uint32 spellId, uint32 times)
+{
+    SpellInfo const* spell = sSpellMgr->GetSpellInfo(spellId);
+    if (!spell || !player->HasSpell(spellId))
+        return 0;
+    times = std::clamp(times, 1u, MaxPrepareTimes);
+    uint32 moved = 0;
+    for (uint32 i = 0; i < MAX_SPELL_REAGENTS; ++i)
+    {
+        if (spell->Reagent[i] <= 0 || !spell->ReagentCount[i])
+            continue;
+        ItemTemplate const* proto = sObjectMgr->GetItemTemplate(uint32(spell->Reagent[i]));
+        if (!IsStorableTemplate(proto))
+            continue;
+        uint32 const inBags = player->GetItemCount(proto->ItemId);
+        uint32 const fromStore = SplitReagent(inBags, Stored(AccountOf(player), proto->ItemId),
+            spell->ReagentCount[i] * times).FromStore;
+        uint32 const movedNow = fromStore ? MoveToBags(player, proto, fromStore) : 0;
+        if (!movedNow)
+            continue;
+        moved += movedNow;
+        std::lock_guard<std::mutex> guard(PreparedLock);
+        PreparedReagent& record = Prepared[player->GetGUID().GetCounter()][proto->ItemId];
+        if (!record.Moved)
+            record.BagsBefore = inBags;
+        record.Moved += movedNow;
+    }
+    if (moved)
+        PushContents(player);
+    return moved;
+}
+
+uint32 Settle(Player* player)
+{
+    std::map<uint32, PreparedReagent> records;
+    {
+        std::lock_guard<std::mutex> guard(PreparedLock);
+        auto it = Prepared.find(player->GetGUID().GetCounter());
+        if (it == Prepared.end())
+            return 0;
+        records = std::move(it->second);
+        Prepared.erase(it);
+    }
+
+    uint32 const account = AccountOf(player);
+    std::vector<std::pair<uint32, uint32>> rows;
+    uint32 returned = 0;
+    for (auto const& [item, record] : records)
+    {
+        uint32 const inBags = player->GetItemCount(item);
+        uint32 const unused = std::min(record.Moved, inBags > record.BagsBefore ? inBags - record.BagsBefore : 0);
+        if (!unused)
+            continue;
+        player->DestroyItemCount(item, unused, true);
+        rows.emplace_back(item, Adjust(account, item, unused));
+        returned += unused;
+    }
+    if (!rows.empty())
+    {
+        CommitWithInventory(player, rows);
+        PushContents(player);
+    }
+    return returned;
 }
 
 void List(Player* player, ChatHandler* handler)
@@ -415,6 +457,36 @@ if not CoAMaterialStorage then
       end
     end
     return name, kind, available, expanded, altVerb
+  end
+
+  local pending
+  local function shortfall(index, times)
+    local short, covered = false, true
+    for reagent = 1, GetTradeSkillNumReagents(index) or 0 do
+      local _, _, count, have = reagentInfo(index, reagent)
+      local need = (count or 0) * times
+      if (have or 0) < need then
+        short = true
+        local itemId = linkId(GetTradeSkillReagentItemLink(index, reagent))
+        if not itemId or (have or 0) + state.Stored(itemId) < need then
+          covered = false
+        end
+      end
+    end
+    return short, covered
+  end
+
+  local doTradeSkill = DoTradeSkill
+  DoTradeSkill = function(index, repeatCount)
+    local times = math.max(tonumber(repeatCount) or 1, 1)
+    local link = GetTradeSkillRecipeLink(index)
+    local spellId = link and tonumber(link:match("enchant:(%d+)"))
+    local short, covered = shortfall(index, times)
+    if not spellId or not short or not covered then
+      return doTradeSkill(index, repeatCount)
+    end
+    pending = { index = index, repeatCount = repeatCount, times = times, spellId = spellId, at = GetTime() }
+    send("PREPARE " .. spellId .. " " .. times)
   end
 
   local frame = CreateFrame("Frame", "CoAMaterialStorageFrame", UIParent)
@@ -564,9 +636,40 @@ if not CoAMaterialStorage then
       if TradeSkillFrame and TradeSkillFrame:IsShown() and TradeSkillFrame_Update then
         TradeSkillFrame_Update()
       end
+    elseif message:sub(1, 6) == "READY " then
+      if pending and tonumber(message:sub(7)) == pending.spellId then
+        pending.ready = true
+      end
     elseif state.incoming and message:sub(1, 2) == "I " then
       for itemId, count in message:sub(3):gmatch("(%d+):(%d+)") do
         state.incoming[tonumber(itemId)] = tonumber(count)
+      end
+    end
+  end)
+  local watching
+  events:SetScript("OnUpdate", function()
+    local now = GetTime()
+    local p = pending
+    if p then
+      if p.ready and not shortfall(p.index, p.times) then
+        pending = nil
+        watching = { idle = nil }
+        doTradeSkill(p.index, p.repeatCount)
+      elseif now - p.at > 5 then
+        pending = nil
+        send("SETTLE")
+        UIErrorsFrame:AddMessage("Material storage could not move the reagents into your bags.", 1, 0.1, 0.1)
+      end
+      return
+    end
+    if watching then
+      if SpellIsTargeting() or UnitCastingInfo("player") then
+        watching.idle = nil
+      elseif not watching.idle then
+        watching.idle = now
+      elseif now - watching.idle > 1.5 then
+        watching = nil
+        send("SETTLE")
       end
     end
   end)
@@ -582,6 +685,19 @@ void HandleAddonRequest(Player* player, std::string_view request)
         PushContents(player);
     else if (request == "DEPOSIT")
         Deposit(player, &handler);
+    else if (request.substr(0, 8) == "PREPARE ")
+    {
+        std::string const args(request.substr(8));
+        uint32 spellId = 0;
+        uint32 times = 1;
+        if (std::sscanf(args.c_str(), "%u %u", &spellId, &times) >= 1)
+        {
+            Prepare(player, spellId, times);
+            SendAddon(player, Acore::StringFormat("READY {}", spellId));
+        }
+    }
+    else if (request == "SETTLE")
+        Settle(player);
     else if (request.substr(0, 9) == "WITHDRAW ")
     {
         std::string const args(request.substr(9));
@@ -640,6 +756,12 @@ public:
     {
         if (!player->GetSession() || player->GetSession()->IsBot())
             return;
+        if (UsesStore(player) && IsLoaded(AccountOf(player)))
+            Settle(player);
+        {
+            std::lock_guard<std::mutex> guard(PreparedLock);
+            Prepared.erase(player->GetGUID().GetCounter());
+        }
         Release(AccountOf(player));
     }
 
@@ -670,6 +792,8 @@ public:
             { "", HandleList, SEC_PLAYER, Console::No },
             { "deposit", HandleDeposit, SEC_PLAYER, Console::No },
             { "withdraw", HandleWithdraw, SEC_PLAYER, Console::No },
+            { "prepare", HandlePrepare, SEC_PLAYER, Console::No },
+            { "settle", HandleSettle, SEC_PLAYER, Console::No },
         };
         static ChatCommandTable commandTable =
         {
@@ -701,12 +825,27 @@ public:
             Withdraw(player, handler, proto, count.value_or(0));
         return true;
     }
+
+    static bool HandlePrepare(ChatHandler* handler, uint32 spellId, Optional<uint32> times)
+    {
+        Player* player = nullptr;
+        if (Ready(handler, player))
+            handler->PSendSysMessage("Moved {} reagents from material storage into your bags.",
+                Prepare(player, spellId, times.value_or(1)));
+        return true;
+    }
+
+    static bool HandleSettle(ChatHandler* handler)
+    {
+        Player* player = nullptr;
+        if (Ready(handler, player))
+            handler->PSendSysMessage("Returned {} unused prepared reagents to material storage.", Settle(player));
+        return true;
+    }
 };
 
 void AddSC_CoAMaterialStorage()
 {
-    GetCoASpellReagentSource().Covers = Covers;
-    GetCoASpellReagentSource().Take = Take;
     new CoAMaterialStorageWorld();
     new CoAMaterialStoragePlayer();
     new CoAMaterialStorageCommands();

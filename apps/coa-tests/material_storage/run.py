@@ -11,7 +11,6 @@ ROOT = HERE.parents[2]
 POLICY = ROOT / 'src/server/coa/CoAMaterialStoragePolicy.h'
 STORAGE = ROOT / 'src/server/coa/CoAMaterialStorage.cpp'
 SPELL = ROOT / 'src/server/game/Spells/Spell.cpp'
-SOURCE = ROOT / 'src/server/game/Spells/CoASpellReagentSource.h'
 SCHEMA = ROOT / 'data/sql/updates/pending_db_characters/rev_20261209_01_coa_material_storage.sql'
 CONFIG = ROOT / 'src/server/coa/conf/coa.conf.dist'
 LOADER = ROOT / 'src/server/coa/CoAScriptLoader.cpp'
@@ -52,16 +51,20 @@ def check_schema():
     assert db.execute('SELECT SUM(count) FROM coa_material_storage').fetchone()[0] == 7, 'rerun keeps rows'
 
 
-def check_spell_call_sites():
-    spell = read(SPELL)
-    check = spell[spell.index('Spell::CheckItems'):]
-    reagents = check[check.index('check reagents'):check.index('check totem-item requirements')]
-    assert 'GetCoASpellReagentSource()' in reagents and 'SPELL_FAILED_REAGENTS' in reagents
-    take = spell[spell.index('void Spell::TakeReagents()'):spell.index('void Spell::HandleThreatSpells()')]
-    assert 'GetCoASpellReagentSource()' in take
-    assert take.index('GetItemCount(itemid)') < take.index('DestroyItemCount(itemid')
-    assert '#include "CoASpellReagentSource.h"' in spell
-    assert 'Covers' in read(SOURCE) and 'Take' in read(SOURCE)
+def check_engine_untouched():
+    assert 'MaterialStorage' not in read(SPELL), 'the client checks bag reagents itself; crafts withdraw first'
+
+
+def check_client_lua():
+    storage = read(STORAGE)
+    lua = re.search(r'R"lua\((.*?)\)lua"', storage, re.S)[1]
+    for needle in ('DoTradeSkill = function', 'send("PREPARE "', '"READY "', 'GetTradeSkillReagentInfo = function',
+                   'send("SETTLE")', 'SpellIsTargeting()'):
+        assert needle in lua, needle
+    interpreter = shutil.which('lua5.1') or shutil.which('lua')
+    if interpreter:
+        subprocess.run([interpreter, '-e', 'assert(loadstring(io.read("*a")))'], input=lua, text=True, check=True,
+                       timeout=30)
 
 
 def check_wiring():
@@ -71,7 +74,7 @@ def check_wiring():
     assert 'void AddSC_CoAMaterialStorage();' in loader and '    AddSC_CoAMaterialStorage();' in loader
     storage = read(STORAGE)
     for needle in ('SaveInventoryAndGoldToDB', 'IsBot()', 'SplitReagent', 'RunAscensionClientLua',
-                   '"COAMATS"', 'GetCoASpellReagentSource()'):
+                   '"COAMATS"', '"PREPARE "', 'MaxPrepareTimes = 100', 'request == "SETTLE"', 'BagsBefore'):
         assert needle in storage, needle
     ready = storage[storage.index('bool Ready('):]
     assert 'IsLoaded(AccountOf(player))' in ready[:ready.index('return true;')], 'commands need a loaded store'
@@ -80,7 +83,8 @@ def check_wiring():
 def main():
     run_policy_harness()
     check_schema()
-    check_spell_call_sites()
+    check_engine_untouched()
+    check_client_lua()
     check_wiring()
     print('material storage: ok')
 

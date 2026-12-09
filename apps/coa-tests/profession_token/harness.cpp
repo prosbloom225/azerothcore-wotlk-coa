@@ -22,7 +22,7 @@ enum InventoryType : uint32
     INVTYPE_BAG = 18,
     INVTYPE_TABARD = 19
 };
-enum ItemQualities : uint32 { ITEM_QUALITY_UNCOMMON = 2, ITEM_QUALITY_EPIC = 4 };
+enum ItemQualities : uint32 { ITEM_QUALITY_UNCOMMON = 2, ITEM_QUALITY_RARE = 3, ITEM_QUALITY_EPIC = 4 };
 enum InventoryResult : uint32 { EQUIP_ERR_OK = 0, EQUIP_ERR_CANT_EQUIP_LEVEL_I = 1,
     EQUIP_ERR_CAN_ONLY_DO_WITH_EMPTY_BAGS = 2 };
 enum SpellCastResult : uint32
@@ -39,6 +39,7 @@ struct ItemTemplate
     uint32 Class = ITEM_CLASS_ARMOR;
     uint32 InventoryType = INVTYPE_WRISTS;
     uint32 ItemLevel = 60;
+    uint32 Quality = ITEM_QUALITY_UNCOMMON;
     bool combatSwap = false;
     bool CanChangeEquipStateInCombat() const { return combatSwap; }
 };
@@ -128,6 +129,7 @@ std::uint32_t AcquireRuneEntry(std::uint32_t baseEntry, std::uint32_t itemLevel,
     ItemTemplate derived = *sObjectMgr->GetItemTemplate(baseEntry);
     derived.ItemId = entry;
     derived.ItemLevel = itemLevel;
+    derived.Quality = quality;
     objectMgr.templates[entry] = derived;
     return entry;
 }
@@ -196,11 +198,11 @@ void Reset()
 {
     objectMgr.templates.clear();
     objectMgr.templates[Bracers] = { Bracers, ITEM_CLASS_ARMOR, INVTYPE_WRISTS, 60 };
-    objectMgr.templates[Goggles] = { Goggles, ITEM_CLASS_ARMOR, INVTYPE_HEAD, 63 };
+    objectMgr.templates[Goggles] = { Goggles, ITEM_CLASS_ARMOR, INVTYPE_HEAD, 63, ITEM_QUALITY_EPIC };
     objectMgr.templates[Unbudgeted] = { Unbudgeted, ITEM_CLASS_ARMOR, INVTYPE_WRISTS, 60 };
     objectMgr.templates[Tabard] = { Tabard, ITEM_CLASS_ARMOR, INVTYPE_TABARD, 60 };
     objectMgr.templates[KitTierHigh] = { KitTierHigh, ITEM_CLASS_ARMOR, INVTYPE_WRISTS, 96 };
-    objectMgr.templates[KitTierLow] = { KitTierLow, ITEM_CLASS_ARMOR, INVTYPE_WRISTS, 70 };
+    objectMgr.templates[KitTierLow] = { KitTierLow, ITEM_CLASS_ARMOR, INVTYPE_WRISTS, 70, ITEM_QUALITY_RARE };
     for (uint32 rune : { Normal, Heroic, Mythic, Ascended })
         objectMgr.templates[rune] = { rune, ITEM_CLASS_CONSUMABLE, INVTYPE_NON_EQUIP, 60 };
     ItemScaling::records.clear();
@@ -238,13 +240,14 @@ struct Case
     }
 };
 
-void UpgradesCraftedBaseToEpicAtRuneLevel()
+void UpgradesCraftedBaseAtItsQualityToRuneLevel()
 {
     Reset();
     Case use(Heroic, Bracers);
     assert(use.Use() == SPELL_CAST_OK);
     assert(ItemScaling::acquired.size() == 1);
-    assert(ItemScaling::acquired[0] == std::make_tuple(Bracers, 68u, uint32(ITEM_QUALITY_EPIC)));
+    assert(ItemScaling::acquired[0] == std::make_tuple(Bracers, 68u, uint32(ITEM_QUALITY_UNCOMMON)));
+    assert(objectMgr.templates[use.target.entry].Quality == ITEM_QUALITY_UNCOMMON);
     assert(ItemReplacement::replacements.size() == 1);
     assert(ItemReplacement::replacements[0].entry == 4400001);
     assert(ItemReplacement::replacements[0].stats == ItemReplacement::RandomStats::Rescale);
@@ -253,7 +256,7 @@ void UpgradesCraftedBaseToEpicAtRuneLevel()
     assert(messages.back() == "The rune reshapes the item.");
 }
 
-void ChainsRuneEpicsFromTheCraftedBase()
+void ChainsRuneItemsFromTheCraftedBaseKeepingQuality()
 {
     Reset();
     Case first(Heroic, Bracers);
@@ -261,7 +264,7 @@ void ChainsRuneEpicsFromTheCraftedBase()
 
     Case higher(Mythic, first.target.entry);
     assert(higher.Use() == SPELL_CAST_OK);
-    assert(ItemScaling::acquired.back() == std::make_tuple(Bracers, 72u, uint32(ITEM_QUALITY_EPIC)));
+    assert(ItemScaling::acquired.back() == std::make_tuple(Bracers, 72u, uint32(ITEM_QUALITY_UNCOMMON)));
 
     ItemReplacement::replacements.clear();
     Case lower(Heroic, higher.target.entry);
@@ -282,7 +285,15 @@ void KitTiersUseTheirCraftedBase()
 
     Case below(Ascended, KitTierLow);
     assert(below.Use() == SPELL_CAST_OK);
-    assert(ItemScaling::acquired.back() == std::make_tuple(Bracers, 75u, uint32(ITEM_QUALITY_EPIC)));
+    assert(ItemScaling::acquired.back() == std::make_tuple(Bracers, 75u, uint32(ITEM_QUALITY_RARE)));
+}
+
+void EpicCraftsStayEpic()
+{
+    Reset();
+    Case use(Ascended, Goggles);
+    assert(use.Use() == SPELL_CAST_OK);
+    assert(ItemScaling::acquired.back() == std::make_tuple(Goggles, 75u, uint32(ITEM_QUALITY_EPIC)));
 }
 
 void RefusesIneligibleTargets()
@@ -397,9 +408,10 @@ void LootsTheRuneOfTheInstanceDifficulty()
 
 int main()
 {
-    UpgradesCraftedBaseToEpicAtRuneLevel();
-    ChainsRuneEpicsFromTheCraftedBase();
+    UpgradesCraftedBaseAtItsQualityToRuneLevel();
+    ChainsRuneItemsFromTheCraftedBaseKeepingQuality();
     KitTiersUseTheirCraftedBase();
+    EpicCraftsStayEpic();
     RefusesIneligibleTargets();
     EquippedTargetsFollowKitRules();
     KeepsRuneWhenNoEntryCanBeMade();

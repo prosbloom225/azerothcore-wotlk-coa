@@ -160,7 +160,7 @@ class ExpansionMaterialTests(unittest.TestCase):
                 self.assertTrue(all(row[2:] == (1, 5, 1) for row in rows))
 
     def test_expansion_rewards_use_depth_and_existing_eligibility(self):
-        policy = (ROOT / 'src/server/coa/AscensionManastorm.h').read_text(encoding='utf-8')
+        policy = (ROOT / 'src/server/game/Loot/ManastormBonusCache.h').read_text(encoding='utf-8')
         selector = policy.split('MaterialsCacheForDepth', 1)[1]
         branches = re.findall(r'if \(depth >= (\d+)\)\s+return (\w+);', selector)
         self.assertEqual(branches, [('400', 'NorthrendMaterialsCache'), ('300', 'OutlandMaterialsCache')])

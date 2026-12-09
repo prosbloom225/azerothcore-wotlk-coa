@@ -2,7 +2,7 @@
 #include "ScriptMgr.h"
 #include "ManastormExperience.h"
 
-#include "AscensionManastorm.h"
+#include "ManastormBonusCache.h"
 #include "AscensionRaidReleasePolicy.h"
 #include "CharacterCache.h"
 #include "CoAEconomyLog.h"

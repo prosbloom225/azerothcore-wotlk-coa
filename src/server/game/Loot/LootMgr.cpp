@@ -17,7 +17,7 @@
 
 #include "LootMgr.h"
 #include "AscensionEquippedGearLoot.h"
-#include "AscensionManastorm.h"
+#include "ManastormBonusCache.h"
 #include "AscensionRaidDifficultyLoot.h"
 #include "Containers.h"
 #include "Creature.h"

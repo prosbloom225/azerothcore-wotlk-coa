@@ -15,7 +15,7 @@
  * with this program. If not, see <http://www.gnu.org/licenses/>.
  */
 
-#include "AscensionManastorm.h"
+#include "ManastormBonusCache.h"
 #include "Corpse.h"
 #include "Creature.h"
 #include "GameObject.h"

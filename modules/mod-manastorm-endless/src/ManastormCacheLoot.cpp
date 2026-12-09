@@ -2,7 +2,7 @@
 #include "ManastormReleaseStage.h"
 #include "ManastormRewards.h"
 
-#include "AscensionManastorm.h"
+#include "ManastormBonusCache.h"
 #include "GlobalScript.h"
 #include "Group.h"
 #include "Item.h"

@@ -4,7 +4,7 @@
 #include "AscensionRemovedSpellActionBars.h"
 #include "AscensionCacheRewards.h"
 #include "AscensionHeroClass.h"
-#include "AscensionManastorm.h"
+#include "ManastormBonusCache.h"
 #include "AscensionFreepick.h"
 #include "AscensionCoAConfig.h"
 #include "AscensionCompatOpcodes.h"

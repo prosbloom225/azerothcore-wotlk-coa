@@ -25,7 +25,7 @@ def main():
         subprocess.run([compiler, '-std=c++20', '-Wall', '-Wextra', '-Werror', '-I' + str(ROOT / 'src/server/coa'),
                         str(cpp), '-o', str(exe)], check=True, timeout=120)
         subprocess.run([str(exe)], check=True, timeout=30)
-    print('PASS: profession rune eligibility, chaining, kit tiers, refusals and replacement')
+    print('PASS: profession rune eligibility, chaining, kit tiers, refusals, replacement and tooltip lines')
 
 
 if __name__ == '__main__':

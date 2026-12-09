@@ -17,6 +17,7 @@
 
 #include "AscensionItemRecovery.h"
 #include "AscensionCosmeticPetTokens.h"
+#include "AscensionItemDescription.h"
 #include "AscensionVanityOwnership.h"
 #include "Common.h"
 #include "Item.h"
@@ -429,6 +430,8 @@ void WorldSession::SendItemQuerySingleResponse(uint32 item)
                 ObjectMgr::GetLocaleString(il->Description, loc_idx, Description);
             }
         }
+        if (AscensionItemDescription::Append)
+            AscensionItemDescription::Append(pProto->ItemId, Description);
         // guess size
         WorldPacket queryData(SMSG_ITEM_QUERY_SINGLE_RESPONSE, 600);
         queryData << pProto->ItemId;

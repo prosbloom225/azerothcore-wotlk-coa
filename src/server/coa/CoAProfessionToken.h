@@ -5,6 +5,7 @@
 
 #include "SharedDefines.h"
 #include <cstdint>
+#include <string>
 
 class Item;
 class Player;
@@ -20,7 +21,9 @@ struct Rune
 std::uint32_t DifficultyRune(std::uint32_t mapId, std::uint32_t itemId, std::uint32_t spawnMode);
 Rune const* FindRune(std::uint32_t entry);
 std::uint32_t CraftedBase(std::uint32_t entry);
+bool IsEligibleEntry(std::uint32_t entry);
 bool IsEligibleCraft(Item const* item);
+void AppendRuneLine(std::uint32_t entry, std::string& description);
 SpellCastResult Apply(Player* player, Item* rune, Item* target);
 }
 

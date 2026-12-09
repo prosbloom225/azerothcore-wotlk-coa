@@ -1,6 +1,7 @@
 /* Copyright (C) 2016+ AzerothCore, GNU AGPL v3. */
 
 #include "AscensionClientSpellPatches.h"
+#include "AscensionItemDescription.h"
 #include "AscensionItemScaling.h"
 #include "AscensionUpgradeKits.h"
 #include "CoAItemReplacement.h"
@@ -19,6 +20,7 @@
 #include "WorldSession.h"
 #include <array>
 #include <cstdint>
+#include <string>
 
 namespace ProfessionToken
 {
@@ -67,6 +69,21 @@ SpellCastResult CheckEquipped(Player* player, Item const* target, ItemTemplate c
         return SPELL_FAILED_AFFECTING_COMBAT;
     return SPELL_CAST_OK;
 }
+
+std::string RuneLine(std::uint32_t entry)
+{
+    if (auto const record = ItemScaling::RuneRecordOf(entry))
+        return "Reshaped by a profession rune to item level " + std::to_string(record->itemLevel) + ".";
+    return "Can be reshaped by a profession rune.";
+}
+
+std::size_t TagEnd(std::string const& description)
+{
+    if (description.empty() || description.front() != '@')
+        return 0;
+    std::size_t const close = description.find('@', 1);
+    return close == std::string::npos ? 0 : close + 1;
+}
 }
 
 std::uint32_t DifficultyRune(std::uint32_t mapId, std::uint32_t itemId, std::uint32_t spawnMode)
@@ -96,12 +113,23 @@ std::uint32_t CraftedBase(std::uint32_t entry)
     return entry;
 }
 
+bool IsEligibleEntry(std::uint32_t entry)
+{
+    ItemTemplate const* base = sObjectMgr->GetItemTemplate(CraftedBase(entry));
+    return base && ProfessionRescale::OwnsItem(base->ItemId) && Gear(*base);
+}
+
 bool IsEligibleCraft(Item const* item)
 {
-    if (!item)
-        return false;
-    ItemTemplate const* base = sObjectMgr->GetItemTemplate(CraftedBase(item->GetEntry()));
-    return base && ProfessionRescale::OwnsItem(base->ItemId) && Gear(*base);
+    return item && IsEligibleEntry(item->GetEntry());
+}
+
+void AppendRuneLine(std::uint32_t entry, std::string& description)
+{
+    if (!IsEligibleEntry(entry))
+        return;
+    std::string const line = RuneLine(entry);
+    description += description.size() > TagEnd(description) ? "\n" + line : line;
 }
 
 SpellCastResult Apply(Player* player, Item* rune, Item* target)
@@ -189,6 +217,7 @@ public:
 
 void AddSC_CoAProfessionToken()
 {
+    AscensionItemDescription::Append = ProfessionToken::AppendRuneLine;
     Ascension::ClientSpellPatches::Instance().Register(RuneUseSpell);
     for (ProfessionToken::Rune const& rune : ProfessionToken::Runes)
         Ascension::ClientItemPatches::Instance().Register(rune.Entry);

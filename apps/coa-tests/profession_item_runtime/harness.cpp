@@ -2,9 +2,11 @@
 #include "CoAProfessionRescaleData.h"
 #include "CoAProfessionRescaleRemainingData.h"
 #include "CoAProfessionRescaleWrathData.h"
+#include "CoAProfessionRescaleEnchantmentValue.h"
 #include "DataMap.h"
 #include <cassert>
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <mutex>
 #include <set>
@@ -34,7 +36,13 @@ struct Store
         return row == rows.end() ? nullptr : &row->second;
     }
 } sItemRandomPropertiesStore;
-struct SpellItemEnchantmentEntry { uint32 requiredLevel; };
+constexpr std::size_t MAX_SPELL_ITEM_ENCHANTMENT_EFFECTS = 3;
+struct SpellItemEnchantmentEntry
+{
+    uint32 requiredLevel;
+    uint32 type[MAX_SPELL_ITEM_ENCHANTMENT_EFFECTS]{};
+    uint32 spellid[MAX_SPELL_ITEM_ENCHANTMENT_EFFECTS]{};
+};
 struct EnchantmentStore
 {
     std::map<uint32, SpellItemEnchantmentEntry> rows;
@@ -44,6 +52,18 @@ struct EnchantmentStore
         return row == rows.end() ? nullptr : &row->second;
     }
 } sSpellItemEnchantmentStore;
+struct SpellEffectInfo { std::int32_t BasePoints; float RealPointsPerLevel; };
+struct SpellInfo { uint32 BaseLevel, SpellLevel, MaxLevel; std::array<SpellEffectInfo, 3> Effects; };
+struct SpellMgr
+{
+    std::map<uint32, SpellInfo> spells;
+    SpellInfo const* GetSpellInfo(uint32 id) const
+    {
+        auto spell = spells.find(id);
+        return spell == spells.end() ? nullptr : &spell->second;
+    }
+} spellStore;
+auto* sSpellMgr = &spellStore;
 struct WorldSession
 {
     bool bot = false;
@@ -111,6 +131,7 @@ std::optional<RuneRecord> RuneRecordOf(uint32) { return std::nullopt; }
 
 // ACTUAL_AUCTIONS
 // ACTUAL_CAP
+// ACTUAL_TOP_LEVEL
 // ACTUAL_LOAD
 // ACTUAL_OWNS
 // ACTUAL_POWER
@@ -146,12 +167,19 @@ int main()
         sItemRandomPropertiesStore.rows[row.scaled] = {};
     for (uint32 id : ProfessionRescale::Wrath::EnchantmentRequirements)
         sSpellItemEnchantmentStore.rows[id] = {70};
-    sSpellItemEnchantmentStore.rows[1] = {70};
+    constexpr uint32 Assault = 3839, AssaultAttackPower = 80530, CappedScaling = 900001, OutsideSpell = 900002;
+    sSpellItemEnchantmentStore.rows[1] = {70, {3, 0, 0}, {OutsideSpell, 0, 0}};
+    sSpellItemEnchantmentStore.rows[Assault] = {70, {3, 0, 0}, {AssaultAttackPower, 0, 0}};
+    sSpellItemEnchantmentStore.rows[3840] = {70, {1, 7, 5}, {CappedScaling, 0, OutsideSpell}};
+    spellStore.spells[AssaultAttackPower] = {70, 70, 80, {{{23, 1.6f}, {-1, 0.0f}, {-1, 0.0f}}}};
+    spellStore.spells[CappedScaling] = {50, 50, 60, {{{10, 2.0f}, {0, 0.0f}, {0, 0.0f}}}};
+    spellStore.spells[OutsideSpell] = {70, 70, 80, {{{5, 1.0f}, {0, 0.0f}, {0, 0.0f}}}};
     ProfessionRescale::Load();
     assert(Items.size() == 49 + ProfessionRescale::RemainingTbc::Budgets.size());
     assert(std::all_of(ProfessionRescale::Wrath::EnchantmentRequirements.begin(),
         ProfessionRescale::Wrath::EnchantmentRequirements.end(),
         [](uint32 id) { return sSpellItemEnchantmentStore.rows.at(id).requiredLevel == 70; }));
+    assert(spellStore.spells.at(AssaultAttackPower).Effects[0].BasePoints == 23);
     for (auto const& row : ProfessionRescale::Wrath::Budgets)
         objects.items[row.entry] = {row.level, 60, row.propertyPool};
     for (auto const& row : ProfessionRescale::Wrath::Properties)
@@ -165,6 +193,14 @@ int main()
         ProfessionRescale::Wrath::EnchantmentRequirements.end(),
         [](uint32 id) { return sSpellItemEnchantmentStore.rows.at(id).requiredLevel == 60; }));
     assert(sSpellItemEnchantmentStore.rows.at(1).requiredLevel == 70);
+    auto const& assault = spellStore.spells.at(AssaultAttackPower).Effects;
+    assert(assault[0].BasePoints == 39 && assault[0].RealPointsPerLevel == 0.0f);
+    assert(assault[1].BasePoints == -1 && assault[2].BasePoints == -1);
+    assert(spellStore.spells.at(CappedScaling).Effects[0].BasePoints == 10);
+    assert(spellStore.spells.at(CappedScaling).Effects[0].RealPointsPerLevel == 2.0f);
+    assert(spellStore.spells.at(OutsideSpell).Effects[0].BasePoints == 5);
+    ProfessionRescale::Load();
+    assert(spellStore.spells.at(AssaultAttackPower).Effects[0].BasePoints == 39);
     assert(ProfessionRescale::OwnsItem(ProfessionRescale::Wrath::Budgets.front().entry));
     RefreshTemplates(&visitor);
     assert(session.queries.size() == 298 + ProfessionRescale::RemainingTbc::RefreshEntries.size() +

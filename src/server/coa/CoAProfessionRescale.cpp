@@ -2,6 +2,7 @@
 #include "CoAProfessionRescale.h"
 #include "AscensionItemScaling.h"
 #include "CoAProfessionRescaleData.h"
+#include "CoAProfessionRescaleEnchantmentValue.h"
 #include "CoAProfessionRescaleRemainingData.h"
 #include "CoAProfessionRescaleWrathData.h"
 #include "DBCStores.h"
@@ -11,6 +12,8 @@
 #include "ObjectMgr.h"
 #include "Player.h"
 #include "PlayerScript.h"
+#include "SpellInfo.h"
+#include "SpellMgr.h"
 #include "WorldSession.h"
 #include <map>
 #include <set>
@@ -57,6 +60,36 @@ std::size_t CapEnchantmentRequirements()
     return capped;
 }
 
+std::size_t KeepEnchantmentSpellsAtTopLevel()
+{
+    std::set<std::uint32_t> spells;
+    for (std::uint32_t id : ProfessionRescale::Wrath::EnchantmentRequirements)
+        if (SpellItemEnchantmentEntry const* enchantment = sSpellItemEnchantmentStore.LookupEntry(id))
+            for (std::size_t effect = 0; effect < MAX_SPELL_ITEM_ENCHANTMENT_EFFECTS; ++effect)
+                if (ProfessionRescale::CastsSpell(enchantment->type[effect]) && enchantment->spellid[effect])
+                    spells.insert(enchantment->spellid[effect]);
+
+    std::size_t raised = 0;
+    for (std::uint32_t id : spells)
+    {
+        SpellInfo* spell = const_cast<SpellInfo*>(sSpellMgr->GetSpellInfo(id));
+        if (!spell)
+            continue;
+        ProfessionRescale::LevelScaledSpell const levels{ spell->BaseLevel, spell->SpellLevel, spell->MaxLevel };
+        bool changed = false;
+        for (SpellEffectInfo& effect : spell->Effects)
+            if (std::optional<std::int32_t> top =
+                ProfessionRescale::TopLevelBasePoints(levels, effect.BasePoints, effect.RealPointsPerLevel))
+            {
+                effect.BasePoints = *top;
+                effect.RealPointsPerLevel = 0.0f;
+                changed = true;
+            }
+        raised += changed ? 1 : 0;
+    }
+    return raised;
+}
+
 class ProfessionClientItems final : public PlayerScript
 {
 public:
@@ -88,7 +121,9 @@ void ProfessionRescale::Load()
     loadBudgets(RemainingTbc::Budgets);
     std::size_t const tbcItems = Items.size();
     loadBudgets(Wrath::Budgets);
-    std::size_t const enchantments = Items.size() > tbcItems ? CapEnchantmentRequirements() : 0;
+    bool const wrathLoaded = Items.size() > tbcItems;
+    std::size_t const enchantments = wrathLoaded ? CapEnchantmentRequirements() : 0;
+    std::size_t const enchantmentSpells = wrathLoaded ? KeepEnchantmentSpellsAtTopLevel() : 0;
 
     std::set<std::uint32_t> activePools;
     for (auto const& [entry, budget] : Items)
@@ -114,8 +149,9 @@ void ProfessionRescale::Load()
         if (activePools.count(row.entry))
             loadProperty(row.entry, row);
     NormalizeAuctions();
-    LOG_INFO("server.loading", "Loaded {} fixed profession item budgets, {} affix mappings and {} level-60 "
-        "enchantment requirements", Items.size(), PropertyMappings.size(), enchantments);
+    LOG_INFO("server.loading", "Loaded {} fixed profession item budgets, {} affix mappings, {} level-60 "
+        "enchantment requirements and {} enchantment spells at their top-level value", Items.size(),
+        PropertyMappings.size(), enchantments, enchantmentSpells);
 }
 
 bool ProfessionRescale::OwnsItem(std::uint32_t entry)

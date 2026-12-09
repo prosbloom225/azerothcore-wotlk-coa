@@ -8,6 +8,9 @@
  * appear. Ascension's own clone auras make them fragile: they take 250%, 500%
  * and 750% more damage (first, second, third split) and deal 75% less.
  *
+ * Living Nightmare is disabled: JustEngagedWith no longer schedules
+ * EVENT_NIGHTMARE. The mechanic below is kept for reference only.
+ *
  * Living Nightmare, first at 45s, every 90s. Skeram traps every mind in a
  * nightmare: each player is given a phobia (Murlocs, Spiders, Bees, Cats) and
  * sees only the others who share it, and the nightmare creatures of that fear.
@@ -234,7 +237,6 @@ namespace
             events.ScheduleEvent(EVENT_BLINK, 30s, 45s);
             if (!me->IsSummon())
             {
-                events.ScheduleEvent(EVENT_NIGHTMARE, 45s);
                 Unit* puller = who->GetCharmerOrOwnerPlayerOrPlayerItself();
                 Talk(SAY_AGGRO, puller ? puller : who);
             }

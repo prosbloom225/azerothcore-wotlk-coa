@@ -1,9 +1,10 @@
 # Server-sent interface Lua
 
 Some features send interface Lua to the client: the Manastorm UI fixes and the Fel Commutation
-window at login (`Manastorm.ClientUIFixes`), and the Extra Quests window once a quest goes past the
-25-slot log (`Quests.LogSize`). Each builds an `AscensionClientLuaChunk` and calls `RunAscensionClientLua`
-(`src/server/coa/AscensionClientLua.{h,cpp}`).
+window at login (`Manastorm.ClientUIFixes`), the Extra Quests window once a quest goes past the
+25-slot log (`Quests.LogSize`), and the material storage window and trade skill counts at login
+(`CoA.MaterialStorage.Enable`, [material storage](material-storage.md)). Each builds an
+`AscensionClientLuaChunk` and calls `RunAscensionClientLua` (`src/server/coa/AscensionClientLua.{h,cpp}`).
 
 ## Only the hot-patch channel
 

@@ -102,6 +102,7 @@ void AddSC_CoAGuardLevel();
 void AddSC_CoATestZoneBonus();
 void AddSC_AscensionBazaarTokenCap();
 void AddSC_AscensionBazaarTokenCapQuestRewards();
+void AddSC_CoAMaterialStorage();
 void AddSC_CoAPtrCharacterCopy();
 void AddSC_CoADungeonBossSpells();
 void AddSC_AscensionProfessionSpellAffect();
@@ -982,6 +983,7 @@ void AddCoAScripts()
     AddSC_CoATestZoneBonus();
     AddSC_AscensionBazaarTokenCap();
     AddSC_AscensionBazaarTokenCapQuestRewards();
+    AddSC_CoAMaterialStorage();
     AddSC_CoAPtrCharacterCopy();
     AddSC_CoADungeonBossSpells();
     AddSC_AscensionProfessionSpellAffect();

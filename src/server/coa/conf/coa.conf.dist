@@ -17,6 +17,17 @@ CoA.RotationAssist.Enable = 1
 # Shirts, bags/quivers, Arclight Spanner and excluded ambiguous families cannot be upgraded.
 CoA.Crafting.MaxUpgradeSteps = 2
 
+# Account-wide material storage. Players deposit materials with .materials deposit (or the /materials window
+# sent to hot-patch clients). A craft started from the trade skill window first moves the reagents its bags lack
+# from storage into the bags (.materials prepare without that window). Vendors, quests and NPC scripts still need
+# the items in the bags.
+# Subclasses lists the Trade Goods (class 7) subclasses accepted: 1 Parts, 4 Jewelcrafting, 5 Cloth, 6 Leather,
+# 7 Metal & Stone, 8 Meat, 9 Herb, 10 Elemental, 11 Other, 12 Enchanting, 13 Materials. Explosives (2), Devices
+# (3), vellums and oils (14, 15) and generic trade goods (0) are used rather than crafted with. Stackable,
+# non-binding, non-expiring items only. Applies on startup and config reload.
+CoA.MaterialStorage.Enable = 1
+CoA.MaterialStorage.Subclasses = "1,4,5,6,7,8,9,10,11,12,13"
+
 # Summoned guardians and class minions (Necromancer minions, Shaman Feral Spirit wolves and similar) follow the
 # player through far travel, as a hunter or warlock pet does: hearthstones and portals, dungeon and raid entries and
 # exits, and teleports of more than 100 yards on the same map. On the same map and instance the guardians are moved

@@ -468,6 +468,8 @@
     "src/server/coa/CoAChatLog.h": "writes the chat, mail and emote log",
     "src/server/coa/CoAEconomyLog.cpp": "writes the auction, mail and vendor economy log",
     "src/server/coa/CoAEconomyLog.h": "writes the auction, mail and vendor economy log",
+    "src/server/coa/CoAMaterialStorage.cpp": "account material storage: deposit, withdraw and crafts",
+    "src/server/coa/CoAMaterialStoragePolicy.h": "account material storage: deposit, withdraw and crafts",
     "src/server/coa/CoAOtherSideDrakmath.cpp": "encounter scripts of one dungeon's creatures, spells and doors",
     "src/server/coa/CoAOtherSideEmbryo.cpp": "encounter scripts of one dungeon's creatures, spells and doors",
     "src/server/coa/CoAOtherSideMuzah.cpp": "encounter scripts of one dungeon's creatures, spells and doors",

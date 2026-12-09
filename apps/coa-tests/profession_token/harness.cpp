@@ -426,6 +426,34 @@ void FindsEveryRaidRune()
 }
 }
 
+std::string Described(uint32 entry, std::string description)
+{
+    ProfessionToken::AppendRuneLine(entry, description);
+    return description;
+}
+
+void DescribesRuneTargetsInItemQueries()
+{
+    Reset();
+    std::string const eligible = "Can be reshaped by a profession rune.";
+    assert(Described(Bracers, "") == eligible);
+    assert(Described(Goggles, "It's safe!") == "It's safe!\n" + eligible);
+    assert(Described(KitTierLow, "@Refined@") == "@Refined@" + eligible);
+    assert(Described(KitTierHigh, "@Dungeon: The Mechanar@Forged in...") ==
+        "@Dungeon: The Mechanar@Forged in...\n" + eligible);
+    assert(Described(Bracers, "@Unclosed") == "@Unclosed\n" + eligible);
+
+    Case use(Heroic, Bracers);
+    assert(use.Use() == SPELL_CAST_OK);
+    assert(Described(use.target.entry, "") == "Reshaped by a profession rune to item level 68.");
+    Case kit(Ascended, KitTierLow);
+    assert(kit.Use() == SPELL_CAST_OK);
+    assert(Described(kit.target.entry, "@Refined@") == "@Refined@Reshaped by a profession rune to item level 75.");
+
+    for (uint32 entry : { Unbudgeted, Tabard, Heroic, 99999u })
+        assert(Described(entry, "@Bat@Flavor") == "@Bat@Flavor");
+}
+
 void LootsTheRuneOfTheInstanceDifficulty()
 {
     using ProfessionToken::DifficultyRune;
@@ -454,5 +482,6 @@ int main()
     RefusesVanillaReputationItem();
     FindsEveryRaidRune();
     LootsTheRuneOfTheInstanceDifficulty();
+    DescribesRuneTargetsInItemQueries();
     return 0;
 }

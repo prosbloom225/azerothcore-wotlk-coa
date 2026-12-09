@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "name": "Enchant Ring - Assault gives its full +40 attack power at level 60",
+  "contract": [
+    "The Wrath profession rescale keeps enchant stats and only lowers their level gates to 60. Enchant Ring -",
+    "Assault (44645) applies enchant 3839, whose equip spell +40 Attack Power (80530) is aura 344 with BasePoints",
+    "23 + 1 die and 1.6 points per level from level 70 to MaxLevel 80: 24 at level 70 and below, 40 at 80. Before",
+    "the fix a level-60 wearer got 24. An Enchanting 450 warrior at level 60 enchants an equipped Charged Gear",
+    "(412058, required level 60) with the spell's reagents (8 Infinite Dust 34054, 1 Greater Cosmic Essence 34055)",
+    "and a Runed Eternium Rod (22463, totem category 63). The ring must carry aura 80530 at amount 40 and raise",
+    "attack power by exactly 40."
+  ],
+  "timeout_ms": 60000,
+  "players": [
+    { "id": "enchanter", "race": 1, "class": 1, "level": 60 }
+  ],
+  "steps": [
+    { "action": "wait", "label": "Let login settle", "ms": 3000 },
+    { "action": "set_skill", "actor": "enchanter", "skill": 333, "value": 450, "maximum": 450 },
+    { "action": "learn", "actor": "enchanter", "spell": 44645 },
+    { "action": "add_item", "actor": "enchanter", "item": 34054, "count": 8 },
+    { "action": "add_item", "actor": "enchanter", "item": 34055 },
+    { "action": "add_item", "actor": "enchanter", "item": 22463 },
+    { "action": "add_item", "actor": "enchanter", "item": 412058 },
+    { "action": "equip", "actor": "enchanter", "item": 412058, "slot": 10, "label": "the ring in the first finger" },
+    { "action": "wait", "label": "Let equip stats settle", "ms": 1000 },
+    { "action": "snapshot", "actor": "enchanter", "metric": "attack_power", "save_as": "ap_before" },
+    { "action": "cast", "label": "Enchant Ring - Assault on the worn ring", "actor": "enchanter", "spell": 44645,
+      "target_item": 412058 },
+    { "action": "assert", "label": "SETUP: the enchant consumed its Infinite Dust", "actor": "enchanter",
+      "metric": "item_count", "item": 34054, "equals": 0, "within_ms": 6000 },
+    { "action": "assert", "label": "SETUP: the ring applies +40 Attack Power", "actor": "enchanter",
+      "metric": "aura", "spell": 80530, "equals": 1, "within_ms": 3000 },
+    { "action": "assert", "label": "DISCRIMINATING: the aura holds the level-80 value 40, not 24",
+      "actor": "enchanter", "metric": "aura_amount", "spell": 80530, "equals": 40 },
+    { "action": "assert", "label": "DISCRIMINATING: attack power rises by exactly 40", "actor": "enchanter",
+      "metric": "attack_power", "relative_to": "ap_before", "equals": 40, "within_ms": 2000 }
+  ]
+}

@@ -21,6 +21,7 @@ harness = harness.replace('// ACTUAL_AUCTIONS', method(source, 'void NormalizeAu
 harness = harness.replace('// ACTUAL_MAIL', method(native, 'void MailListed('))
 harness = harness.replace('// ACTUAL_REFRESH', method(source, 'void RefreshTemplates('))
 harness = harness.replace('// ACTUAL_CAP', method(source, 'std::size_t CapEnchantmentRequirements('))
+harness = harness.replace('// ACTUAL_TOP_LEVEL', method(source, 'std::size_t KeepEnchantmentSpellsAtTopLevel('))
 harness = harness.replace('// ACTUAL_ARMOR', method(native, 'uint32 WornArmor('))
 compiler = shutil.which(os.environ.get('CXX', 'c++'))
 assert compiler
@@ -34,4 +35,5 @@ with tempfile.TemporaryDirectory(prefix='coa-profession-runtime-') as directory:
                     str(cpp), '-o', str(exe)], check=True, timeout=60)
     subprocess.run([str(exe)], check=True, timeout=15)
 print('PASS: actual profession budget activation, Power overrides, all canonical affix mappings, '
+      'Wrath enchantment spells at their top-level value, '
       'deferred existing-copy persistence, outside items and idempotence')

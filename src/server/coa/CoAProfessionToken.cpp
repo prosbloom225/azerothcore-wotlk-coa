@@ -31,7 +31,6 @@ constexpr std::array<Rune, 20> Runes = {{
     { 7800230, 88 }, { 7800231, 92 }, { 7800232, 97 }, { 7800233, 101 },
     { 7800240, 90 }, { 7800241, 94 }, { 7800242, 99 }, { 7800243, 103 }
 }};
-constexpr std::uint32_t RuneQuality = ITEM_QUALITY_EPIC;
 constexpr std::uint32_t DifficultyCount = 4;
 
 struct SingleSpawnRaid
@@ -127,7 +126,7 @@ SpellCastResult Apply(Player* player, Item* rune, Item* target)
     }
 
     std::uint32_t const entry = ItemScaling::AcquireRuneEntry(CraftedBase(target->GetEntry()), selected->TargetLevel,
-        RuneQuality);
+        target->GetTemplate()->Quality);
     ItemTemplate const* upgraded = entry ? sObjectMgr->GetItemTemplate(entry) : nullptr;
     if (!upgraded)
     {

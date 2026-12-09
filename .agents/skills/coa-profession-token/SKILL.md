@@ -163,16 +163,18 @@ Mythic 72, Ascended 75) and establishes the following reusable pattern:
 - Replace the item the way profession upgrade kits do (`ItemReplacement::Replace` in `CoAItemReplacement.cpp`,
   shared with `AscensionUpgradeKits.cpp`): the copy keeps the random affix, enchantments, creator, binding,
   durability and position (equipment slot, bag or bank). The new entry is the state, so the upgrade survives
-  relog, restart, mail, auction, trade and guild bank with no special code, and the client shows the epic quality.
-- The new entry is a rune record in the item-scaling registry (`coa_scaled_item`: `lift = 0`, `quality = 4`,
-  `item_level = <rune level>`), acquired with `ItemScaling::AcquireRuneEntry` and built at runtime from the
-  crafted base. The absolute item level is stored, so a later budget change of the base does not move an
-  existing epic. `RestoreUnliftableCopies` skips rune records: profession bases are never liftable, and without
-  the skip every rune epic would revert to its base at startup.
+  relog, restart, mail, auction, trade and guild bank with no special code. The rune never changes rarity.
+- The new entry is a rune record in the item-scaling registry (`coa_scaled_item`: `lift = 0`, `quality` = the
+  target item's current quality, `item_level = <rune level>`), acquired with `ItemScaling::AcquireRuneEntry` and
+  built at runtime from the crafted base. Stats rescale by the property-points ratio of the base at its quality to
+  the rune level at the kept quality. Eligible crafts are never Poor, whose quality 0 marks a lift record. The
+  absolute item level is stored, so a later budget change of the base does not move an existing rune item.
+  `RestoreUnliftableCopies` skips rune records: profession bases are never liftable, and without the skip every
+  rune item would revert to its base at startup.
 - Resolve the crafted base before every check: a rune record through `ItemScaling::RuneRecordOf`, a kit tier
   through `UpgradeKits::CraftedBaseOf`, else the item itself. The base must be in `coa_profession_item_budget`
   and be gear; the rune must be above the target's current item level. Higher runes chain from the base; kits
-  refuse rune epics because they are outside the kit catalog.
+  refuse rune items because they are outside the kit catalog.
 - Mirror the kit's target checks (owner, not in trade, empty bag, `CanUseItem` and the combat rule when equipped)
   and consume the rune only after the replacement succeeds.
 - Rescale random stats on the copy (`ItemReplacement::RandomStats::Rescale`). A random suffix regenerates its
@@ -180,9 +182,9 @@ Mythic 72, Ascended 75) and establishes the following reusable pattern:
   the stats at the next relog. A random property is a fixed enchantment, so `ItemScaling::RescaledRandomProperty`
   moves it to the tier of the same name and stats closest to its amounts times the item's property-points ratio,
   never lowering a stat (`RescaledPropertyTier`). Kits keep both (`RandomStats::Keep`).
-- Rune epics keep the crafted base's PvE and PvP Power (`ProfessionRescale::ItemPower` resolves rune records to
+- Rune items keep the crafted base's PvE and PvP Power (`ProfessionRescale::ItemPower` resolves rune records to
   their base).
-- Registry ids are realm-local. The PTR character copy carries each rune epic's base, item level and quality
+- Registry ids are realm-local. The PTR character copy carries each rune item's base, item level and quality
   (`coa_ptr_copy_request.scaled_items`) and remaps the dump to the target realm's entries, falling back to the
   base entry.
 - Put one guaranteed rune row in each boss/difficulty `creature_loot_template` table with `Chance = 100`,

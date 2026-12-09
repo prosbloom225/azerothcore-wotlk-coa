@@ -1,0 +1,713 @@
+/* Copyright (C) 2016+ AzerothCore, GNU AGPL v3. */
+#include "AscensionClientLua.h"
+#include "Bag.h"
+#include "Chat.h"
+#include "ChatCommand.h"
+#include "CoAMaterialStoragePolicy.h"
+#include "CoASpellReagentSource.h"
+#include "CommandScript.h"
+#include "Config.h"
+#include "DatabaseEnv.h"
+#include "Item.h"
+#include "ObjectAccessor.h"
+#include "ObjectMgr.h"
+#include "Player.h"
+#include "PlayerScript.h"
+#include "StringFormat.h"
+#include "WorldPacket.h"
+#include "WorldScript.h"
+#include "WorldSession.h"
+#include <algorithm>
+#include <atomic>
+#include <cstdio>
+#include <map>
+#include <mutex>
+#include <shared_mutex>
+#include <string>
+#include <unordered_map>
+#include <vector>
+
+using namespace Acore::ChatCommands;
+
+namespace
+{
+using namespace CoAMaterialStoragePolicy;
+
+constexpr char AddonPrefix[] = "COAMATS";
+constexpr char LuaToken[] = "COA_MATERIAL_STORAGE";
+constexpr uint32 LuaRequirementType = 28;
+constexpr uint32 LuaRequirementRow = 16268;
+constexpr Milliseconds LoginLuaDelay = 5s;
+
+struct AccountStore
+{
+    uint32 Refs = 0;
+    std::map<uint32, uint32> Items;
+};
+
+std::atomic<bool> Enabled{false};
+std::shared_mutex SubclassLock;
+std::vector<uint32> Subclasses{EnchantingSubclass};
+std::mutex StoreLock;
+std::unordered_map<uint32, AccountStore> Stores;
+
+bool IsStorableTemplate(ItemTemplate const* proto)
+{
+    if (!proto)
+        return false;
+    std::shared_lock<std::shared_mutex> guard(SubclassLock);
+    return IsStorable({proto->Class, proto->SubClass, uint32(std::max(proto->Stackable, 0)), proto->Bonding,
+        uint32(proto->Flags), proto->Duration}, Subclasses);
+}
+
+bool IsPlainInstance(Item const* item)
+{
+    if (item->IsSoulBound() || item->IsRefundable() || item->IsWrapped() || item->IsInTrade())
+        return false;
+    for (uint32 slot = 0; slot < MAX_ENCHANTMENT_SLOT; ++slot)
+        if (item->GetEnchantmentId(EnchantmentSlot(slot)))
+            return false;
+    return true;
+}
+
+bool UsesStore(Player const* player)
+{
+    return Enabled && player && player->GetSession() && !player->GetSession()->IsBot();
+}
+
+uint32 AccountOf(Player const* player)
+{
+    return player->GetSession()->GetAccountId();
+}
+
+std::string RowSql(uint32 account, uint32 item, uint32 count)
+{
+    if (!count)
+        return Acore::StringFormat("DELETE FROM `coa_material_storage` WHERE `account` = {} AND `item` = {}",
+            account, item);
+    return Acore::StringFormat("REPLACE INTO `coa_material_storage` (`account`, `item`, `count`) VALUES ({}, {}, {})",
+        account, item, count);
+}
+
+std::map<uint32, uint32> LoadRows(uint32 account)
+{
+    std::map<uint32, uint32> items;
+    if (QueryResult result = CharacterDatabase.Query(
+        "SELECT `item`, `count` FROM `coa_material_storage` WHERE `account` = {}", account))
+    {
+        do
+        {
+            Field* fields = result->Fetch();
+            if (uint32 const count = fields[1].Get<uint32>())
+                items[fields[0].Get<uint32>()] = count;
+        } while (result->NextRow());
+    }
+    return items;
+}
+
+void Acquire(uint32 account)
+{
+    std::map<uint32, uint32> rows = LoadRows(account);
+    std::lock_guard<std::mutex> guard(StoreLock);
+    AccountStore& store = Stores[account];
+    if (store.Refs++ == 0)
+        store.Items = std::move(rows);
+}
+
+void Release(uint32 account)
+{
+    std::lock_guard<std::mutex> guard(StoreLock);
+    auto it = Stores.find(account);
+    if (it != Stores.end() && --it->second.Refs == 0)
+        Stores.erase(it);
+}
+
+bool IsLoaded(uint32 account)
+{
+    std::lock_guard<std::mutex> guard(StoreLock);
+    return Stores.count(account) != 0;
+}
+
+uint32 Stored(uint32 account, uint32 item)
+{
+    std::lock_guard<std::mutex> guard(StoreLock);
+    auto store = Stores.find(account);
+    if (store == Stores.end())
+        return 0;
+    auto entry = store->second.Items.find(item);
+    return entry == store->second.Items.end() ? 0 : entry->second;
+}
+
+Entries Snapshot(uint32 account)
+{
+    std::lock_guard<std::mutex> guard(StoreLock);
+    auto store = Stores.find(account);
+    if (store == Stores.end())
+        return {};
+    return Entries(store->second.Items.begin(), store->second.Items.end());
+}
+
+uint32 Adjust(uint32 account, uint32 item, int64 delta)
+{
+    std::lock_guard<std::mutex> guard(StoreLock);
+    auto store = Stores.find(account);
+    if (store == Stores.end())
+        return 0;
+    uint32& count = store->second.Items[item];
+    int64 const next = std::clamp<int64>(int64(count) + delta, 0, 0xFFFFFFFFll);
+    count = uint32(next);
+    if (!count)
+        store->second.Items.erase(item);
+    return uint32(next);
+}
+
+bool TryTake(uint32 account, uint32 item, uint32 count, uint32& left)
+{
+    std::lock_guard<std::mutex> guard(StoreLock);
+    auto store = Stores.find(account);
+    if (store == Stores.end())
+        return false;
+    auto entry = store->second.Items.find(item);
+    if (entry == store->second.Items.end() || entry->second < count)
+        return false;
+    entry->second -= count;
+    left = entry->second;
+    if (!left)
+        store->second.Items.erase(entry);
+    return true;
+}
+
+void SendAddon(Player* player, std::string const& body)
+{
+    WorldPacket packet;
+    ChatHandler::BuildChatPacket(packet, CHAT_MSG_WHISPER, LANG_ADDON, player, player,
+        std::string(AddonPrefix) + "\t" + body);
+    player->SendDirectMessage(&packet);
+}
+
+void PushContents(Player* player)
+{
+    if (!UsesStore(player))
+        return;
+    SendAddon(player, "BEGIN");
+    for (std::string const& body : EncodeEntries(Snapshot(AccountOf(player))))
+        SendAddon(player, body);
+    SendAddon(player, "END");
+}
+
+std::string ItemLink(ItemTemplate const* proto)
+{
+    return Acore::StringFormat("|c{:08x}|Hitem:{}:0:0:0:0:0:0:0:0|h[{}]|h|r", ItemQualityColors[proto->Quality],
+        proto->ItemId, proto->Name1);
+}
+
+bool Covers(Player* player, uint32 itemId, uint32 inBags, uint32 needed)
+{
+    if (!UsesStore(player) || !IsStorableTemplate(sObjectMgr->GetItemTemplate(itemId)))
+        return false;
+    return SplitReagent(inBags, Stored(AccountOf(player), itemId), needed).Enough;
+}
+
+uint32 Take(Player* player, uint32 itemId, uint32 inBags, uint32 needed)
+{
+    if (!UsesStore(player) || !IsStorableTemplate(sObjectMgr->GetItemTemplate(itemId)))
+        return needed;
+
+    uint32 const account = AccountOf(player);
+    uint32 fromStore = 0;
+    uint32 remaining = 0;
+    {
+        std::lock_guard<std::mutex> guard(StoreLock);
+        auto store = Stores.find(account);
+        if (store == Stores.end())
+            return needed;
+        auto entry = store->second.Items.find(itemId);
+        if (entry == store->second.Items.end())
+            return needed;
+        fromStore = SplitReagent(inBags, entry->second, needed).FromStore;
+        entry->second -= fromStore;
+        remaining = entry->second;
+        if (!remaining)
+            store->second.Items.erase(entry);
+    }
+    if (fromStore)
+    {
+        CharacterDatabase.Execute(RowSql(account, itemId, remaining));
+        PushContents(player);
+    }
+    return needed - fromStore;
+}
+
+void CommitWithInventory(Player* player, std::vector<std::pair<uint32, uint32>> const& rows)
+{
+    CharacterDatabaseTransaction trans = CharacterDatabase.BeginTransaction();
+    player->SaveInventoryAndGoldToDB(trans);
+    for (auto const& [item, count] : rows)
+        trans->Append(RowSql(AccountOf(player), item, count));
+    CharacterDatabase.CommitTransaction(trans);
+}
+
+template<class Visit>
+void ForEachBagItem(Player* player, Visit visit)
+{
+    for (uint8 slot = INVENTORY_SLOT_ITEM_START; slot < INVENTORY_SLOT_ITEM_END; ++slot)
+        if (Item* item = player->GetItemByPos(INVENTORY_SLOT_BAG_0, slot))
+            visit(item, INVENTORY_SLOT_BAG_0, slot);
+    for (uint8 bagSlot = INVENTORY_SLOT_BAG_START; bagSlot < INVENTORY_SLOT_BAG_END; ++bagSlot)
+        if (Bag* bag = player->GetBagByPos(bagSlot))
+            for (uint32 slot = 0; slot < bag->GetBagSize(); ++slot)
+                if (Item* item = bag->GetItemByPos(uint8(slot)))
+                    visit(item, bagSlot, uint8(slot));
+}
+
+void Deposit(Player* player, ChatHandler* handler)
+{
+    struct Stack { uint8 Bag; uint8 Slot; uint32 Entry; uint32 Count; };
+    std::vector<Stack> stacks;
+    ForEachBagItem(player, [&](Item* item, uint8 bag, uint8 slot)
+    {
+        if (IsStorableTemplate(item->GetTemplate()) && IsPlainInstance(item))
+            stacks.push_back({bag, slot, item->GetEntry(), item->GetCount()});
+    });
+    if (stacks.empty())
+    {
+        handler->SendSysMessage("You carry no materials that material storage accepts.");
+        return;
+    }
+
+    uint32 const account = AccountOf(player);
+    std::map<uint32, uint32> deposited;
+    for (Stack const& stack : stacks)
+    {
+        player->DestroyItem(stack.Bag, stack.Slot, true);
+        deposited[stack.Entry] += stack.Count;
+    }
+    std::vector<std::pair<uint32, uint32>> rows;
+    uint32 total = 0;
+    for (auto const& [entry, count] : deposited)
+    {
+        rows.emplace_back(entry, Adjust(account, entry, count));
+        total += count;
+    }
+    CommitWithInventory(player, rows);
+    handler->PSendSysMessage("Deposited {} materials of {} kinds into material storage.", total, deposited.size());
+    PushContents(player);
+}
+
+void Withdraw(Player* player, ChatHandler* handler, ItemTemplate const* proto, uint32 requested)
+{
+    if (!IsStorableTemplate(proto))
+    {
+        handler->SendSysMessage("Material storage does not hold that item.");
+        return;
+    }
+    uint32 const account = AccountOf(player);
+    uint32 const stored = Stored(account, proto->ItemId);
+    if (!stored)
+    {
+        handler->PSendSysMessage("You have no {} in material storage.", ItemLink(proto));
+        return;
+    }
+
+    uint32 want = std::min(requested ? requested : proto->GetMaxStackSize(), stored);
+    ItemPosCountVec dest;
+    uint32 noSpace = 0;
+    InventoryResult result = player->CanStoreNewItem(NULL_BAG, NULL_SLOT, dest, proto->ItemId, want, &noSpace);
+    if (result != EQUIP_ERR_OK)
+    {
+        want = want > noSpace ? want - noSpace : 0;
+        dest.clear();
+        if (!want || player->CanStoreNewItem(NULL_BAG, NULL_SLOT, dest, proto->ItemId, want) != EQUIP_ERR_OK)
+        {
+            player->SendEquipError(EQUIP_ERR_INVENTORY_FULL, nullptr, nullptr, proto->ItemId);
+            return;
+        }
+    }
+
+    uint32 left = 0;
+    if (!TryTake(account, proto->ItemId, want, left))
+    {
+        handler->SendSysMessage("Material storage changed; try again.");
+        PushContents(player);
+        return;
+    }
+    if (Item* item = player->StoreNewItem(dest, proto->ItemId, true))
+        player->SendNewItem(item, want, true, false);
+    CommitWithInventory(player, {{proto->ItemId, left}});
+    handler->PSendSysMessage("Withdrew {} x{} from material storage ({} left).", ItemLink(proto), want, left);
+    PushContents(player);
+}
+
+void List(Player* player, ChatHandler* handler)
+{
+    Entries const entries = Snapshot(AccountOf(player));
+    if (entries.empty())
+    {
+        handler->SendSysMessage("Your material storage is empty. Use .materials deposit to store materials.");
+        return;
+    }
+    std::vector<std::pair<ItemTemplate const*, uint32>> rows;
+    for (auto const& [item, count] : entries)
+        if (ItemTemplate const* proto = sObjectMgr->GetItemTemplate(item))
+            rows.emplace_back(proto, count);
+    std::sort(rows.begin(), rows.end(), [](auto const& a, auto const& b) { return a.first->Name1 < b.first->Name1; });
+    handler->PSendSysMessage("Material storage ({} kinds):", rows.size());
+    for (auto const& [proto, count] : rows)
+        handler->PSendSysMessage("  {} x{}", ItemLink(proto), count);
+}
+
+bool Ready(ChatHandler* handler, Player*& player)
+{
+    player = handler->GetSession() ? handler->GetSession()->GetPlayer() : nullptr;
+    if (!player)
+        return false;
+    if (!UsesStore(player) || !IsLoaded(AccountOf(player)))
+    {
+        handler->SendSysMessage("Material storage is not available.");
+        return false;
+    }
+    return true;
+}
+
+constexpr char ClientLua[] = R"lua(
+if not CoAMaterialStorage then
+  local PREFIX = "COAMATS"
+  local ROWS = 14
+  local ROW_HEIGHT = 22
+  local state = { counts = {}, incoming = nil, sorted = {} }
+  CoAMaterialStorage = state
+
+  local function send(body)
+    SendAddonMessage(PREFIX, body, "WHISPER", UnitName("player"))
+  end
+
+  function state.Stored(itemId)
+    return state.counts[itemId] or 0
+  end
+
+  local function linkId(link)
+    return link and tonumber(link:match("item:(%d+)"))
+  end
+
+  local reagentInfo = GetTradeSkillReagentInfo
+  GetTradeSkillReagentInfo = function(skill, reagent)
+    local name, texture, count, playerCount = reagentInfo(skill, reagent)
+    local itemId = linkId(GetTradeSkillReagentItemLink(skill, reagent))
+    if itemId and playerCount then
+      playerCount = playerCount + state.Stored(itemId)
+    end
+    return name, texture, count, playerCount
+  end
+
+  local skillInfo = GetTradeSkillInfo
+  GetTradeSkillInfo = function(skill)
+    local name, kind, available, expanded, altVerb = skillInfo(skill)
+    if kind and kind ~= "header" and next(state.counts) then
+      local reagents = GetTradeSkillNumReagents(skill) or 0
+      local craftable
+      for reagent = 1, reagents do
+        local _, _, count, have = GetTradeSkillReagentInfo(skill, reagent)
+        local fits = (count and count > 0) and math.floor((have or 0) / count) or 0
+        craftable = craftable and math.min(craftable, fits) or fits
+      end
+      if craftable and craftable > (available or 0) then
+        available = craftable
+      end
+    end
+    return name, kind, available, expanded, altVerb
+  end
+
+  local frame = CreateFrame("Frame", "CoAMaterialStorageFrame", UIParent)
+  frame:Hide()
+  frame:SetSize(320, 84 + ROWS * ROW_HEIGHT)
+  frame:SetPoint("CENTER")
+  frame:SetFrameStrata("DIALOG")
+  frame:SetToplevel(true)
+  frame:EnableMouse(true)
+  frame:SetMovable(true)
+  frame:RegisterForDrag("LeftButton")
+  frame:SetScript("OnDragStart", frame.StartMoving)
+  frame:SetScript("OnDragStop", frame.StopMovingOrSizing)
+  frame:SetBackdrop({
+    bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background",
+    edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Border",
+    tile = true, tileSize = 32, edgeSize = 32,
+    insets = { left = 11, right = 12, top = 12, bottom = 11 },
+  })
+  tinsert(UISpecialFrames, "CoAMaterialStorageFrame")
+
+  local title = frame:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+  title:SetPoint("TOP", 0, -18)
+  title:SetText("Material Storage")
+
+  local close = CreateFrame("Button", nil, frame, "UIPanelCloseButton")
+  close:SetPoint("TOPRIGHT", -6, -6)
+
+  local empty = frame:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+  empty:SetPoint("CENTER")
+  empty:SetText("No materials stored.")
+
+  local scroll = CreateFrame("ScrollFrame", "CoAMaterialStorageScroll", frame, "FauxScrollFrameTemplate")
+  scroll:SetPoint("TOPLEFT", 16, -42)
+  scroll:SetPoint("BOTTOMRIGHT", -36, 44)
+
+  local rows = {}
+  local function refresh()
+    local sorted = state.sorted
+    wipe(sorted)
+    for itemId, count in pairs(state.counts) do
+      local name, _, quality, _, _, _, _, _, _, texture = GetItemInfo(itemId)
+      sorted[#sorted + 1] = { id = itemId, count = count, name = name or ("item " .. itemId),
+        quality = quality or 1, texture = texture or "Interface\\Icons\\INV_Misc_QuestionMark" }
+    end
+    table.sort(sorted, function(a, b) return a.name < b.name end)
+    FauxScrollFrame_Update(scroll, #sorted, ROWS, ROW_HEIGHT)
+    local offset = FauxScrollFrame_GetOffset(scroll)
+    for index = 1, ROWS do
+      local row, entry = rows[index], sorted[offset + index]
+      if entry then
+        local r, g, b = GetItemQualityColor(entry.quality)
+        row.entry = entry
+        row.icon:SetTexture(entry.texture)
+        row.name:SetText(entry.name)
+        row.name:SetTextColor(r, g, b)
+        row.count:SetText(entry.count)
+        row:Show()
+      else
+        row.entry = nil
+        row:Hide()
+      end
+    end
+    if #sorted == 0 then empty:Show() else empty:Hide() end
+  end
+  state.Refresh = refresh
+  scroll:SetScript("OnVerticalScroll", function(self, value)
+    FauxScrollFrame_OnVerticalScroll(self, value, ROW_HEIGHT, refresh)
+  end)
+
+  for index = 1, ROWS do
+    local row = CreateFrame("Button", nil, frame)
+    row:SetSize(264, ROW_HEIGHT)
+    row:SetPoint("TOPLEFT", 18, -42 - (index - 1) * ROW_HEIGHT)
+    row:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
+    row.icon = row:CreateTexture(nil, "ARTWORK")
+    row.icon:SetSize(18, 18)
+    row.icon:SetPoint("LEFT", 2, 0)
+    row.name = row:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+    row.name:SetPoint("LEFT", row.icon, "RIGHT", 6, 0)
+    row.name:SetJustifyH("LEFT")
+    row.count = row:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+    row.count:SetPoint("RIGHT", -4, 0)
+    row:RegisterForClicks("LeftButtonUp")
+    row:SetScript("OnClick", function(self)
+      if self.entry then
+        send("WITHDRAW " .. self.entry.id .. " " .. (IsShiftKeyDown() and 1 or 0))
+      end
+    end)
+    row:SetScript("OnEnter", function(self)
+      if self.entry then
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:SetHyperlink("item:" .. self.entry.id)
+        GameTooltip:AddLine("Click: withdraw a stack. Shift-click: withdraw one.", 0, 1, 0)
+        GameTooltip:Show()
+      end
+    end)
+    row:SetScript("OnLeave", GameTooltip_Hide)
+    rows[index] = row
+  end
+
+  local deposit = CreateFrame("Button", nil, frame, "UIPanelButtonTemplate")
+  deposit:SetSize(120, 22)
+  deposit:SetPoint("BOTTOM", 0, 16)
+  deposit:SetText("Deposit All")
+  deposit:SetScript("OnClick", function() send("DEPOSIT") end)
+
+  frame:SetScript("OnShow", function() refresh() send("LIST") end)
+
+  function state.Toggle()
+    if frame:IsShown() then frame:Hide() else frame:Show() end
+  end
+
+  SLASH_COAMATERIALS1 = "/materials"
+  SLASH_COAMATERIALS2 = "/mats"
+  SlashCmdList["COAMATERIALS"] = state.Toggle
+
+  local function addTradeSkillButton()
+    if state.tradeSkillButton or not TradeSkillFrame then
+      return
+    end
+    local button = CreateFrame("Button", nil, TradeSkillFrame, "UIPanelButtonTemplate")
+    button:SetSize(80, 20)
+    button:SetPoint("TOPLEFT", TradeSkillFrame, "TOPRIGHT", -36, -48)
+    button:SetText("Materials")
+    button:SetScript("OnClick", state.Toggle)
+    state.tradeSkillButton = button
+  end
+
+  local events = CreateFrame("Frame")
+  events:RegisterEvent("CHAT_MSG_ADDON")
+  events:RegisterEvent("ADDON_LOADED")
+  events:SetScript("OnEvent", function(_, event, prefix, message)
+    if event == "ADDON_LOADED" then
+      if prefix == "Blizzard_TradeSkillUI" then addTradeSkillButton() end
+      return
+    end
+    if prefix ~= PREFIX or not message then
+      return
+    end
+    if message == "BEGIN" then
+      state.incoming = {}
+    elseif message == "END" then
+      state.counts = state.incoming or {}
+      state.incoming = nil
+      if frame:IsShown() then refresh() end
+      if TradeSkillFrame and TradeSkillFrame:IsShown() and TradeSkillFrame_Update then
+        TradeSkillFrame_Update()
+      end
+    elseif state.incoming and message:sub(1, 2) == "I " then
+      for itemId, count in message:sub(3):gmatch("(%d+):(%d+)") do
+        state.incoming[tonumber(itemId)] = tonumber(count)
+      end
+    end
+  end)
+  addTradeSkillButton()
+  send("LIST")
+end
+)lua";
+
+void HandleAddonRequest(Player* player, std::string_view request)
+{
+    ChatHandler handler(player->GetSession());
+    if (request == "LIST")
+        PushContents(player);
+    else if (request == "DEPOSIT")
+        Deposit(player, &handler);
+    else if (request.substr(0, 9) == "WITHDRAW ")
+    {
+        std::string const args(request.substr(9));
+        uint32 itemId = 0;
+        uint32 count = 0;
+        if (std::sscanf(args.c_str(), "%u %u", &itemId, &count) >= 1)
+            if (ItemTemplate const* proto = sObjectMgr->GetItemTemplate(itemId))
+                Withdraw(player, &handler, proto, count);
+    }
+}
+}
+
+class CoAMaterialStorageWorld final : public WorldScript
+{
+public:
+    CoAMaterialStorageWorld() : WorldScript("coa_material_storage_world", {WORLDHOOK_ON_AFTER_CONFIG_LOAD}) { }
+
+    void OnAfterConfigLoad(bool) override
+    {
+        std::vector<uint32> subclasses = ParseSubclasses(
+            sConfigMgr->GetOption<std::string>("CoA.MaterialStorage.Subclasses", "12"));
+        {
+            std::unique_lock<std::shared_mutex> guard(SubclassLock);
+            Subclasses = std::move(subclasses);
+        }
+        Enabled = sConfigMgr->GetOption<bool>("CoA.MaterialStorage.Enable", true);
+    }
+};
+
+class CoAMaterialStoragePlayer final : public PlayerScript
+{
+public:
+    CoAMaterialStoragePlayer()
+        : PlayerScript("coa_material_storage_player",
+            {PLAYERHOOK_ON_LOGIN, PLAYERHOOK_ON_LOGOUT, PLAYERHOOK_CAN_PLAYER_USE_PRIVATE_CHAT})
+    {
+    }
+
+    void OnPlayerLogin(Player* player) override
+    {
+        if (!player->GetSession() || player->GetSession()->IsBot())
+            return;
+        Acquire(AccountOf(player));
+        if (!Enabled)
+            return;
+        ObjectGuid const guid = player->GetGUID();
+        player->m_Events.AddEventAtOffset([guid]()
+        {
+            Player* player = ObjectAccessor::FindPlayer(guid);
+            if (player && player->IsInWorld())
+                RunAscensionClientLua(player, {LuaRequirementType, LuaRequirementRow, LuaToken, ClientLua});
+        }, LoginLuaDelay);
+    }
+
+    void OnPlayerLogout(Player* player) override
+    {
+        if (!player->GetSession() || player->GetSession()->IsBot())
+            return;
+        Release(AccountOf(player));
+    }
+
+    bool OnPlayerCanUseChat(Player* player, uint32 type, uint32 language, std::string& message,
+        Player* receiver) override
+    {
+        if (type != CHAT_MSG_WHISPER || language != LANG_ADDON || receiver != player)
+            return true;
+        std::string_view const prefix = AddonPrefix;
+        if (message.size() <= prefix.size() || message.compare(0, prefix.size(), prefix) != 0 ||
+            message[prefix.size()] != '\t')
+            return true;
+        if (UsesStore(player) && IsLoaded(AccountOf(player)))
+            HandleAddonRequest(player, std::string_view(message).substr(prefix.size() + 1));
+        return false;
+    }
+};
+
+class CoAMaterialStorageCommands final : public CommandScript
+{
+public:
+    CoAMaterialStorageCommands() : CommandScript("coa_material_storage_commands") { }
+
+    ChatCommandTable GetCommands() const override
+    {
+        static ChatCommandTable materialsTable =
+        {
+            { "", HandleList, SEC_PLAYER, Console::No },
+            { "deposit", HandleDeposit, SEC_PLAYER, Console::No },
+            { "withdraw", HandleWithdraw, SEC_PLAYER, Console::No },
+        };
+        static ChatCommandTable commandTable =
+        {
+            { "materials", materialsTable },
+        };
+        return commandTable;
+    }
+
+    static bool HandleList(ChatHandler* handler)
+    {
+        Player* player = nullptr;
+        if (Ready(handler, player))
+            List(player, handler);
+        return true;
+    }
+
+    static bool HandleDeposit(ChatHandler* handler)
+    {
+        Player* player = nullptr;
+        if (Ready(handler, player))
+            Deposit(player, handler);
+        return true;
+    }
+
+    static bool HandleWithdraw(ChatHandler* handler, ItemTemplate const* proto, Optional<uint32> count)
+    {
+        Player* player = nullptr;
+        if (Ready(handler, player))
+            Withdraw(player, handler, proto, count.value_or(0));
+        return true;
+    }
+};
+
+void AddSC_CoAMaterialStorage()
+{
+    GetCoASpellReagentSource().Covers = Covers;
+    GetCoASpellReagentSource().Take = Take;
+    new CoAMaterialStorageWorld();
+    new CoAMaterialStoragePlayer();
+    new CoAMaterialStorageCommands();
+}

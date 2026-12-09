@@ -1,0 +1,89 @@
+import os
+from pathlib import Path
+import re
+import shutil
+import sqlite3
+import subprocess
+import tempfile
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parents[2]
+POLICY = ROOT / 'src/server/coa/CoAMaterialStoragePolicy.h'
+STORAGE = ROOT / 'src/server/coa/CoAMaterialStorage.cpp'
+SPELL = ROOT / 'src/server/game/Spells/Spell.cpp'
+SOURCE = ROOT / 'src/server/game/Spells/CoASpellReagentSource.h'
+SCHEMA = ROOT / 'data/sql/updates/pending_db_characters/rev_20261209_01_coa_material_storage.sql'
+CONFIG = ROOT / 'src/server/coa/conf/coa.conf.dist'
+LOADER = ROOT / 'src/server/coa/CoAScriptLoader.cpp'
+
+
+def read(path):
+    return path.read_text(encoding='utf-8')
+
+
+def run_policy_harness():
+    policy = re.sub(r'^#include "[^"]+"\n', '', read(POLICY), flags=re.M)
+    code = read(HERE / 'harness.cpp').replace('// ACTUAL_POLICY', policy)
+    compiler = shutil.which(os.environ.get('CXX', 'cl.exe' if os.name == 'nt' else 'c++'))
+    assert compiler
+    with tempfile.TemporaryDirectory(prefix='coa-material-storage-') as directory:
+        out = Path(directory)
+        cpp = out / 'harness.cpp'
+        exe = out / ('harness.exe' if os.name == 'nt' else 'harness')
+        cpp.write_text(code, encoding='utf-8')
+        flags = (['/nologo', '/std:c++20', '/EHsc', str(cpp), '/Fe' + str(exe)]
+                 if Path(compiler).stem.lower() == 'cl' else ['-std=c++20', str(cpp), '-o', str(exe)])
+        subprocess.run([compiler, *flags], cwd=out, check=True, timeout=120)
+        subprocess.run([str(exe)], cwd=out, check=True, timeout=30)
+
+
+def check_schema():
+    db = sqlite3.connect(':memory:')
+    db.executescript(re.sub(r'\) ENGINE=InnoDB[^;]*;', ');', read(SCHEMA)))
+    db.execute('INSERT INTO coa_material_storage VALUES (1, 10940, 3)')
+    db.execute('INSERT INTO coa_material_storage VALUES (2, 10940, 4)')
+    try:
+        db.execute('INSERT INTO coa_material_storage VALUES (1, 10940, 9)')
+    except sqlite3.IntegrityError:
+        pass
+    else:
+        raise AssertionError('one row per account and item')
+    db.executescript(re.sub(r'\) ENGINE=InnoDB[^;]*;', ');', read(SCHEMA)))
+    assert db.execute('SELECT SUM(count) FROM coa_material_storage').fetchone()[0] == 7, 'rerun keeps rows'
+
+
+def check_spell_call_sites():
+    spell = read(SPELL)
+    check = spell[spell.index('Spell::CheckItems'):]
+    reagents = check[check.index('check reagents'):check.index('check totem-item requirements')]
+    assert 'GetCoASpellReagentSource()' in reagents and 'SPELL_FAILED_REAGENTS' in reagents
+    take = spell[spell.index('void Spell::TakeReagents()'):spell.index('void Spell::HandleThreatSpells()')]
+    assert 'GetCoASpellReagentSource()' in take
+    assert take.index('GetItemCount(itemid)') < take.index('DestroyItemCount(itemid')
+    assert '#include "CoASpellReagentSource.h"' in spell
+    assert 'Covers' in read(SOURCE) and 'Take' in read(SOURCE)
+
+
+def check_wiring():
+    assert re.search(r'^CoA\.MaterialStorage\.Enable = 1$', read(CONFIG), re.M)
+    assert re.search(r'^CoA\.MaterialStorage\.Subclasses = "12"$', read(CONFIG), re.M)
+    loader = read(LOADER)
+    assert 'void AddSC_CoAMaterialStorage();' in loader and '    AddSC_CoAMaterialStorage();' in loader
+    storage = read(STORAGE)
+    for needle in ('SaveInventoryAndGoldToDB', 'IsBot()', 'SplitReagent', 'RunAscensionClientLua',
+                   '"COAMATS"', 'GetCoASpellReagentSource()'):
+        assert needle in storage, needle
+    ready = storage[storage.index('bool Ready('):]
+    assert 'IsLoaded(AccountOf(player))' in ready[:ready.index('return true;')], 'commands need a loaded store'
+
+
+def main():
+    run_policy_harness()
+    check_schema()
+    check_spell_call_sites()
+    check_wiring()
+    print('material storage: ok')
+
+
+if __name__ == '__main__':
+    main()

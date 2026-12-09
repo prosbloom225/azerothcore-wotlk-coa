@@ -17,6 +17,14 @@ CoA.RotationAssist.Enable = 1
 # Shirts, bags/quivers, Arclight Spanner and excluded ambiguous families cannot be upgraded.
 CoA.Crafting.MaxUpgradeSteps = 2
 
+# Account-wide material storage. Players deposit materials with .materials deposit (or the /materials window
+# sent to hot-patch clients); spell reagent costs the bags cannot cover are paid from the account's storage.
+# Only spell reagents draw from storage: vendors, quests and NPC scripts still need the items in the bags.
+# Subclasses lists the Trade Goods (class 7) subclasses accepted; 12 is Enchanting. Stackable, non-binding,
+# non-expiring items only. Applies on startup and config reload.
+CoA.MaterialStorage.Enable = 1
+CoA.MaterialStorage.Subclasses = "12"
+
 # Summoned guardians and class minions (Necromancer minions, Shaman Feral Spirit wolves and similar) follow the
 # player through far travel, as a hunter or warlock pet does: hearthstones and portals, dungeon and raid entries and
 # exits, and teleports of more than 100 yards on the same map. On the same map and instance the guardians are moved

@@ -389,6 +389,8 @@
     "src/server/coa/CoAItemReplacement.h",
     "src/server/coa/CoALevelBoostNpc.cpp",
     "src/server/coa/CoALfgStartPoint.cpp",
+    "src/server/coa/CoAMaterialStorage.cpp",
+    "src/server/coa/CoAMaterialStoragePolicy.h",
     "src/server/coa/CoAOtherSideDamage.h",
     "src/server/coa/CoAPortablePartyPlatter.cpp",
     "src/server/coa/CoAProfessionRescale.cpp",

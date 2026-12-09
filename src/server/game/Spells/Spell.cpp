@@ -24,6 +24,7 @@
 #include "BossControlTargeting.h"
 #include "CharmInfo.h"
 #include "CellImpl.h"
+#include "CoASpellReagentSource.h"
 #include "Common.h"
 #include "ConditionMgr.h"
 #include "DisableMgr.h"
@@ -5733,7 +5734,13 @@ void Spell::TakeReagents()
         if (m_targets.GetItemTargetEntry() == itemid)
             m_targets.SetItemTarget(nullptr);
 
-        p_caster->DestroyItemCount(itemid, itemcount, true);
+        CoASpellReagentSource const& reagentSource = GetCoASpellReagentSource();
+        uint32 const inBags = p_caster->GetItemCount(itemid);
+        if (reagentSource.Take && inBags < itemcount)
+            itemcount = reagentSource.Take(p_caster, itemid, inBags, itemcount);
+
+        if (itemcount)
+            p_caster->DestroyItemCount(itemid, itemcount, true);
     }
 }
 
@@ -7644,7 +7651,12 @@ SpellCastResult Spell::CheckItems(uint32* param1, uint32* param2)
                     }
                 }
                 if (!player->HasItemCount(itemid, itemcount))
-                    return SPELL_FAILED_REAGENTS;
+                {
+                    CoASpellReagentSource const& reagentSource = GetCoASpellReagentSource();
+                    if (!reagentSource.Covers ||
+                        !reagentSource.Covers(player, itemid, player->GetItemCount(itemid), itemcount))
+                        return SPELL_FAILED_REAGENTS;
+                }
             }
         }
 

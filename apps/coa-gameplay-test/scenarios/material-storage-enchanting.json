@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "name": "Account material storage pays enchanting reagents for every character of the account",
+  "contract": "CoA material storage (CoA.MaterialStorage.Enable = 1, Subclasses 12) keeps stackable, non-binding Trade Goods > Enchanting items per account. Enchant Bracer - Minor Health (7418) costs one Strange Dust (10940), needs a Runed Copper Rod (6218, totem category 6) and puts enchantment 41 in the permanent slot. The depositor stores three Strange Dust with .materials deposit; the Runed Copper Rod (stackable 1) is not accepted and stays in the bags. The crafter, a second character of the same account with no dust in its bags, enchants its bracers from storage (two dust left). A character of another account cannot. When the crafter holds one dust in its bags, the bags pay first, so withdrawing five returns the two still stored.",
+  "timeout_ms": 90000,
+  "location": { "map": 0, "x": -8914, "y": -133, "z": 80.6, "o": 0 },
+  "players": [
+    { "id": "depositor", "race": 1, "class": 1, "level": 60 },
+    { "id": "crafter", "race": 1, "class": 1, "level": 60, "account_of": "depositor" },
+    { "id": "stranger", "race": 1, "class": 1, "level": 60 }
+  ],
+  "steps": [
+    { "action": "wait", "ms": 1000 },
+    { "action": "add_item", "actor": "depositor", "item": 10940, "count": 3 },
+    { "action": "add_item", "actor": "depositor", "item": 6218 },
+    { "action": "command", "actor": "depositor", "command": ".materials deposit" },
+    { "action": "assert", "label": "deposit empties the bags of Strange Dust", "actor": "depositor", "metric": "item_count", "item": 10940, "equals": 0, "within_ms": 3000 },
+    { "action": "assert", "label": "the Runed Copper Rod is a tool and stays in the bags", "actor": "depositor", "metric": "item_count", "item": 6218, "equals": 1 },
+    { "action": "set_skill", "actor": "crafter", "skill": 333, "value": 75, "maximum": 75 },
+    { "action": "learn", "actor": "crafter", "spell": 7418 },
+    { "action": "add_item", "actor": "crafter", "item": 6218 },
+    { "action": "add_item", "actor": "crafter", "item": 27447 },
+    { "action": "set_skill", "actor": "stranger", "skill": 333, "value": 75, "maximum": 75 },
+    { "action": "learn", "actor": "stranger", "spell": 7418 },
+    { "action": "add_item", "actor": "stranger", "item": 6218 },
+    { "action": "add_item", "actor": "stranger", "item": 27447 },
+    { "action": "assert", "label": "the crafter carries no Strange Dust", "actor": "crafter", "metric": "item_count", "item": 10940, "equals": 0 },
+    { "action": "cast", "actor": "crafter", "spell": 7418, "target_item": 27447 },
+    { "action": "assert", "label": "the same account's storage pays for the enchant", "actor": "crafter", "metric": "item_enchantment", "item": 27447, "slot": 0, "equals": 41, "within_ms": 10000 },
+    { "action": "cast", "actor": "stranger", "spell": 7418, "target_item": 27447 },
+    { "action": "wait", "ms": 7000 },
+    { "action": "assert", "label": "another account's storage is not shared", "actor": "stranger", "metric": "item_enchantment", "item": 27447, "slot": 0, "equals": 0 },
+    { "action": "add_item", "actor": "crafter", "item": 10940, "count": 1 },
+    { "action": "cast", "actor": "crafter", "spell": 7418, "target_item": 27447 },
+    { "action": "assert", "label": "the bags pay before storage", "actor": "crafter", "metric": "item_count", "item": 10940, "equals": 0, "within_ms": 10000 },
+    { "action": "wait", "ms": 1000 },
+    { "action": "command", "actor": "depositor", "command": ".materials withdraw 10940 5" },
+    { "action": "assert", "label": "withdrawing returns the two dust left in storage", "actor": "depositor", "metric": "item_count", "item": 10940, "equals": 2, "within_ms": 3000 }
+  ]
+}

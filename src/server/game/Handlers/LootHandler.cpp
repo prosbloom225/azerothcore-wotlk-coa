@@ -15,6 +15,7 @@
  * with this program. If not, see <http://www.gnu.org/licenses/>.
  */
 
+#include "ManastormBonusCache.h"
 #include "Corpse.h"
 #include "Creature.h"
 #include "GameObject.h"
@@ -77,7 +78,7 @@ void WorldSession::HandleAutostoreLootItemOpcode(WorldPacket& recvData)
         }
 
         loot = &pItem->loot;
-        bonusCacheOverflow = pItem->GetEntry() == 1478051 || pItem->GetEntry() == 1478052;
+        bonusCacheOverflow = Ascension::Manastorm::IsBonusCache(pItem->GetEntry());
     }
     else if (lguid.IsCorpse())
     {

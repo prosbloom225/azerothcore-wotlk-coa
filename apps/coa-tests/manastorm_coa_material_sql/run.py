@@ -101,5 +101,78 @@ class MaterialChanceTests(unittest.TestCase):
         self.assertIn('coaChance > 100', source)
 
 
+class ExpansionMaterialTests(unittest.TestCase):
+    def test_expansion_pool_deduplication_and_rewards(self):
+        migration, = (ROOT / 'data/sql/updates/pending_db_world').glob(
+            'rev_*_manastorm_expansion_material_caches.sql')
+        sql = migration.read_text(encoding='utf-8')
+        with sqlite3.connect(':memory:') as db:
+            db.executescript("""
+                CREATE TABLE item_template (
+                    entry INTEGER PRIMARY KEY, name, class, subclass, displayid, Quality, Flags, FlagsExtra,
+                    ItemLevel, stackable, bonding, Material, ScriptName, minMoneyLoot, maxMoneyLoot);
+                CREATE TABLE item_loot_template (
+                    Entry, Item, Reference, Chance, QuestRequired, LootMode, GroupId, MinCount, MaxCount, Comment,
+                    PRIMARY KEY (Entry, Item));
+                CREATE TABLE manastorm_reward_rule (
+                    reward_key TEXT PRIMARY KEY, item_entry, base_amount, depth_step, amount_per_step,
+                    first_clear_only, apply_group_multiplier, apply_segment_multiplier, enabled);
+                INSERT INTO item_template VALUES
+                    (1478051, 'Classic', 15, 0, 61898, 6, 67588, 0, 61, 1, 1, 2, 'item_manastorm_bonus_cache',
+                        10000, 10000),
+                    (1478052, 'Gear', 15, 0, 61898, 6, 67588, 0, 61, 1, 1, 2, 'item_manastorm_bonus_cache',
+                        10000, 10000);
+                INSERT INTO item_loot_template VALUES
+                    (1478051, 2447, 0, 0, 0, 1, 1, 1, 1, 'material trigger'),
+                    (1478052, 97885, 0, 100, 0, 1, 0, 1, 1, 'gear');
+                INSERT INTO manastorm_reward_rule VALUES
+                    ('BONUS_CACHE_OTHER', 1478051, 1, 1, 0, 1, 0, 0, 1),
+                    ('BONUS_CACHE', 1478052, 1, 1, 0, 1, 0, 0, 1);
+                """)
+            sqlite_migration = sqlite_schema(sql).replace('INSERT IGNORE', 'INSERT OR IGNORE')
+            for _ in range(2):
+                db.executescript(sqlite_migration)
+            self.assertEqual(db.execute(
+                'SELECT item_entry, base_amount, first_clear_only, enabled FROM manastorm_reward_rule '
+                'ORDER BY item_entry'
+            ).fetchall(), [(1478051, 1, 1, 0), (1478052, 1, 1, 1), (1478053, 1, 1, 1), (1478054, 1, 1, 1)])
+            self.assertEqual(db.execute(
+                'SELECT Entry, Item FROM item_loot_template ORDER BY Entry'
+            ).fetchall(), [(1478051, 2447), (1478052, 97885), (1478053, 22785), (1478054, 36901)])
+            self.assertEqual(db.execute(
+                'SELECT entry, ScriptName, minMoneyLoot, maxMoneyLoot FROM item_template '
+                'WHERE entry IN (1478053, 1478054) ORDER BY entry'
+            ).fetchall(), [(1478053, 'item_manastorm_bonus_cache', 10000, 10000),
+                           (1478054, 'item_manastorm_bonus_cache', 10000, 10000)])
+            for cache, count, categories, familiar, foreign in (
+                (1478053, 64, 12, 22785, 36901),
+                (1478054, 58, 11, 36901, 22785),
+            ):
+                rows = db.execute(
+                    'SELECT category, item_entry, min_count, max_count, enabled '
+                    'FROM manastorm_expansion_material_cache_pool WHERE cache_entry = ?', (cache,)
+                ).fetchall()
+                self.assertEqual(len(rows), count)
+                self.assertEqual(len({row[0] for row in rows}), categories)
+                self.assertEqual(len({row[1] for row in rows}), count)
+                self.assertIn(familiar, {row[1] for row in rows})
+                self.assertNotIn(foreign, {row[1] for row in rows})
+                self.assertTrue(all(row[2:] == (1, 5, 1) for row in rows))
+
+    def test_expansion_rewards_use_depth_and_existing_eligibility(self):
+        policy = (ROOT / 'src/server/game/Loot/ManastormBonusCache.h').read_text(encoding='utf-8')
+        selector = policy.split('MaterialsCacheForDepth', 1)[1]
+        branches = re.findall(r'if \(depth >= (\d+)\)\s+return (\w+);', selector)
+        self.assertEqual(branches, [('400', 'NorthrendMaterialsCache'), ('300', 'OutlandMaterialsCache')])
+        self.assertIn('return 0;', selector)
+        rewards = (SOURCE.parent / 'ManastormRewards.cpp').read_text(encoding='utf-8')
+        self.assertIn('key == "BONUS_CACHE_TBC" || key == "BONUS_CACHE_WOTLK"', rewards)
+        self.assertIn('rule.WildcardOnly = key == "CASE" || key == "BONUS_CACHE"', rewards)
+        loop = rewards.split('for (RewardRule const& rule : _completionRewards)', 1)[1]
+        self.assertIn('(rule.NonWildcardOnly && wildcard)', loop)
+        self.assertIn('(rule.FirstClearOnly && !firstClear)', loop)
+        self.assertIn('rule.ItemEntry != Ascension::Manastorm::MaterialsCacheForDepth(run.GetDepth())', loop)
+
+
 if __name__ == '__main__':
     unittest.main()

@@ -2,6 +2,7 @@
 #include "ManastormReleaseStage.h"
 #include "ManastormRewards.h"
 
+#include "ManastormBonusCache.h"
 #include "GlobalScript.h"
 #include "Group.h"
 #include "Item.h"
@@ -696,11 +697,29 @@ namespace
     };
 
     using MaterialPools = std::vector<MaterialCategory>;
-    std::shared_ptr<MaterialPools const> MaterialCachePools;
+    using MaterialPoolPtr = std::shared_ptr<MaterialPools const>;
+    MaterialPoolPtr ClassicMaterialCachePools;
+    MaterialPoolPtr OutlandMaterialCachePools;
+    MaterialPoolPtr NorthrendMaterialCachePools;
 
-    void LoadMaterialCachePools()
+    MaterialPoolPtr GetMaterialCachePool(uint32 entry)
     {
-        auto pools = std::make_shared<MaterialPools>();
+        using namespace Ascension::Manastorm;
+        switch (entry)
+        {
+            case ClassicMaterialsCache:
+                return std::atomic_load(&ClassicMaterialCachePools);
+            case OutlandMaterialsCache:
+                return std::atomic_load(&OutlandMaterialCachePools);
+            case NorthrendMaterialsCache:
+                return std::atomic_load(&NorthrendMaterialCachePools);
+            default:
+                return {};
+        }
+    }
+
+    QueryResult QueryClassicMaterialCachePool()
+    {
         QueryResult result;
         if (ManastormModuleConfig::CoALootModeEnabled())
             result = WorldDatabase.Query(
@@ -711,6 +730,20 @@ namespace
             result = WorldDatabase.Query(
                 "SELECT category, item_entry, weight, min_count, max_count, 100 "
                 "FROM manastorm_material_cache_pool WHERE enabled = 1 ORDER BY category, item_entry");
+        return result;
+    }
+
+    QueryResult QueryExpansionMaterialCachePool(uint32 entry)
+    {
+        return WorldDatabase.Query(
+            "SELECT category, item_entry, weight, min_count, max_count, chance_pct "
+            "FROM manastorm_expansion_material_cache_pool WHERE cache_entry = {} AND enabled = 1 "
+            "ORDER BY category, item_entry", entry);
+    }
+
+    MaterialPoolPtr LoadMaterialCachePool(uint32 cacheEntry, QueryResult result)
+    {
+        auto pools = std::make_shared<MaterialPools>();
         bool valid = bool(result);
         if (result)
         {
@@ -746,15 +779,26 @@ namespace
             while (result->NextRow());
         }
 
-        std::shared_ptr<MaterialPools const> loaded;
         if (valid && pools->size() >= 3)
-            loaded = pools;
-        else
-            LOG_ERROR("module.manastorm.endless.rewards",
-                "Material cache 1478051 disabled: check material pool and CoA chance migrations, "
-                "and configure at least three valid categories with chances from 0 to 100.");
+            return pools;
 
-        std::atomic_store(&MaterialCachePools, loaded);
+        LOG_ERROR("module.manastorm.endless.rewards",
+            "Material cache {} disabled: check material pool migrations and configure at least three valid "
+            "categories with chances from 0 to 100.", cacheEntry);
+        return {};
+    }
+
+    void LoadMaterialCachePools()
+    {
+        using namespace Ascension::Manastorm;
+        std::atomic_store(&ClassicMaterialCachePools,
+            LoadMaterialCachePool(ClassicMaterialsCache, QueryClassicMaterialCachePool()));
+        if (sObjectMgr->GetItemTemplate(OutlandMaterialsCache))
+            std::atomic_store(&OutlandMaterialCachePools,
+                LoadMaterialCachePool(OutlandMaterialsCache, QueryExpansionMaterialCachePool(OutlandMaterialsCache)));
+        if (sObjectMgr->GetItemTemplate(NorthrendMaterialsCache))
+            std::atomic_store(&NorthrendMaterialCachePools,
+                LoadMaterialCachePool(NorthrendMaterialsCache, QueryExpansionMaterialCachePool(NorthrendMaterialsCache)));
     }
 
     class manastorm_material_cache_loader final : public WorldScript
@@ -785,10 +829,10 @@ namespace
                 return true;
 
             Item const* container = player->GetItemByGuid(loot.containerGUID);
-            if (!container || container->GetEntry() != 1478051)
+            if (!container || !Ascension::Manastorm::IsMaterialsCache(container->GetEntry()))
                 return true;
 
-            auto pools = std::atomic_load(&MaterialCachePools);
+            auto pools = GetMaterialCachePool(container->GetEntry());
             if (!ManastormModuleConfig::Enabled() || !pools || pools->size() < 3)
                 return false;
 
@@ -843,12 +887,13 @@ namespace
 
         static bool OpenCache(Player* player, Item* item)
         {
-            if (!player || !item || (item->GetEntry() != 1478051 && item->GetEntry() != 1478052) ||
+            if (!player || !item || !Ascension::Manastorm::IsBonusCache(item->GetEntry()) ||
                 !player->GetSession() || !player->IsAlive() || player->IsInCombat())
                 return true;
 
+            uint32 const entry = item->GetEntry();
             if (!ManastormModuleConfig::Enabled() ||
-                (item->GetEntry() == 1478051 && !std::atomic_load(&MaterialCachePools)))
+                (Ascension::Manastorm::IsMaterialsCache(entry) && !GetMaterialCachePool(entry)))
             {
                 player->SendSystemMessage("This cache's rewards are unavailable. The cache was not consumed.");
                 return true;
@@ -894,7 +939,7 @@ namespace
                 return false;
             }
 
-            if (!item || (item->GetEntry() != 1478051 && item->GetEntry() != 1478052))
+            if (!item || !Ascension::Manastorm::IsBonusCache(item->GetEntry()))
                 return true;
 
             // Container opens bypass ItemScript::OnUse in the native core.

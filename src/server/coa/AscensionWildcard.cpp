@@ -4,6 +4,7 @@
 #include "AscensionRemovedSpellActionBars.h"
 #include "AscensionCacheRewards.h"
 #include "AscensionHeroClass.h"
+#include "ManastormBonusCache.h"
 #include "AscensionFreepick.h"
 #include "AscensionCoAConfig.h"
 #include "AscensionCompatOpcodes.h"
@@ -254,8 +255,9 @@ constexpr char ACTION_BARS_SETTING[] = "core.wildcard.bars";
 constexpr char TRAINED_RANKS_SETTING[] = "core.wildcard.trainedranks";
 constexpr char REPURCHASE_SETTING[] = "core.wildcard.repurchase";
 constexpr std::array<uint32, 2> FORTUNE_CASES = { 1278048, 1278049 };
-constexpr std::array<uint32, 8> PRESTIGE_DELETED_ITEMS = { 1278048, 1278049, 98453, 98454, 98465, 98466, 1478051,
-    1478052 };
+constexpr std::array<uint32, 10> PRESTIGE_DELETED_ITEMS = { 1278048, 1278049, 98453, 98454, 98465, 98466,
+    Ascension::Manastorm::ClassicMaterialsCache, Ascension::Manastorm::GearCache,
+    Ascension::Manastorm::OutlandMaterialsCache, Ascension::Manastorm::NorthrendMaterialsCache };
 constexpr std::array<std::uint32_t, 7> SCHOOL_TAGS = { 17, 18, 19, 20, 21, 22, 126 };
 constexpr std::array<std::uint32_t, 15> EFFECT_TAGS = { 5, 6, 7, 9, 10, 11, 12, 49, 50, 52, 53, 131, 132, 133, 134 };
 constexpr std::uint32_t FIRST_SPEC_TAG = 78;

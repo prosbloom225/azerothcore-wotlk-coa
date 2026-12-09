@@ -2,6 +2,7 @@
 #include "ScriptMgr.h"
 #include "ManastormExperience.h"
 
+#include "ManastormBonusCache.h"
 #include "AscensionRaidReleasePolicy.h"
 #include "CharacterCache.h"
 #include "CoAEconomyLog.h"
@@ -659,7 +660,8 @@ bool ManastormRewards::LoadRewardRules()
             : key == "RUNES_FIRST" ? "MARKS_FIRST" : key;
         rule.EndgameOnly = key == "CASE";
         rule.WildcardOnly = key == "CASE" || key == "BONUS_CACHE";
-        rule.NonWildcardOnly = key == "BONUS_CACHE_OTHER";
+        rule.NonWildcardOnly = key == "BONUS_CACHE_OTHER" ||
+            key == "BONUS_CACHE_TBC" || key == "BONUS_CACHE_WOTLK";
         rule.ItemEntry =
             fields[1].Get<uint32>();
         rule.BaseAmount =
@@ -703,7 +705,7 @@ bool ManastormRewards::LoadRewardRules()
             foundBonzo = true;
         }
         else if (key == "MARKS" || key == "MARKS_FIRST" || key == "RUNES" ||
-            key == "RUNES_FIRST" || key == "CASE" || key == "BONUS_CACHE" || key == "BONUS_CACHE_OTHER")
+            key == "RUNES_FIRST" || key == "CASE" || key == "BONUS_CACHE" || rule.NonWildcardOnly)
         {
             if (std::any_of(_completionRewards.begin(), _completionRewards.end(),
                 [&rule](RewardRule const& existing) { return existing.Key == rule.Key; }))
@@ -1200,8 +1202,12 @@ void ManastormRewards::AppendCoAAllowance(ObjectGuid::LowType guid, uint32 reque
 bool ManastormRewards::IsCoAMaterialCache(uint32 entry) const
 {
     ItemTemplate const* cache = sObjectMgr->GetItemTemplate(entry);
-    return entry == 1478051 && cache &&
-        sObjectMgr->GetScriptName(cache->ScriptId) == "item_manastorm_material_cache";
+    if (!cache || !Ascension::Manastorm::IsMaterialsCache(entry))
+        return false;
+
+    auto const& script = sObjectMgr->GetScriptName(cache->ScriptId);
+    return script == "item_manastorm_material_cache" ||
+        (Ascension::Manastorm::IsExpansionMaterialsCache(entry) && script == "item_manastorm_bonus_cache");
 }
 
 uint32 ManastormRewards::CoAEncounterTokens(uint8 source, uint8 quality) const
@@ -2135,7 +2141,9 @@ bool ManastormRewards::PrepareStageCompletion(
                 (rule.WildcardOnly && !wildcard) ||
                 (rule.NonWildcardOnly && wildcard) ||
                 (rule.FirstClearOnly && !firstClear) ||
-                (rule.EndgameOnly && track != TrackBit(true)))
+                (rule.EndgameOnly && track != TrackBit(true)) ||
+                (Ascension::Manastorm::IsExpansionMaterialsCache(rule.ItemEntry) &&
+                    rule.ItemEntry != Ascension::Manastorm::MaterialsCacheForDepth(run.GetDepth())))
                 continue;
 
             uint32 previousRemainder = 0;

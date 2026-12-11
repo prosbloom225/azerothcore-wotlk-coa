@@ -48,9 +48,12 @@ Clients with the hot-patch channel (`docs/coa/client-hot-patch.md`) also get, 5 
     every profession, shows everything. Materials no recipe uses appear only under **All**.
   - **Sort by** orders the list **Alphabetical** (the default) or by **Quantity**, largest first.
 - Trade skill counts that include storage: reagent counts show bags plus storage, and recipes storage can supply
-  are craftable. Only the recipes on screen and the selected one count storage in the list. The trade skill window
-  asks for every recipe on each refresh, and reading every recipe's reagents on a fresh item cache took minutes the
-  first time a profession opened.
+  are craftable. Only the recipes on screen and the selected one count storage in the list.
+- The interface Lua never reads the client's item cache (`GetItemInfo`, `GetTradeSkillReagentItemLink`,
+  `GetTradeSkillNumReagents`). With a cold item cache, those lookups froze the client when a profession opened and
+  left the material storage window with question-mark icons. The server sends each stored item's name and quality
+  and, when a profession opens, the reagents of its recipes; icons come from `GetItemIcon`, bag counts from
+  `GetItemCount` and the recipe from `GetTradeSkillRecipeLink`.
 - Crafting from storage: Create, Create All and Enchant ask the server to prepare the craft when the bags are short
   and storage covers it, then continue the craft once the reagents arrive (within 5 seconds).
 
@@ -77,10 +80,14 @@ the character's inventory and the changed rows in one transaction.
 ## Addon protocol
 
 Prefix `COAMATS`, a whisper to self in `LANG_ADDON`. The client sends `LIST`, `DEPOSIT`,
-`WITHDRAW <item> <count>` (count 0 means one stack) or `PREPARE <spell> <times>`. The server answers
-`BEGIN`, then `P skill:name,…` bodies listing the professions, then `I id:count:professions,…` bodies, each at most
-240 characters, then `END`, and repeats that after every change; it answers `PREPARE` with `READY <spell>` after
-moving the reagents. `professions` is a bit mask over the `P` list in order (bit 0 is its first entry). The server
+`WITHDRAW <item> <count>` (count 0 means one stack), `PREPARE <spell> <times>` or `RECIPES <skill>`. The server
+answers `BEGIN`, then `P skill:name,…` bodies listing the professions, then `I id:count:professions,…` bodies, then
+`N id:quality:name,…` bodies naming the stored items in the player's locale, each at most 240 characters, then
+`END`, and repeats that after every change; it answers `PREPARE` with `READY <spell>` after moving the reagents.
+It answers `RECIPES <skill>` with `R spell:item:count:item:count…,…` bodies, the reagents in the client's order, for
+that skill line's recipes that take a storable reagent (skill 0: every profession), then `RECIPES <skill>`. The
+client asks once per profession when its trade skill window opens, matching the window's title to the `P` names and
+falling back to 0 when none matches. `professions` is a bit mask over the `P` list in order (bit 0 is its first entry). The server
 builds that list at startup from every profession and secondary skill line (SkillLineAbility.dbc) whose recipes take
 reagents, sorted by name, and logs `Material storage: N professions use M reagent items`.
 

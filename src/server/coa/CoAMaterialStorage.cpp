@@ -23,6 +23,7 @@
 #include <algorithm>
 #include <atomic>
 #include <cstdio>
+#include <iterator>
 #include <map>
 #include <mutex>
 #include <shared_mutex>
@@ -146,6 +147,7 @@ struct ProfessionIndex
 {
     Professions List;
     std::unordered_map<uint32, uint32> ItemMasks;
+    std::map<uint32, Recipes> SkillRecipes;
 };
 
 bool IsProfessionSkill(SkillLineEntry const* skill)
@@ -186,6 +188,19 @@ ProfessionIndex BuildProfessionIndex()
         if (uint32 const bit = ProfessionBit(index.List, skill->id))
             index.ItemMasks[item] |= bit;
     });
+    for (SkillLineAbilityEntry const* ability : sSkillLineAbilityStore)
+    {
+        SkillLineEntry const* skill = sSkillLineStore.LookupEntry(ability->SkillLine);
+        SpellInfo const* spell = IsProfessionSkill(skill) ? sSpellMgr->GetSpellInfo(ability->Spell) : nullptr;
+        if (!spell)
+            continue;
+        Recipe recipe{spell->Id, {}};
+        for (uint32 i = 0; i < MAX_SPELL_REAGENTS; ++i)
+            if (spell->Reagent[i] > 0 && spell->ReagentCount[i])
+                recipe.Reagents.emplace_back(uint32(spell->Reagent[i]), spell->ReagentCount[i]);
+        if (!recipe.Reagents.empty())
+            index.SkillRecipes[skill->id].push_back(std::move(recipe));
+    }
     LOG_INFO("server.loading", ">> Material storage: {} professions use {} reagent items",
         index.List.size(), index.ItemMasks.size());
     return index;
@@ -258,16 +273,55 @@ void SendAddon(Player* player, std::string const& body)
     player->SendDirectMessage(&packet);
 }
 
+ItemNames NamesOf(Player* player, Entries const& entries)
+{
+    LocaleConstant const locale = player->GetSession()->GetSessionDbLocaleIndex();
+    ItemNames names;
+    for (Entry const& entry : entries)
+    {
+        ItemTemplate const* proto = sObjectMgr->GetItemTemplate(entry.Item);
+        if (!proto)
+            continue;
+        std::string name = proto->Name1;
+        if (ItemLocale const* localized = sObjectMgr->GetItemLocale(entry.Item))
+            ObjectMgr::GetLocaleString(localized->Name, locale, name);
+        names.push_back({entry.Item, proto->Quality, std::move(name)});
+    }
+    return names;
+}
+
 void PushContents(Player* player)
 {
     if (!UsesStore(player))
         return;
+    Entries const entries = Snapshot(AccountOf(player));
     SendAddon(player, "BEGIN");
     for (std::string const& body : EncodeProfessions(GetProfessionIndex().List))
         SendAddon(player, body);
-    for (std::string const& body : EncodeEntries(Snapshot(AccountOf(player))))
+    for (std::string const& body : EncodeEntries(entries))
+        SendAddon(player, body);
+    for (std::string const& body : EncodeNames(NamesOf(player, entries)))
         SendAddon(player, body);
     SendAddon(player, "END");
+}
+
+bool UsesStorableReagent(Recipe const& recipe)
+{
+    return std::any_of(recipe.Reagents.begin(), recipe.Reagents.end(), [](auto const& reagent)
+    {
+        return IsStorableTemplate(sObjectMgr->GetItemTemplate(reagent.first));
+    });
+}
+
+void PushRecipes(Player* player, uint32 skill)
+{
+    Recipes recipes;
+    for (auto const& [line, lineRecipes] : GetProfessionIndex().SkillRecipes)
+        if (!skill || line == skill)
+            std::copy_if(lineRecipes.begin(), lineRecipes.end(), std::back_inserter(recipes), UsesStorableReagent);
+    for (std::string const& body : EncodeRecipes(recipes))
+        SendAddon(player, body);
+    SendAddon(player, Acore::StringFormat("RECIPES {}", skill));
 }
 
 std::string ItemLink(ItemTemplate const* proto)
@@ -439,7 +493,8 @@ if not CoAMaterialStorage then
   local PREFIX = "COAMATS"
   local ROWS = 14
   local ROW_HEIGHT = 22
-  local state = { counts = {}, masks = {}, professions = {}, selected = {}, sortMode = "name", sorted = {} }
+  local state = { counts = {}, masks = {}, names = {}, recipes = {}, requested = {}, professions = {},
+    selected = {}, sortMode = "name", sorted = {} }
   CoAMaterialStorage = state
 
   local function send(body)
@@ -450,16 +505,21 @@ if not CoAMaterialStorage then
     return state.counts[itemId] or 0
   end
 
-  local function linkId(link)
-    return link and tonumber(link:match("item:(%d+)"))
+  local function recipeOf(skill)
+    local link = GetTradeSkillRecipeLink(skill)
+    local spellId = link and tonumber(link:match("enchant:(%d+)"))
+    return spellId, spellId and state.recipes[spellId]
   end
 
   local reagentInfo = GetTradeSkillReagentInfo
   GetTradeSkillReagentInfo = function(skill, reagent)
     local name, texture, count, playerCount = reagentInfo(skill, reagent)
-    local itemId = linkId(GetTradeSkillReagentItemLink(skill, reagent))
-    if itemId and playerCount then
-      playerCount = playerCount + state.Stored(itemId)
+    if playerCount and next(state.counts) then
+      local _, recipe = recipeOf(skill)
+      local itemId = recipe and recipe[reagent * 2 - 1]
+      if itemId then
+        playerCount = playerCount + state.Stored(itemId)
+      end
     end
     return name, texture, count, playerCount
   end
@@ -475,17 +535,22 @@ if not CoAMaterialStorage then
     return skill > offset and skill <= offset + (TRADE_SKILLS_DISPLAYED or 8)
   end
 
+  local function craftableFromStorage(recipe)
+    local craftable
+    for index = 1, #recipe, 2 do
+      local itemId, count = recipe[index], recipe[index + 1]
+      local fits = math.floor((GetItemCount(itemId) + state.Stored(itemId)) / count)
+      craftable = craftable and math.min(craftable, fits) or fits
+    end
+    return craftable
+  end
+
   local skillInfo = GetTradeSkillInfo
   GetTradeSkillInfo = function(skill)
     local name, kind, available, expanded, altVerb = skillInfo(skill)
     if kind and kind ~= "header" and next(state.counts) and shownInTradeSkillFrame(skill) then
-      local reagents = GetTradeSkillNumReagents(skill) or 0
-      local craftable
-      for reagent = 1, reagents do
-        local _, _, count, have = GetTradeSkillReagentInfo(skill, reagent)
-        local fits = (count and count > 0) and math.floor((have or 0) / count) or 0
-        craftable = craftable and math.min(craftable, fits) or fits
-      end
+      local _, recipe = recipeOf(skill)
+      local craftable = recipe and craftableFromStorage(recipe)
       if craftable and craftable > (available or 0) then
         available = craftable
       end
@@ -493,16 +558,14 @@ if not CoAMaterialStorage then
     return name, kind, available, expanded, altVerb
   end
 
-  local pending
-  local function shortfall(index, times)
+  local function shortfall(recipe, times)
     local short, covered = false, true
-    for reagent = 1, GetTradeSkillNumReagents(index) or 0 do
-      local _, _, count, have = reagentInfo(index, reagent)
-      local need = (count or 0) * times
-      if (have or 0) < need then
+    for index = 1, #recipe, 2 do
+      local itemId, need = recipe[index], recipe[index + 1] * times
+      local have = GetItemCount(itemId)
+      if have < need then
         short = true
-        local itemId = linkId(GetTradeSkillReagentItemLink(index, reagent))
-        if not itemId or (have or 0) + state.Stored(itemId) < need then
+        if have + state.Stored(itemId) < need then
           covered = false
         end
       end
@@ -510,16 +573,37 @@ if not CoAMaterialStorage then
     return short, covered
   end
 
+  local function requestRecipes()
+    if not (TradeSkillFrame and TradeSkillFrame:IsShown()) or #state.professions == 0 then
+      return
+    end
+    local line = GetTradeSkillLine()
+    local skill = 0
+    for _, profession in ipairs(state.professions) do
+      if profession.name == line then
+        skill = profession.skill
+      end
+    end
+    if not state.requested[skill] then
+      state.requested[skill] = true
+      send("RECIPES " .. skill)
+    end
+  end
+
+  local pending
   local doTradeSkill = DoTradeSkill
   DoTradeSkill = function(index, repeatCount)
     local times = math.max(tonumber(repeatCount) or 1, 1)
-    local link = GetTradeSkillRecipeLink(index)
-    local spellId = link and tonumber(link:match("enchant:(%d+)"))
-    local short, covered = shortfall(index, times)
-    if not spellId or not short or not covered then
+    local spellId, recipe = recipeOf(index)
+    local short, covered = false, false
+    if recipe then
+      short, covered = shortfall(recipe, times)
+    end
+    if not short or not covered then
       return doTradeSkill(index, repeatCount)
     end
-    pending = { index = index, repeatCount = repeatCount, times = times, spellId = spellId, at = GetTime() }
+    pending = { index = index, repeatCount = repeatCount, times = times, spellId = spellId, recipe = recipe,
+      at = GetTime() }
     send("PREPARE " .. spellId .. " " .. times)
   end
 
@@ -611,13 +695,13 @@ if not CoAMaterialStorage then
     local query = strlower(strtrim(search:GetText() or ""))
     local mask = selectedMask()
     for itemId, count in pairs(state.counts) do
-      local name, _, quality, _, _, _, _, _, _, texture = GetItemInfo(itemId)
-      name = name or ("item " .. itemId)
+      local known = state.names[itemId]
+      local name = known and known.name or ("item " .. itemId)
       local professions = state.masks[itemId] or 0
       if (allProfessions() or bit.band(professions, mask) ~= 0)
         and (query == "" or strlower(name):find(query, 1, true)) then
-        sorted[#sorted + 1] = { id = itemId, count = count, name = name, quality = quality or 1,
-          texture = texture or "Interface\\Icons\\INV_Misc_QuestionMark" }
+        sorted[#sorted + 1] = { id = itemId, count = count, name = name, quality = known and known.quality or 1,
+          texture = (GetItemIcon and GetItemIcon(itemId)) or "Interface\\Icons\\INV_Misc_QuestionMark" }
       end
     end
     if state.sortMode == "count" then
@@ -789,20 +873,26 @@ if not CoAMaterialStorage then
   local events = CreateFrame("Frame")
   events:RegisterEvent("CHAT_MSG_ADDON")
   events:RegisterEvent("ADDON_LOADED")
+  events:RegisterEvent("TRADE_SKILL_SHOW")
   events:SetScript("OnEvent", function(_, event, prefix, message)
     if event == "ADDON_LOADED" then
       if prefix == "Blizzard_TradeSkillUI" then addTradeSkillButton() end
+      return
+    end
+    if event == "TRADE_SKILL_SHOW" then
+      requestRecipes()
       return
     end
     if prefix ~= PREFIX or not message then
       return
     end
     if message == "BEGIN" then
-      state.incoming = { counts = {}, masks = {}, professions = {} }
+      state.incoming = { counts = {}, masks = {}, names = {}, professions = {} }
     elseif message == "END" then
-      local incoming = state.incoming or { counts = {}, masks = {}, professions = state.professions }
+      local incoming = state.incoming or { counts = {}, masks = {}, names = {}, professions = state.professions }
       state.incoming = nil
       state.counts, state.masks, state.professions = incoming.counts, incoming.masks, incoming.professions
+      state.names = incoming.names
       local known = {}
       for _, profession in ipairs(state.professions) do
         known[profession.skill] = true
@@ -812,8 +902,21 @@ if not CoAMaterialStorage then
       end
       UIDropDownMenu_SetText(professionMenu, professionText())
       if frame:IsShown() then refresh() end
+      requestRecipes()
       if TradeSkillFrame and TradeSkillFrame:IsShown() and TradeSkillFrame_Update then
         TradeSkillFrame_Update()
+      end
+    elseif message:sub(1, 8) == "RECIPES " then
+      if TradeSkillFrame and TradeSkillFrame:IsShown() and TradeSkillFrame_Update then
+        TradeSkillFrame_Update()
+      end
+    elseif message:sub(1, 2) == "R " then
+      for field in message:sub(3):gmatch("[^,]+") do
+        local recipe = {}
+        for number in field:gmatch("%d+") do
+          recipe[#recipe + 1] = tonumber(number)
+        end
+        state.recipes[table.remove(recipe, 1)] = recipe
       end
     elseif message:sub(1, 6) == "READY " then
       if pending and tonumber(message:sub(7)) == pending.spellId then
@@ -829,6 +932,10 @@ if not CoAMaterialStorage then
         state.incoming.counts[itemId] = tonumber(count)
         state.incoming.masks[itemId] = tonumber(mask)
       end
+    elseif state.incoming and message:sub(1, 2) == "N " then
+      for itemId, quality, name in message:sub(3):gmatch("(%d+):(%d+):([^,]*)") do
+        state.incoming.names[tonumber(itemId)] = { name = name, quality = tonumber(quality) }
+      end
     end
   end)
   events:SetScript("OnUpdate", function()
@@ -836,7 +943,7 @@ if not CoAMaterialStorage then
     if not p then
       return
     end
-    if p.ready and not shortfall(p.index, p.times) then
+    if p.ready and not shortfall(p.recipe, p.times) then
       pending = nil
       doTradeSkill(p.index, p.repeatCount)
     elseif GetTime() - p.at > 5 then
@@ -856,6 +963,13 @@ void HandleAddonRequest(Player* player, std::string_view request)
         PushContents(player);
     else if (request == "DEPOSIT")
         Deposit(player, &handler);
+    else if (request.substr(0, 8) == "RECIPES ")
+    {
+        std::string const args(request.substr(8));
+        uint32 skill = 0;
+        if (std::sscanf(args.c_str(), "%u", &skill) == 1)
+            PushRecipes(player, skill);
+    }
     else if (request.substr(0, 8) == "PREPARE ")
     {
         std::string const args(request.substr(8));

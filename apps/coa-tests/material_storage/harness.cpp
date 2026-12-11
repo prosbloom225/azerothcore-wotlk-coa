@@ -95,6 +95,34 @@ int main()
     Check(ProfessionBit(skills, 755) == 0, "an unlisted profession has no bit");
     Check(DecodeEntries(professionBodies).empty() && DecodeProfessions(bodies).empty(), "tags keep kinds apart");
 
+    ItemNames names;
+    for (uint32 i = 0; i < 40; ++i)
+        names.push_back({10940 + i, i % 6, "Greater Eternal Essence " + std::to_string(i)});
+    names.push_back({1303732, 3, "Ghostly, Garments: of|Doom"});
+    std::vector<std::string> const nameBodies = EncodeNames(names);
+    Check(nameBodies.size() > 1, "many names split into several bodies");
+    for (std::string const& body : nameBodies)
+        Check(body.size() <= MaxAddonBody && body.compare(0, 2, "N ") == 0, "name body within the addon limit");
+    ItemNames const decodedNames = DecodeNames(nameBodies);
+    Check(decodedNames.size() == names.size() && decodedNames[7] == names[7], "names decode in order");
+    Check(decodedNames.back().Name == "Ghostly  Garments  of Doom", "separators in an item name are blanked");
+    Check((EncodeNames({{10940, 1, "Strange Dust"}}) == std::vector<std::string>{"N 10940:1:Strange Dust"}),
+        "single name format");
+
+    Recipes recipes;
+    for (uint32 i = 0; i < 50; ++i)
+        recipes.push_back({7418 + i, {{10940, 1 + i}, {10938, 2}, {4470, 1}}});
+    recipes.push_back({13628, {{11128, 1}}});
+    std::vector<std::string> const recipeBodies = EncodeRecipes(recipes);
+    Check(recipeBodies.size() > 1, "many recipes split into several bodies");
+    for (std::string const& body : recipeBodies)
+        Check(body.size() <= MaxAddonBody && body.compare(0, 2, "R ") == 0, "recipe body within the addon limit");
+    Check(DecodeRecipes(recipeBodies) == recipes, "recipes decode with reagents in order");
+    Check((EncodeRecipes({{7418, {{10940, 1}, {10938, 2}}}}) == std::vector<std::string>{"R 7418:10940:1:10938:2"}),
+        "single recipe format");
+    Check(DecodeRecipes(nameBodies).empty() && DecodeNames(recipeBodies).empty() && DecodeEntries(recipeBodies).empty(),
+        "recipe and name tags stay apart");
+
     if (failures)
         return EXIT_FAILURE;
     std::cout << "material storage policy: ok\n";

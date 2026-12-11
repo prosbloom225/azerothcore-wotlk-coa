@@ -47,7 +47,32 @@ struct Entry
     }
 };
 
+struct ItemName
+{
+    uint32 Item = 0;
+    uint32 Quality = 0;
+    std::string Name;
+
+    bool operator==(ItemName const& other) const
+    {
+        return Item == other.Item && Quality == other.Quality && Name == other.Name;
+    }
+};
+
+struct Recipe
+{
+    uint32 Spell = 0;
+    std::vector<std::pair<uint32, uint32>> Reagents;
+
+    bool operator==(Recipe const& other) const
+    {
+        return Spell == other.Spell && Reagents == other.Reagents;
+    }
+};
+
 using Entries = std::vector<Entry>;
+using ItemNames = std::vector<ItemName>;
+using Recipes = std::vector<Recipe>;
 using Professions = std::vector<std::pair<uint32, std::string>>;
 
 inline std::vector<uint32> ParseSubclasses(std::string_view text, bool fallback = true)
@@ -140,6 +165,27 @@ inline std::vector<std::string> EncodeProfessions(Professions const& professions
     return EncodeBodies('P', fields, maxBody);
 }
 
+inline std::vector<std::string> EncodeNames(ItemNames const& names, std::size_t maxBody = MaxAddonBody)
+{
+    std::vector<std::string> fields;
+    for (ItemName const& name : names)
+        fields.push_back(std::to_string(name.Item) + ":" + std::to_string(name.Quality) + ":" + CleanName(name.Name));
+    return EncodeBodies('N', fields, maxBody);
+}
+
+inline std::vector<std::string> EncodeRecipes(Recipes const& recipes, std::size_t maxBody = MaxAddonBody)
+{
+    std::vector<std::string> fields;
+    for (Recipe const& recipe : recipes)
+    {
+        std::string field = std::to_string(recipe.Spell);
+        for (auto const& [item, count] : recipe.Reagents)
+            field += ":" + std::to_string(item) + ":" + std::to_string(count);
+        fields.push_back(std::move(field));
+    }
+    return EncodeBodies('R', fields, maxBody);
+}
+
 inline std::vector<std::vector<std::string>> DecodeFields(std::vector<std::string> const& bodies, char tag)
 {
     std::vector<std::vector<std::string>> rows;
@@ -183,6 +229,30 @@ inline Professions DecodeProfessions(std::vector<std::string> const& bodies)
         if (parts.size() == 2)
             professions.emplace_back(uint32(std::stoul(parts[0])), parts[1]);
     return professions;
+}
+
+inline ItemNames DecodeNames(std::vector<std::string> const& bodies)
+{
+    ItemNames names;
+    for (std::vector<std::string> const& parts : DecodeFields(bodies, 'N'))
+        if (parts.size() == 3)
+            names.push_back({uint32(std::stoul(parts[0])), uint32(std::stoul(parts[1])), parts[2]});
+    return names;
+}
+
+inline Recipes DecodeRecipes(std::vector<std::string> const& bodies)
+{
+    Recipes recipes;
+    for (std::vector<std::string> const& parts : DecodeFields(bodies, 'R'))
+    {
+        if (parts.size() % 2 == 0)
+            continue;
+        Recipe recipe{uint32(std::stoul(parts[0])), {}};
+        for (std::size_t i = 1; i < parts.size(); i += 2)
+            recipe.Reagents.emplace_back(uint32(std::stoul(parts[i])), uint32(std::stoul(parts[i + 1])));
+        recipes.push_back(std::move(recipe));
+    }
+    return recipes;
 }
 
 inline uint32 ProfessionBit(Professions const& professions, uint32 skill)

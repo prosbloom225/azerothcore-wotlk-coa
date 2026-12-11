@@ -1,7 +1,7 @@
 /*
  * Mythic+ keystone runs, spoken in Ascension's own protocol so the client's
- * Ascension_MythicPlus addon (tracker, timer, banner, keystone socket) runs
- * unchanged. The wire format was read out of the client's Extensions.dll; see
+ * Ascension_MythicPlus addon renders the tracker, timer, banner and keystone
+ * socket. The wire format was read out of the client's Extensions.dll; see
  * mythic-plus-recherche/protokoll-20260926.md.
  *
  * A run, in order:
@@ -70,6 +70,7 @@
 #include "WorldSession.h"
 #include "AscensionBattleResurrection.h"
 #include "AscensionCompatOpcodes.h"
+#include "AscensionClientLua.h"
 #include "AscensionDungeonRelease.h"
 #include "AscensionSpecLoot.h"
 #include "CoADungeonCompletion.h"
@@ -240,12 +241,54 @@ namespace
 
     // ---------------------------------------------------------------- packets
 
-    void SendWindow(Player* player, bool visible)
+    constexpr std::string_view SocketKeystoneLua = R"lua(
+local frame = SocketKeystoneFrame
+if not frame or type(frame.SetKeystone) ~= "function" or type(frame.HookScript) ~= "function" or not C_Keystones
+    or type(C_Keystones.GetKeystoneInInventoryItemID) ~= "function" then
+    return "skipped: socket API unavailable"
+end
+
+if frame.CoASocketKeystone then
+    frame.CoASocketKeystone.item = item
+    return "applied"
+end
+
+local selected = {item = item}
+local originalSetKeystone = frame.SetKeystone
+frame.CoASocketKeystone = selected
+frame.SetKeystone = function(self)
+    local key = selected.item
+    selected.rendered = key
+    local findInventoryKey = C_Keystones.GetKeystoneInInventoryItemID
+    C_Keystones.GetKeystoneInInventoryItemID = function() return key end
+    local ok, failure = pcall(originalSetKeystone, self)
+    C_Keystones.GetKeystoneInInventoryItemID = findInventoryKey
+    if not ok then error(failure, 0) end
+end
+frame:HookScript("OnUpdate", function(self)
+    if selected.rendered ~= selected.item then self:SetKeystone() end
+end)
+return "applied"
+)lua";
+
+    void SendWindow(Player* player, uint32 item)
     {
-        LOG_INFO("module", "Mythic+: keystone socket window {} for {} on map {}", visible ? "shown" : "hidden",
+        WorldSession* session = player->GetSession();
+        if (!session->IsBot() && sConfigMgr->GetOption<bool>("MythicPlus.SocketHotPatch.Enable", true) &&
+            GetAscensionClientLuaRoute(session->GetAccountId()) == AscensionClientLuaRoute::HotPatch)
+        {
+            AscensionClientLuaChunk chunk;
+            chunk.Token = "MYTHIC_PLUS_SOCKET_KEYSTONE";
+            chunk.TargetAddon = "Ascension_MythicPlus";
+            chunk.Lua = "local item = " + std::to_string(item) + "\n";
+            chunk.Lua.append(SocketKeystoneLua);
+            RunAscensionClientLua(player, chunk);
+        }
+
+        LOG_INFO("module", "Mythic+: keystone socket window shown for {} on map {}",
             player->GetName(), player->GetMapId());
         WorldPacket data(SMSG_CUSTOM_WINDOW_SET_VISIBILITY, 2);
-        data << uint8(WINDOW_KEYSTONE_ACTIVATION) << uint8(visible ? 1 : 0);
+        data << uint8(WINDOW_KEYSTONE_ACTIVATION) << uint8(1);
         player->SendDirectMessage(&data);
     }
 
@@ -2217,7 +2260,7 @@ public:
             return;
         }
         g_socketed[player->GetGUID()] = item;
-        SendWindow(player, true);
+        SendWindow(player, item);
     }
 };
 
@@ -3453,12 +3496,13 @@ public:
     {
         Player* player = handler->GetSession()->GetPlayer();
         std::lock_guard<std::recursive_mutex> guard(g_lock);
-        if (!g_socketed.count(player->GetGUID()))
+        auto const socketed = g_socketed.find(player->GetGUID());
+        if (socketed == g_socketed.end())
         {
             handler->SendSysMessage("Use your keystone first.");
             return true;
         }
-        SendWindow(player, true);
+        SendWindow(player, socketed->second);
         return true;
     }
 

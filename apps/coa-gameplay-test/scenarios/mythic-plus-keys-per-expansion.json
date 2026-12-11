@@ -1,7 +1,7 @@
 {
   "schema": 2,
   "name": "Mythic+: keystones coexist and roll within their expansion",
-  "contract": "Completing Black Morass +2 replaces only the TBC key, with one higher-level TBC key. Classic and WotLK keys survive.",
+  "contract": "The socket receives the exact selected key over the hot-patch channel. Completing Black Morass +2 replaces only the TBC key with one higher-level TBC key. Classic and WotLK keys survive.",
   "timeout_ms": 120000,
   "location": {
     "map": 0,
@@ -35,8 +35,13 @@
     {"action": "teleport", "actor": "hero", "map": 269, "x": -1547.06, "y": 7113.63, "z": 32.8189, "ignore_access": true},
     {"action": "wait", "ms": 1500},
     {"action": "assert", "actor": "hero", "metric": "map_difficulty", "equals": 2},
+    {"action": "client_packet", "actor": "hero", "opcode": 2289, "fields": [{"u32": 1}, {"u8": 0}]},
     {"action": "use_item", "actor": "hero", "item": 60009, "spell": 161},
     {"action": "assert", "actor": "hero", "metric": "server_packets", "opcode": 2310, "equals": 1, "within_ms": 1000},
+    {"action": "assert", "actor": "hero", "label": "The socket hot patch targets the Mythic+ addon",
+      "metric": "server_packet_contains", "opcode": 2288, "text": "Ascension_MythicPlus", "equals": 1},
+    {"action": "assert", "actor": "hero", "label": "The socket hot patch carries the selected Black Morass key",
+      "metric": "server_packet_contains", "opcode": 2288, "text": "local item = 60009\n", "equals": 1},
     {"action": "client_packet", "actor": "hero", "opcode": 1319},
     {"action": "wait", "ms": 10500},
     {"action": "console", "command": "mythic finish Harnessa"},

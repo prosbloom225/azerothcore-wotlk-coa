@@ -17,10 +17,10 @@
  *  4. Done when the required encounters, the final boss and 100 % enemy
  *     forces are down. Finishing within 40 % / 55 % / 100 % of the limit gives
  *     +3 / +2 / +1 and that many caches; the new key points at a random
- *     dungeon.
+ *     dungeon in the same expansion.
  *
  * The first key: killing the final boss of a Mythic dungeon hands every
- * player without a keystone a random +1 key.
+ * player without a keystone for that expansion a random +1 key from it.
  *
  * Affixes: the week is the day of the year / 7, the same count the client uses
  * to show them (Extensions.dll 0x102bb0c0), and MythicAffixes.dbc gives the
@@ -32,6 +32,7 @@
  */
 
 #include "MythicPlusData.h"
+#include "MythicPlusExpansion.h"
 
 #include "Chat.h"
 #include "ChatCommand.h"
@@ -204,12 +205,12 @@ namespace
     };
 
     std::recursive_mutex g_lock;
-    std::unordered_map<ObjectGuid, uint32> g_pendingKeystones;
+    std::unordered_map<ObjectGuid, Expansion::PendingKeys> g_pendingKeystones;
     std::atomic<bool> g_anyPendingKeystone { false };
 
-    void QueueKeystone(ObjectGuid owner, uint32 item)
+    void QueueKeystone(ObjectGuid owner, uint32 expansion, uint32 item)
     {
-        g_pendingKeystones[owner] = item;
+        g_pendingKeystones[owner].Queue(expansion, item);
         g_anyPendingKeystone = true;
     }
     std::unordered_map<uint32, Run> g_runs;             // by instance id
@@ -318,33 +319,15 @@ namespace
 
     // ---------------------------------------------------------------- items
 
-    bool HasAnyKeystone(Player* player)
-    {
-        for (uint8 slot = INVENTORY_SLOT_ITEM_START; slot < INVENTORY_SLOT_ITEM_END; ++slot)
-            if (Item* item = player->GetItemByPos(INVENTORY_SLOT_BAG_0, slot))
-                if (Data::Instance().IsKeystone(item->GetEntry()))
-                    return true;
-        for (uint8 bag = INVENTORY_SLOT_BAG_START; bag < INVENTORY_SLOT_BAG_END; ++bag)
-            if (Bag* container = player->GetBagByPos(bag))
-                for (uint32 slot = 0; slot < container->GetBagSize(); ++slot)
-                    if (Item* item = container->GetItemByPos(slot))
-                        if (Data::Instance().IsKeystone(item->GetEntry()))
-                            return true;
-        for (uint8 slot = BANK_SLOT_ITEM_START; slot < BANK_SLOT_ITEM_END; ++slot)
-            if (Item* item = player->GetItemByPos(INVENTORY_SLOT_BAG_0, slot))
-                if (Data::Instance().IsKeystone(item->GetEntry()))
-                    return true;
-        return false;
-    }
-
     // Every keystone the player carries, in bags or bank.
-    std::vector<uint32> CarriedKeystones(Player* player)
+    template<typename Visitor>
+    void ForEachCarriedKeystone(Player* player, std::optional<uint32> expansion, Visitor visit)
     {
-        std::vector<uint32> found;
-        auto check = [&found](Item* item)
+        auto check = [expansion, &visit](Item* item)
         {
-            if (item && Data::Instance().IsKeystone(item->GetEntry()))
-                found.push_back(item->GetEntry());
+            if (item && Data::Instance().IsKeystone(item->GetEntry()) &&
+                (!expansion || Data::Instance().KeystoneExpansion(item->GetEntry()) == *expansion))
+                visit(item);
         };
         for (uint8 slot = INVENTORY_SLOT_ITEM_START; slot < INVENTORY_SLOT_ITEM_END; ++slot)
             check(player->GetItemByPos(INVENTORY_SLOT_BAG_0, slot));
@@ -358,17 +341,32 @@ namespace
             if (Bag* container = player->GetBagByPos(bag))
                 for (uint32 slot = 0; slot < container->GetBagSize(); ++slot)
                     check(container->GetItemByPos(slot));
+    }
+
+    std::vector<uint32> CarriedKeystones(Player* player, std::optional<uint32> expansion = std::nullopt)
+    {
+        std::vector<uint32> found;
+        ForEachCarriedKeystone(player, expansion, [&found](Item* item) { found.push_back(item->GetEntry()); });
         return found;
     }
 
-    uint32 DestroyKeystones(Player* player)
+    uint32 CarriedKeystone(Player* player, uint32 expansion)
+    {
+        std::vector<uint32> const keys = CarriedKeystones(player, expansion);
+        return keys.empty() ? 0 : keys.front();
+    }
+
+    uint32 DestroyKeystones(Player* player, std::optional<uint32> expansion)
     {
         uint32 count = 0;
-        for (uint32 entry : CarriedKeystones(player))
+        ForEachCarriedKeystone(player, expansion, [&](Item* item)
         {
-            player->DestroyItemCount(entry, 1, true, false);
-            ++count;
-        }
+            count += item->GetCount();
+            if (auto socket = g_socketed.find(player->GetGUID()); socket != g_socketed.end() &&
+                socket->second == item->GetEntry())
+                g_socketed.erase(socket);
+            player->DestroyItem(item->GetBagSlot(), item->GetSlot(), true);
+        });
         return count;
     }
 
@@ -380,7 +378,7 @@ namespace
             return;
         }
         if (Data::Instance().IsKeystone(item))
-            DestroyKeystones(player);
+            DestroyKeystones(player, Data::Instance().KeystoneExpansion(item));
         if (!player->AddItem(item, count))
             ChatHandler(player->GetSession()).PSendSysMessage("Mythic+: your bags are full, {} x item {} was lost.", count, item);
     }
@@ -399,23 +397,19 @@ namespace
     }
 
     // A random keystone at this level. 0 when no dungeon has a key for it.
-    uint32 RandomKeystone(uint32 level)
+    uint32 RandomKeystone(uint32 level, uint32 expansion, uint32 excludedItem = 0)
     {
         if (Enabled())
             level = std::min(level, MaxKeystoneLevel());
-        std::vector<uint32> pool = Data::Instance().GetKeyPool(level, MaxExpansion());
+        std::vector<uint32> pool = Data::Instance().GetKeyPool(level, expansion, MaxExpansion());
         std::set<uint32> const excluded = ExcludedDungeons();
-        std::erase_if(pool, [&excluded](uint32 lfgId) { return excluded.count(lfgId) != 0; });
+        std::erase_if(pool, [&](uint32 lfgId)
+        {
+            return excluded.count(lfgId) || Data::Instance().GetKeystoneItem(lfgId, level) == excludedItem;
+        });
         if (pool.empty())
             return 0;
         return Data::Instance().GetKeystoneItem(pool[urand(0, uint32(pool.size()) - 1)], level);
-    }
-
-    // A player holds one keystone at a time, as on the live server; with
-    // several the client shows the run of whichever it finds first.
-    void ReplaceKeystone(Player* player, uint32 /*oldItem*/, uint32 newItem)
-    {
-        Give(player, newItem, 1);
     }
 
     // ---------------------------------------------------------------- creatures
@@ -686,13 +680,6 @@ namespace
         return uint32(Acore::Time::TimeBreakdown().tm_yday / 7);
     }
 
-    // Burning Crusade and Wrath dungeons share the level-60 endgame tier: one cache ladder, Mythic Coin (TBC), and the
-    // TBC affix and champion spells. The real expansion still decides which dungeons new keys can point at.
-    uint32 Tier(uint32 expansion)
-    {
-        return std::min<uint32>(expansion, 1);
-    }
-
     uint32 CreatureAffixSpell(uint32 affix, uint32 expansion)
     {
         if (affix == AFFIX_PACK_TACTICS)
@@ -734,7 +721,7 @@ namespace
         if (!creature->IsInWorld() || !TakesAffixes(creature))
             return;
         for (uint32 affix : run.affixes)
-            if (uint32 spell = CreatureAffixSpell(affix, Tier(run.dungeon.expansion)))
+            if (uint32 spell = CreatureAffixSpell(affix, Expansion::AffixTier(run.dungeon.expansion)))
                 if (!creature->HasAura(spell) && sSpellMgr->GetSpellInfo(spell))
                     creature->AddAura(spell, creature);
     }
@@ -811,18 +798,22 @@ namespace
     constexpr std::array<uint32, 12> MYTHICAL_CACHES = { 2093952, 2093963, 2093964, 2093965, 2093966, 2093967,
         2093968, 2093995, 2093996, 2093997, 2093998, 2093999 };
 
-    std::map<uint32, uint32> g_tbcCacheByLevel;
-    std::map<uint32, std::vector<uint32>> g_tbcCacheRewards;
-    std::map<uint32, std::vector<uint32>> g_tbcUpgradeChains;
-    std::set<uint32> g_tbcRewardItems;
+    Expansion::CacheLadders g_cacheLadders;
+    std::map<uint32, std::vector<uint32>> g_cacheRewards;
+    std::map<std::pair<uint32, uint32>, std::vector<uint32>> g_expansionUpgradeChains;
+    std::set<uint32> g_expansionRewardItems;
 
     uint32 CacheForLevel(uint32 level, uint32 expansion)
     {
         uint32 const depth = std::clamp<uint32>(level, 1, MYTHICAL_CACHES.size());
-        if (expansion == 1)
-            if (auto const cache = g_tbcCacheByLevel.find(depth); cache != g_tbcCacheByLevel.end())
-                return cache->second;
-        return MYTHICAL_CACHES[depth - 1];
+        return expansion ? g_cacheLadders.Get(expansion, depth, MYTHICAL_CACHES.size()) : MYTHICAL_CACHES[depth - 1];
+    }
+
+    std::optional<uint32> CacheExpansion(uint32 entry)
+    {
+        if (std::ranges::find(MYTHICAL_CACHES, entry) != MYTHICAL_CACHES.end())
+            return 0;
+        return g_cacheLadders.ExpansionOf(entry);
     }
 
     // Weeks start on Tuesday 00:00 UTC (1970-01-06 was one).
@@ -880,7 +871,7 @@ namespace
     uint32 WeeklyCoinCap() { return sConfigMgr->GetOption<uint32>("MythicPlus.Coins.WeeklyCap", 5500); }
     uint32 WeeklyCacheCap() { return sConfigMgr->GetOption<uint32>("MythicPlus.Caches.WeeklyCap", 80); }
 
-    Weekly GetWeekly(ObjectGuid guid)
+    Weekly GetWeekly(ObjectGuid guid, uint32 expansion)
     {
         Weekly weekly;
         uint32 const startWeek = CapStartWeek();
@@ -888,7 +879,7 @@ namespace
         weekly.coinCap = WeeklyCoinCap() * weeks;
         weekly.cacheCap = WeeklyCacheCap() * weeks;
         if (QueryResult result = CharacterDatabase.Query("SELECT COALESCE(SUM(coins), 0), COALESCE(SUM(caches), 0) "
-            "FROM coa_mythic_weekly WHERE guid = {} AND week >= {}", guid.GetCounter(), startWeek))
+            "FROM coa_mythic_weekly WHERE guid = {} AND expansion = {} AND week >= {}", guid.GetCounter(), expansion, startWeek))
         {
             weekly.coins = uint32((*result)[0].Get<uint64>());
             weekly.caches = uint32((*result)[1].Get<uint64>());
@@ -896,25 +887,26 @@ namespace
         return weekly;
     }
 
-    void AddWeekly(ObjectGuid guid, uint32 coins, uint32 caches)
+    void AddWeekly(ObjectGuid guid, uint32 expansion, uint32 coins, uint32 caches)
     {
-        CharacterDatabase.DirectExecute("INSERT INTO coa_mythic_weekly (guid, week, coins, caches) VALUES ({}, {}, {}, {}) "
+        CharacterDatabase.DirectExecute("INSERT INTO coa_mythic_weekly (guid, week, expansion, coins, caches) VALUES ({}, {}, {}, {}, {}) "
             "ON DUPLICATE KEY UPDATE coins = coins + VALUES(coins), caches = caches + VALUES(caches)",
-            guid.GetCounter(), CurrentWeek(), coins, caches);
+            guid.GetCounter(), CurrentWeek(), expansion, coins, caches);
     }
 
     // Highest keystone level a character finished in time.
-    uint32 GetBestLevel(ObjectGuid guid)
+    uint32 GetBestLevel(ObjectGuid guid, uint32 expansion)
     {
-        if (QueryResult result = CharacterDatabase.Query("SELECT level FROM coa_mythic_best WHERE guid = {}", guid.GetCounter()))
+        if (QueryResult result = CharacterDatabase.Query("SELECT level FROM coa_mythic_best WHERE guid = {} AND expansion = {}",
+            guid.GetCounter(), expansion))
             return (*result)[0].Get<uint32>();
         return 0;
     }
 
-    void SetBestLevel(ObjectGuid guid, uint32 level)
+    void SetBestLevel(ObjectGuid guid, uint32 expansion, uint32 level)
     {
-        CharacterDatabase.DirectExecute("INSERT INTO coa_mythic_best (guid, level) VALUES ({}, {}) "
-            "ON DUPLICATE KEY UPDATE level = GREATEST(level, VALUES(level))", guid.GetCounter(), level);
+        CharacterDatabase.DirectExecute("INSERT INTO coa_mythic_best (guid, expansion, level) VALUES ({}, {}, {}) "
+            "ON DUPLICATE KEY UPDATE level = GREATEST(level, VALUES(level))", guid.GetCounter(), expansion, level);
     }
 
     // Bonus share of the coins when the keystone holder finishes a level for the first time. The live server
@@ -933,16 +925,19 @@ namespace
     // coin: Mythic Coin, Mythic Coin (TBC), Mythic Coin (WOTLK).
     uint32 CoinItemForExpansion(uint32 expansion)
     {
-        return expansion >= 2 ? sConfigMgr->GetOption<uint32>("MythicPlus.CoinItem.WotLK", 1414530)
-            : expansion == 1 ? sConfigMgr->GetOption<uint32>("MythicPlus.CoinItem.TBC", 1414529)
-            : sConfigMgr->GetOption<uint32>("MythicPlus.CoinItem", 1414500);
+        Expansion::CoinItems const coins{
+            sConfigMgr->GetOption<uint32>("MythicPlus.CoinItem", 1414500),
+            sConfigMgr->GetOption<uint32>("MythicPlus.CoinItem.TBC", 1414529),
+            sConfigMgr->GetOption<uint32>("MythicPlus.CoinItem.WotLK", 1414530)
+        };
+        return coins.For(expansion);
     }
 
     void GiveCoins(Player* player, uint32 level, uint32 bonusPercent, uint32 expansion)
     {
         uint32 const coinItem = CoinItemForExpansion(expansion);
         uint32 const perLevel = sConfigMgr->GetOption<uint32>("MythicPlus.CoinsPerLevel", 50);
-        Weekly const weekly = GetWeekly(player->GetGUID());
+        Weekly const weekly = GetWeekly(player->GetGUID(), expansion);
         uint32 const cap = weekly.coinCap;
         uint32 const base = perLevel * level;
         uint32 const bonus = base * bonusPercent / 100;
@@ -953,12 +948,11 @@ namespace
         if (amount)
         {
             Give(player, coinItem, amount);
-            AddWeekly(player->GetGUID(), amount, 0);
+            AddWeekly(player->GetGUID(), expansion, amount, 0);
         }
         ChatHandler(player->GetSession()).PSendSysMessage("You've obtained {} out of {} mythic coins.",
             weekly.coins + amount, cap);
     }
-
 
     // Item pools the caches and spoils draw from: the Mythic+ levels of the vanilla dungeon items (level 60 armor and
     // weapons whose description is @Mythic N@ and whose name and slot match a Mythic dungeon item, as the upgrade
@@ -970,13 +964,13 @@ namespace
 
     void LoadItemPools()
     {
-        g_tbcCacheByLevel.clear();
-        g_tbcCacheRewards.clear();
-        g_tbcUpgradeChains.clear();
-        g_tbcRewardItems.clear();
+        g_cacheLadders.Clear();
+        g_cacheRewards.clear();
+        g_expansionUpgradeChains.clear();
+        g_expansionRewardItems.clear();
         if (WorldDatabase.Query("SHOW TABLES LIKE 'coa_mythic_tbc_item'"))
             if (QueryResult result = WorldDatabase.Query(
-                "SELECT t.base_item, t.key_level, t.reward_item, t.cache_item FROM coa_mythic_tbc_item t "
+                "SELECT t.base_item, t.key_level, t.reward_item, t.cache_item, t.expansion FROM coa_mythic_tbc_item t "
                 "JOIN item_template b ON b.entry=t.base_item JOIN item_template r ON r.entry=t.reward_item "
                 "LEFT JOIN item_template c ON c.entry=t.cache_item WHERE t.cache_item=0 OR c.entry IS NOT NULL "
                 "ORDER BY t.base_item,t.key_level"))
@@ -987,29 +981,34 @@ namespace
                     uint32 const level = row[1].Get<uint32>();
                     uint32 const reward = row[2].Get<uint32>();
                     uint32 const cache = row[3].Get<uint32>();
-                    auto& chain = g_tbcUpgradeChains.try_emplace(base, std::vector<uint32>{ base }).first->second;
+                    uint32 const expansion = row[4].Get<uint32>();
+                    if (expansion == 0 || expansion >= Expansion::Count)
+                        continue;
+                    auto& chain = g_expansionUpgradeChains.try_emplace(
+                        std::make_pair(expansion, base), std::vector<uint32>{ base }).first->second;
                     if (level != chain.size() || level > 40)
                         continue;
                     chain.push_back(reward);
-                    g_tbcRewardItems.insert(reward);
+                    g_expansionRewardItems.insert(reward);
                     if (cache && level <= MYTHICAL_CACHES.size())
                     {
-                        auto const configured = g_tbcCacheByLevel.emplace(level, cache);
-                        if (configured.first->second == cache)
-                            g_tbcCacheRewards[cache].push_back(reward);
+                        g_cacheLadders.Set(expansion, level, cache);
+                        if (g_cacheLadders.Get(expansion, level, MYTHICAL_CACHES.size()) == cache &&
+                            g_cacheLadders.ExpansionOf(cache) == expansion)
+                            g_cacheRewards[cache].push_back(reward);
                     }
                 } while (result->NextRow());
 
         g_mythicItems.clear();
         g_heroicItems.clear();
         g_mythicDungeonItems.clear();
-        std::string const excludeTbc = g_tbcRewardItems.empty() ? "" :
+        std::string const excludeExpansionRewards = g_expansionRewardItems.empty() ? "" :
             "AND NOT EXISTS (SELECT 1 FROM coa_mythic_tbc_item t WHERE t.reward_item=p.entry) ";
         if (QueryResult result = WorldDatabase.Query("SELECT MIN(p.entry), p.description FROM item_template p "
             "JOIN (SELECT DISTINCT i.name, i.InventoryType FROM coa_dungeon_loot_variant v JOIN item_template i ON i.entry = v.mythic_item) d "
             "ON d.name = p.name AND d.InventoryType = p.InventoryType "
             "WHERE p.description LIKE '@Mythic %@' AND p.RequiredLevel = 60 AND p.class IN (2, 4) AND p.Quality >= 3 "
-            "{}GROUP BY p.name, p.InventoryType, p.description", excludeTbc))
+            "{}GROUP BY p.name, p.InventoryType, p.description", excludeExpansionRewards))
             do
             {
                 std::string const text = (*result)[1].Get<std::string>();
@@ -1220,10 +1219,10 @@ namespace
         uint32 const newLevel = timed ? std::min(run.level + upgrade, MaxKeystoneLevel())
             : std::max<uint32>(1, run.level - 1);
         float const timeLeft = limit && timed ? float(limit - run.elapsedMs) / limit : 0.0f;
-        bool const firstTime = timed && run.level > GetBestLevel(run.owner);
+        bool const firstTime = timed && run.level > GetBestLevel(run.owner, run.dungeon.expansion);
         uint32 const bonusPercent = firstTime ? FirstTimeBonusPercent(timeLeft) : 0;
         if (timed)
-            SetBestLevel(run.owner, run.level);
+            SetBestLevel(run.owner, run.dungeon.expansion, run.level);
 
         LOG_INFO("module", "Mythic+: instance {} map {} +{} done in {} s of {} s, {} deaths, upgrade +{}",
             run.instanceId, run.mapId, run.level, run.elapsedMs / 1000, limit / 1000, run.deaths, upgrade);
@@ -1232,7 +1231,10 @@ namespace
         ClearRunSpawns(map);
         RefuseToFight(map);
 
-        uint32 const nextKey = RandomKeystone(newLevel);
+        uint32 const nextKey = RandomKeystone(newLevel, run.dungeon.expansion);
+        uint32 const cache = caches ? CacheForLevel(run.level, run.dungeon.expansion) : 0;
+        if (caches && !cache)
+            LOG_ERROR("module", "Mythic+: missing cache for expansion {} level {}", run.dungeon.expansion, run.level);
         bool ownerHere = false;
 
         ForEachPlayer(map, [&](Player* player)
@@ -1248,12 +1250,12 @@ namespace
                     for (Reward const& r : g_rewards)
                         if (run.level >= r.levelMin && run.level <= r.levelMax)
                             Give(player, r.item, r.count);
-                if (caches)
-                    Give(player, CacheForLevel(run.level, Tier(run.dungeon.expansion)), caches);
+                if (cache)
+                    Give(player, cache, caches);
                 if (timed)
                 {
-                    SetBestLevel(player->GetGUID(), run.level);
-                    GiveCoins(player, run.level, bonusPercent, Tier(run.dungeon.expansion));
+                    SetBestLevel(player->GetGUID(), run.dungeon.expansion, run.level);
+                    GiveCoins(player, run.level, bonusPercent, run.dungeon.expansion);
                 }
             }
 
@@ -1265,7 +1267,7 @@ namespace
                         "Mythic+: no dungeon has a level {} keystone, your keystone stays as it is.", newLevel);
                 else
                 {
-                    ReplaceKeystone(player, run.keystoneItem, nextKey);
+                    Give(player, nextKey, 1);
                     if (timed && newLevel == run.level)
                         ChatHandler(player->GetSession()).PSendSysMessage(
                             "Mythic+: your keystone stays at level {}, the highest level for now.", newLevel);
@@ -1282,7 +1284,7 @@ namespace
             }
         });
         if (!ownerHere && nextKey)
-            QueueKeystone(run.owner, nextKey);
+            QueueKeystone(run.owner, run.dungeon.expansion, nextKey);
     }
 
     void CheckComplete(Map* map, Run& run)
@@ -1301,7 +1303,7 @@ namespace
     void Deplete(Run const& run)
     {
         if (uint32 const item = Data::Instance().GetKeystoneItem(run.lfgId, std::max<uint32>(1, run.level - 1)))
-            QueueKeystone(run.owner, item);
+            QueueKeystone(run.owner, run.dungeon.expansion, item);
     }
 
     void ApplyDepletion(Player* player)
@@ -1312,11 +1314,12 @@ namespace
         auto itr = g_pendingKeystones.find(player->GetGUID());
         if (itr == g_pendingKeystones.end())
             return;
-        uint32 const item = itr->second;
+        auto pending = itr->second;
         g_pendingKeystones.erase(itr);
         g_anyPendingKeystone = !g_pendingKeystones.empty();
-        if (!CarriedKeystones(player).empty())
-            ReplaceKeystone(player, 0, item);
+        for (uint32 expansion = 0; expansion < Expansion::Count; ++expansion)
+            if (auto item = pending.Take(expansion); item && CarriedKeystone(player, expansion))
+                Give(player, *item, 1);
     }
 
     void Brick(Map* map, Run& run)
@@ -1398,7 +1401,6 @@ namespace
         DungeonTuning::OnMythicPlusStart(map);
         ScaleForces(map->GetId(), uint32(map->GetDifficulty()), run);
 
-
         for (auto const& [spawnId, creature] : map->GetCreatureBySpawnIdStore())
         {
             ScaleHealth(creature, run.scaling);
@@ -1410,7 +1412,7 @@ namespace
         if (run.level >= ChampionMinLevel())
         {
             LFGDungeonEntry const* lfg = sLFGDungeonStore.LookupEntry(run.lfgId);
-            run.championsPlaced = SpawnChampions(map, Tier(run.dungeon.expansion), lfg ? lfg->MaxLevel + 2 : 0);
+            run.championsPlaced = SpawnChampions(map, Expansion::AffixTier(run.dungeon.expansion), lfg ? lfg->MaxLevel + 2 : 0);
             run.championsRequired = std::min(ChampionsRequired(), run.championsPlaced);
         }
 
@@ -1525,10 +1527,19 @@ public:
         LoadTables();
         LoadItemPools();
         CharacterDatabase.DirectExecute("CREATE TABLE IF NOT EXISTS coa_mythic_weekly (guid INT UNSIGNED NOT NULL, "
-            "week INT UNSIGNED NOT NULL, coins INT UNSIGNED NOT NULL DEFAULT 0, caches INT UNSIGNED NOT NULL DEFAULT 0, "
-            "PRIMARY KEY (guid, week))");
-        CharacterDatabase.DirectExecute("CREATE TABLE IF NOT EXISTS coa_mythic_best (guid INT UNSIGNED NOT NULL PRIMARY KEY, "
-            "level INT UNSIGNED NOT NULL DEFAULT 0)");
+            "week INT UNSIGNED NOT NULL, expansion TINYINT UNSIGNED NOT NULL DEFAULT 0, "
+            "coins INT UNSIGNED NOT NULL DEFAULT 0, caches INT UNSIGNED NOT NULL DEFAULT 0, "
+            "PRIMARY KEY (guid, week, expansion))");
+        CharacterDatabase.DirectExecute("CREATE TABLE IF NOT EXISTS coa_mythic_best (guid INT UNSIGNED NOT NULL, "
+            "expansion TINYINT UNSIGNED NOT NULL DEFAULT 0, level INT UNSIGNED NOT NULL DEFAULT 0, "
+            "PRIMARY KEY (guid, expansion))");
+        for (auto const& [table, key] : { std::pair{ "coa_mythic_weekly", "guid, week, expansion" },
+            std::pair{ "coa_mythic_best", "guid, expansion" } })
+            if (QueryResult columns = CharacterDatabase.Query("SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS "
+                "WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = '{}' AND COLUMN_NAME = 'expansion'", table);
+                columns && (*columns)[0].Get<uint64>() == 0)
+                CharacterDatabase.DirectExecute("ALTER TABLE {} ADD COLUMN expansion TINYINT UNSIGNED NOT NULL DEFAULT 0, "
+                    "DROP PRIMARY KEY, ADD PRIMARY KEY ({})", table, key);
         WorldDatabase.DirectExecute("CREATE TABLE IF NOT EXISTS coa_mythic_champion_path (id INT UNSIGNED NOT NULL AUTO_INCREMENT, "
             "map SMALLINT UNSIGNED NOT NULL, a_x FLOAT NOT NULL, a_y FLOAT NOT NULL, a_z FLOAT NOT NULL, a_o FLOAT NOT NULL DEFAULT 0, "
             "b_x FLOAT NOT NULL, b_y FLOAT NOT NULL, b_z FLOAT NOT NULL, comment VARCHAR(255) NOT NULL DEFAULT '', "
@@ -2029,7 +2040,7 @@ private:
     // Damage done BY the dungeon's creatures during a run.
     static float Factor(Unit* attacker, bool physical)
     {
-        if (!attacker || attacker->IsControlledByPlayer() || attacker->GetTypeId() != TYPEID_UNIT)
+        if (!attacker || attacker->IsControlledByPlayer() || !attacker->IsCreature())
             return 1.0f;
         Map* map = attacker->GetMap();
         if (!map || !map->IsDungeon())
@@ -2060,14 +2071,26 @@ private:
         }
 
         uint32 const mapId = map->GetId();
-        ForEachPlayer(map, [mapId](Player* p)
+        TimedDungeon const* dungeon = Data::Instance().GetDungeon(encounter->lastEncounterDungeon);
+        if (!dungeon || dungeon->mapId != mapId)
         {
-            if (HasAnyKeystone(p))
+            auto const* keys = Data::Instance().GetKeystonesForMap(mapId);
+            if (!keys || keys->empty())
+                return;
+            Keystone const* key = Data::Instance().GetKeystone(keys->front());
+            dungeon = key ? Data::Instance().GetDungeon(key->lfgId) : nullptr;
+        }
+        if (!dungeon || dungeon->expansion >= Expansion::Count || dungeon->expansion > MaxExpansion())
+            return;
+        uint32 const expansion = dungeon->expansion;
+        ForEachPlayer(map, [mapId, expansion](Player* p)
+        {
+            if (CarriedKeystone(p, expansion))
             {
                 LOG_INFO("module", "Mythic+ first key: map {}: {} already carries a keystone", mapId, p->GetName());
                 return;
             }
-            uint32 const item = RandomKeystone(1);
+            uint32 const item = RandomKeystone(1, expansion);
             if (!item)
             {
                 LOG_ERROR("module", "Mythic+ first key: map {}: no +1 keystone in the key pool for {}", mapId, p->GetName());
@@ -2229,6 +2252,7 @@ public:
         std::vector<uint32> rewards;
         bool const spoils = entry == ITEM_SPOILS_HEROIC || entry == ITEM_SPOILS_MYTHIC;
         std::lock_guard<std::recursive_mutex> guard(g_lock);
+        auto const expansion = CacheExpansion(entry);
         if (spoils)
         {
             std::vector<uint32> const& pool = entry == ITEM_SPOILS_HEROIC ? g_heroicItems : g_mythicDungeonItems;
@@ -2238,19 +2262,18 @@ public:
         else
         {
             auto itr = std::find(MYTHICAL_CACHES.begin(), MYTHICAL_CACHES.end(), entry);
-            auto const tbc = g_tbcCacheRewards.find(entry);
-            if (itr == MYTHICAL_CACHES.end() && tbc == g_tbcCacheRewards.end())
+            if (!expansion)
                 return false;
-            Weekly const weekly = GetWeekly(player->GetGUID());
+            Weekly const weekly = GetWeekly(player->GetGUID(), *expansion);
             if (weekly.caches >= weekly.cacheCap)
             {
                 ChatHandler(player->GetSession()).PSendSysMessage("You have opened {} of {} Mythical Caches so far.",
                     weekly.caches, weekly.cacheCap);
                 return true;
             }
-            if (tbc != g_tbcCacheRewards.end())
-                rewards.push_back(RandomForSpecialization(player, tbc->second));
-            else
+            if (auto const items = g_cacheRewards.find(entry); items != g_cacheRewards.end())
+                rewards.push_back(RandomForSpecialization(player, items->second));
+            else if (itr != MYTHICAL_CACHES.end())
                 rewards.push_back(RandomForSpecialization(player, g_mythicItems[uint32(itr - MYTHICAL_CACHES.begin()) + 1]));
         }
 
@@ -2277,10 +2300,10 @@ public:
             for (uint32 reward : rewards)
                 Give(player, reward, 1);
         }
-        if (!spoils)
+        if (expansion)
         {
-            AddWeekly(player->GetGUID(), 0, 1);
-            Weekly const weekly = GetWeekly(player->GetGUID());
+            AddWeekly(player->GetGUID(), *expansion, 0, 1);
+            Weekly const weekly = GetWeekly(player->GetGUID(), *expansion);
             ChatHandler(player->GetSession()).PSendSysMessage("Mythical Caches opened: {} / {}.",
                 weekly.caches, weekly.cacheCap);
         }
@@ -2399,13 +2422,13 @@ namespace
     std::vector<std::vector<uint32>> g_chains;
     std::unordered_map<uint32, std::pair<uint32, uint32>> g_chainOf;   // item -> chain, level
 
-    std::set<uint32> g_tbcUpgradeItems;
+    std::unordered_map<uint32, uint32> g_upgradeItemExpansion;
 
     void LoadUpgradeChains()
     {
         g_chains.clear();
         g_chainOf.clear();
-        g_tbcUpgradeItems.clear();
+        g_upgradeItemExpansion.clear();
         std::unordered_map<std::string, uint32> byKey;
         if (QueryResult result = WorldDatabase.Query("SELECT DISTINCT i.entry, i.name, i.InventoryType FROM coa_dungeon_loot_variant v "
             "JOIN item_template i ON i.entry = v.mythic_item ORDER BY i.entry"))
@@ -2422,7 +2445,7 @@ namespace
             "WHERE RequiredLevel = 60 AND class IN (2, 4) AND description LIKE '@Mythic %@' ORDER BY entry"))
             do
             {
-                if (g_tbcRewardItems.count((*result)[0].Get<uint32>()))
+                if (g_expansionRewardItems.count((*result)[0].Get<uint32>()))
                     continue;
                 std::string const text = (*result)[3].Get<std::string>();
                 uint32 const level = uint32(std::strtoul(text.c_str() + 8, nullptr, 10));
@@ -2437,7 +2460,7 @@ namespace
                 levels[level] = (*result)[0].Get<uint32>();
                 g_chainOf[levels[level]] = { chain->second, level };
             } while (result->NextRow());
-        for (auto const& [base, chain] : g_tbcUpgradeChains)
+        for (auto const& [key, chain] : g_expansionUpgradeChains)
         {
             if (chain.size() < 2 || std::any_of(chain.begin(), chain.end(),
                 [](uint32 entry) { return g_chainOf.count(entry) != 0; }))
@@ -2446,7 +2469,7 @@ namespace
             for (uint32 level = 0; level < chain.size(); ++level)
             {
                 g_chainOf.emplace(chain[level], std::make_pair(index, level));
-                g_tbcUpgradeItems.insert(chain[level]);
+                g_upgradeItemExpansion.emplace(chain[level], key.first);
             }
             g_chains.push_back(chain);
         }
@@ -2497,13 +2520,13 @@ namespace
                         f(item);
     }
 
-    uint32 HighestOwnedLevel(Player* player)
+    uint32 HighestOwnedClassicLevel(Player* player)
     {
         uint32 highest = 0;
         ForEachOwnedItem(player, true, [&highest](Item* item)
         {
             auto itr = g_chainOf.find(item->GetEntry());
-            if (itr != g_chainOf.end())
+            if (itr != g_chainOf.end() && !g_expansionRewardItems.count(item->GetEntry()))
                 highest = std::max(highest, itr->second.second);
         });
         return highest;
@@ -2547,9 +2570,20 @@ namespace
             Give(player, newEntry, 1);
     }
 
+    uint32 ItemExpansion(uint32 entry)
+    {
+        auto const item = g_upgradeItemExpansion.find(entry);
+        return item == g_upgradeItemExpansion.end() ? 0 : item->second;
+    }
+
+    std::string CoinName(uint32 expansion)
+    {
+        return expansion ? Acore::StringFormat("Mythic Coins ({})", Expansion::Name(expansion)) : "Mythic Coins";
+    }
+
     uint32 CoinItemForUpgrade(uint32 entry)
     {
-        return CoinItemForExpansion(g_tbcUpgradeItems.count(entry) ? 1 : 0);
+        return CoinItemForExpansion(ItemExpansion(entry));
     }
 
     bool PayCoins(Player* player, uint32 coins, uint32 coinItem)
@@ -2579,7 +2613,8 @@ namespace
             return false;
         }
         uint32 const value = RecycleValue(itr->second.second);
-        Weekly const weekly = GetWeekly(player->GetGUID());
+        uint32 const expansion = ItemExpansion(item->GetEntry());
+        Weekly const weekly = GetWeekly(player->GetGUID(), expansion);
         if (weekly.coins + value > weekly.coinCap)
         {
             ChatHandler(player->GetSession()).PSendSysMessage("You have reached the cap of {} Mythic Coins.", weekly.coinCap);
@@ -2590,21 +2625,16 @@ namespace
             item->GetEntry(), 1));
         player->DestroyItem(item->GetBagSlot(), item->GetSlot(), true);
         Give(player, coinItem, value);
-        AddWeekly(player->GetGUID(), value, 0);
+        AddWeekly(player->GetGUID(), expansion, value, 0);
         return true;
     }
 
-    uint32 UpgradeCap(Player* player)
+    uint32 UpgradeCap(Player* player, uint32 expansion)
     {
-        uint32 const best = GetBestLevel(player->GetGUID());
+        uint32 const best = GetBestLevel(player->GetGUID(), expansion);
         return Enabled() ? std::min(best, MaxKeystoneLevel()) : best;
     }
 
-    uint32 CarriedKeystone(Player* player)
-    {
-        std::vector<uint32> keys = CarriedKeystones(player);
-        return keys.empty() ? 0 : keys.front();
-    }
 }
 
 class npc_coa_mythic_items : public CreatureScript
@@ -2669,11 +2699,15 @@ public:
                     Recycle(player, item);
                 ShowRecycle(player, creature);
                 return true;
+            case MENU_RANDOMIZE:
+            case MENU_DOWNGRADE:
+                ShowKeyPicker(player, creature, sender == MENU_RANDOMIZE);
+                return true;
             case DO_RANDOMIZE:
-                Randomize(player);
+                Randomize(player, action);
                 break;
             case DO_DOWNGRADE:
-                Downgrade(player);
+                Downgrade(player, action);
                 break;
             default:
                 break;
@@ -2683,34 +2717,61 @@ public:
     }
 
 private:
-    static void AddInfo(Player* player)
+    static void AddInfo(Player* player, uint32 expansion)
     {
-        Weekly const weekly = GetWeekly(player->GetGUID());
+        Weekly const weekly = GetWeekly(player->GetGUID(), expansion);
+        if (expansion)
+        {
+            AddGossipItemFor(player, GOSSIP_ICON_MONEY_BAG, Opt("inv_legion_chest_legionfall",
+                Acore::StringFormat("{}: Caches {} / {}, Coins {} / {}, Highest Mythic Level {}", Expansion::Name(expansion),
+                    weekly.caches, weekly.cacheCap, weekly.coins, weekly.coinCap, GetBestLevel(player->GetGUID(), expansion)), 30),
+                MENU_MAIN, 0);
+            return;
+        }
         AddGossipItemFor(player, GOSSIP_ICON_MONEY_BAG, Opt("inv_legion_chest_legionfall", Acore::StringFormat("Mythical Caches Opened: {} / {}", weekly.caches,
             weekly.cacheCap), 30), MENU_MAIN, 0);
         AddGossipItemFor(player, GOSSIP_ICON_MONEY_BAG, Opt("timelesscoin", Acore::StringFormat("Mythic Coins Obtained: {} / {}", weekly.coins,
             weekly.coinCap), 30), MENU_MAIN, 0);
         AddGossipItemFor(player, GOSSIP_ICON_BATTLE, Opt("inv_relics_hourglass", Acore::StringFormat("Highest Mythic Level Completed: {}\n",
-            GetBestLevel(player->GetGUID())), 30), MENU_MAIN, 0);
+            GetBestLevel(player->GetGUID(), expansion)), 30), MENU_MAIN, 0);
     }
 
     static void ShowMain(Player* player, Creature* creature)
     {
         ClearGossipMenuFor(player);
-        AddInfo(player);
+        AddInfo(player, 0);
         AddGossipItemFor(player, GOSSIP_ICON_VENDOR, Opt("inv__faction_championsofazeroth", "Purchase Items"), MENU_PURCHASE, 0);
         AddGossipItemFor(player, GOSSIP_ICON_INTERACT_1, Opt("garrison_greenarmorupgrade", "Upgrade Items"), MENU_UPGRADE, 0);
-        uint32 const highest = std::min(HighestOwnedLevel(player), UpgradeCap(player));
+        uint32 const highest = std::min(HighestOwnedClassicLevel(player), UpgradeCap(player, 0));
         uint32 count = 0, cost = 0;
         UpgradeAllPlan(player, highest, count, cost);
         if (count)
             AddGossipItemFor(player, GOSSIP_ICON_INTERACT_1, Opt("garrison_purplearmorupgrade", Acore::StringFormat("Upgrade Items to Highest Level ({})", highest)),
                 DO_UPGRADE_ALL, 0, Acore::StringFormat("Upgrade {} items to Mythic {} for {} Mythic Coins?", count, highest, cost), 0, false);
-        AddGossipItemFor(player, GOSSIP_ICON_INTERACT_2, Opt("INV_Misc_Dice_01", "Randomize your Mythic Keystone"), DO_RANDOMIZE, 0,
-            "Randomize the dungeon of your Mythic Keystone?", RANDOMIZE_COST, false);
-        AddGossipItemFor(player, GOSSIP_ICON_INTERACT_2, Opt("misc_arrowdown", "Downgrade Keystone"), DO_DOWNGRADE, 0,
-            "Lower your Mythic Keystone by one level?", 0, false);
+        auto const keys = CarriedKeystones(player);
+        uint32 const expansion = keys.empty() ? 0 : Data::Instance().KeystoneExpansion(keys.front());
+        bool const pick = keys.size() > 1;
+        AddGossipItemFor(player, GOSSIP_ICON_INTERACT_2, Opt("INV_Misc_Dice_01", "Randomize your Mythic Keystone"),
+            pick ? MENU_RANDOMIZE : DO_RANDOMIZE, expansion, pick ? "" : "Randomize the dungeon of your Mythic Keystone?",
+            pick ? 0 : RANDOMIZE_COST, false);
+        AddGossipItemFor(player, GOSSIP_ICON_INTERACT_2, Opt("misc_arrowdown", "Downgrade Keystone"),
+            pick ? MENU_DOWNGRADE : DO_DOWNGRADE, expansion, pick ? "" : "Lower your Mythic Keystone by one level?", 0, false);
         AddGossipItemFor(player, GOSSIP_ICON_TRAINER, Opt("inv_enchant_alchemistcauldron", "Recycle Items"), MENU_RECYCLE, 0);
+        for (uint32 expansion = 1; expansion < Expansion::Count; ++expansion)
+            AddInfo(player, expansion);
+        SendGossipMenuFor(player, TEXT_EDRIM, creature->GetGUID());
+    }
+
+    static void ShowKeyPicker(Player* player, Creature* creature, bool randomize)
+    {
+        for (uint32 expansion = 0; expansion < Expansion::Count; ++expansion)
+            if (Keystone const* key = Data::Instance().GetKeystone(CarriedKeystone(player, expansion)))
+                AddGossipItemFor(player, GOSSIP_ICON_INTERACT_2, Opt(randomize ? "INV_Misc_Dice_01" : "misc_arrowdown",
+                    Acore::StringFormat("{} +{} ({})", DungeonName(key->lfgId), key->level, Expansion::Name(expansion))),
+                    randomize ? DO_RANDOMIZE : DO_DOWNGRADE, expansion,
+                    randomize ? "Randomize the dungeon of this keystone?" : "Lower this keystone by one level?",
+                    randomize ? RANDOMIZE_COST : 0, false);
+        AddGossipItemFor(player, GOSSIP_ICON_CHAT, Opt("Spell_Shadow_Teleport", "Back"), MENU_MAIN, 0);
         SendGossipMenuFor(player, TEXT_EDRIM, creature->GetGUID());
     }
 
@@ -2727,19 +2788,22 @@ private:
     static void ShowUpgrade(Player* player, Creature* creature)
     {
         ClearGossipMenuFor(player);
-        AddInfo(player);
-        uint32 const cap = UpgradeCap(player);
+        AddInfo(player, 0);
+        std::array<uint32, Expansion::Count> caps;
+        for (uint32 expansion = 0; expansion < Expansion::Count; ++expansion)
+            caps[expansion] = UpgradeCap(player, expansion);
         ForEachOwnedItem(player, true, [&](Item* item)
         {
             uint32 nextLevel = 0;
             uint32 const next = NextLevelItem(item->GetEntry(), nextLevel);
-            if (!next || nextLevel > cap)
+            if (!next || nextLevel > caps[ItemExpansion(item->GetEntry())] ||
+                player->PlayerTalkClass->GetGossipMenu().GetMenuItemCount() >= GOSSIP_MAX_MENU_ITEMS - 1)
                 return;
             std::string const name = item->GetTemplate()->Name1;
             AddGossipItemFor(player, GOSSIP_ICON_INTERACT_1, ItemOpt(item->GetTemplate(), Acore::StringFormat("{} ({})", name, LevelName(nextLevel - 1))),
                 DO_UPGRADE, item->GetGUID().GetCounter(), Acore::StringFormat("Upgrade {} to {} for {} {}?", name,
                 LevelName(nextLevel), UpgradeCost(nextLevel),
-                g_tbcUpgradeItems.count(item->GetEntry()) ? "Mythic Coins (TBC)" : "Mythic Coins"), 0, false);
+                CoinName(ItemExpansion(item->GetEntry()))), 0, false);
         });
         AddGossipItemFor(player, GOSSIP_ICON_CHAT, Opt("Spell_Shadow_Teleport", "Back"), MENU_MAIN, 0);
         SendGossipMenuFor(player, TEXT_EDRIM, creature->GetGUID());
@@ -2748,7 +2812,7 @@ private:
     static void ShowRecycle(Player* player, Creature* creature)
     {
         ClearGossipMenuFor(player);
-        AddInfo(player);
+        AddInfo(player, 0);
         uint32 sellList = 1;
         for (; sellList < 16; ++sellList)
             if (VendorItemData const* items = sObjectMgr->GetNpcVendorItemList(EDRIM_VENDOR_BASE + sellList); items && !items->Empty())
@@ -2764,8 +2828,8 @@ private:
             std::string const level = LevelName(itr->second.second);
             AddGossipItemFor(player, GOSSIP_ICON_TRAINER, ItemOpt(item->GetTemplate(), Acore::StringFormat("{} ({})", name, level)), DO_RECYCLE,
                 item->GetGUID().GetCounter(), Acore::StringFormat("Are you sure you would like to recycle your {} ({})? This "
-                "process is irreversible, but it will reward you with {} Mythic Coin.", name, level,
-                RecycleValue(itr->second.second)), 0, false);
+                "process is irreversible, but it will reward you with {} {}.", name, level,
+                RecycleValue(itr->second.second), CoinName(ItemExpansion(item->GetEntry()))), 0, false);
         });
         AddGossipItemFor(player, GOSSIP_ICON_CHAT, Opt("Spell_Shadow_Teleport", "Back"), MENU_MAIN, 0);
         SendGossipMenuFor(player, TEXT_EDRIM, creature->GetGUID());
@@ -2775,7 +2839,7 @@ private:
     {
         uint32 nextLevel = 0;
         uint32 const next = NextLevelItem(item->GetEntry(), nextLevel);
-        if (!next || nextLevel > UpgradeCap(player) ||
+        if (!next || nextLevel > UpgradeCap(player, ItemExpansion(item->GetEntry())) ||
             !PayCoins(player, UpgradeCost(nextLevel), CoinItemForUpgrade(item->GetEntry())))
             return;
         ReplaceItem(player, item, next);
@@ -2786,7 +2850,7 @@ private:
         ForEachOwnedItem(player, true, [&](Item* item)
         {
             auto itr = g_chainOf.find(item->GetEntry());
-            if (itr == g_chainOf.end() || g_tbcUpgradeItems.count(item->GetEntry()))
+            if (itr == g_chainOf.end() || ItemExpansion(item->GetEntry()))
                 return;
             std::vector<uint32> const& levels = g_chains[itr->second.first];
             if (itr->second.second >= target || target >= levels.size() || !levels[target])
@@ -2799,7 +2863,7 @@ private:
 
     static void UpgradeAll(Player* player)
     {
-        uint32 const target = std::min(HighestOwnedLevel(player), UpgradeCap(player));
+        uint32 const target = std::min(HighestOwnedClassicLevel(player), UpgradeCap(player, 0));
         uint32 count = 0, cost = 0;
         UpgradeAllPlan(player, target, count, cost);
         if (!count || !PayCoins(player, cost, CoinItemForExpansion(0)))
@@ -2808,7 +2872,7 @@ private:
         ForEachOwnedItem(player, true, [&](Item* item)
         {
             auto itr = g_chainOf.find(item->GetEntry());
-            if (itr != g_chainOf.end() && !g_tbcUpgradeItems.count(item->GetEntry()) &&
+            if (itr != g_chainOf.end() && !ItemExpansion(item->GetEntry()) &&
                 itr->second.second < target && target < g_chains[itr->second.first].size()
                 && g_chains[itr->second.first][target])
                 items.push_back(item);
@@ -2817,9 +2881,9 @@ private:
             ReplaceItem(player, item, g_chains[g_chainOf[item->GetEntry()].first][target]);
     }
 
-    static void Randomize(Player* player)
+    static void Randomize(Player* player, uint32 expansion)
     {
-        uint32 const key = CarriedKeystone(player);
+        uint32 const key = CarriedKeystone(player, expansion);
         Keystone const* info = key ? Data::Instance().GetKeystone(key) : nullptr;
         if (!info)
         {
@@ -2831,16 +2895,18 @@ private:
             player->SendBuyError(BUY_ERR_NOT_ENOUGHT_MONEY, nullptr, 0, 0);
             return;
         }
-        if (uint32 next = RandomKeystone(info->level))
+        if (uint32 next = RandomKeystone(info->level, expansion, key))
         {
             player->ModifyMoney(-int32(RANDOMIZE_COST));
             Give(player, next, 1);
         }
+        else
+            ChatHandler(player->GetSession()).SendSysMessage("No other dungeon has a keystone at this level.");
     }
 
-    static void Downgrade(Player* player)
+    static void Downgrade(Player* player, uint32 expansion)
     {
-        uint32 const key = CarriedKeystone(player);
+        uint32 const key = CarriedKeystone(player, expansion);
         Keystone const* info = key ? Data::Instance().GetKeystone(key) : nullptr;
         if (!info || info->level <= 1)
         {
@@ -3369,7 +3435,9 @@ public:
             { "forces",   HandleForces,   SEC_ADMINISTRATOR, Console::No },
             { "reload",   HandleReload,   SEC_ADMINISTRATOR, Console::Yes },
             { "wings",    HandleWings,    SEC_ADMINISTRATOR, Console::Yes },
+            { "setcaches", HandleSetCaches, SEC_ADMINISTRATOR, Console::Yes },
             { "setbest",  HandleSetBest,  SEC_ADMINISTRATOR, Console::Yes },
+            { "finish",   HandleFinish,   SEC_ADMINISTRATOR, Console::Yes },
             { "elapsed",  HandleElapsed,  SEC_ADMINISTRATOR, Console::Yes },
             { "deathpenalty", HandleDeathPenalty, SEC_ADMINISTRATOR, Console::Yes },
         };
@@ -3446,7 +3514,7 @@ public:
         Player* player = handler->GetSession()->GetPlayer();
         std::lock_guard<std::recursive_mutex> guard(g_lock);
         g_socketed.erase(player->GetGUID());
-        handler->PSendSysMessage("Mythic+: {} keystone(s) destroyed.", DestroyKeystones(player));
+        handler->PSendSysMessage("Mythic+: {} keystone(s) destroyed.", DestroyKeystones(player, std::nullopt));
         return true;
     }
 
@@ -3454,7 +3522,7 @@ public:
     static bool HandleGiveKey(ChatHandler* handler, uint32 level, Optional<uint32> lfgId)
     {
         Player* player = handler->getSelectedPlayerOrSelf();
-        uint32 item = lfgId ? Data::Instance().GetKeystoneItem(*lfgId, level) : RandomKeystone(level);
+        uint32 item = lfgId ? Data::Instance().GetKeystoneItem(*lfgId, level) : RandomKeystone(level, 0);
         if (!item)
         {
             handler->SendSysMessage("No keystone for that dungeon and level.");
@@ -3510,15 +3578,53 @@ public:
         return true;
     }
 
-    // .mythic setbest <level> [name]: the highest keystone level a player finished, which caps upgrades. Without a
+    // .mythic setbest <level> [name] [expansion]: the highest keystone level a player finished, which caps upgrades. Without a
     // name the selected player or yourself.
-    static bool HandleSetBest(ChatHandler* handler, uint32 level, Optional<PlayerIdentifier> name)
+    static bool HandleSetBest(ChatHandler* handler, uint32 level, Optional<PlayerIdentifier> name,
+        Optional<std::string_view> ladder)
     {
         Player* target = name ? name->GetConnectedPlayer() : handler->getSelectedPlayerOrSelf();
-        if (!target)
+        auto const expansion = ladder ? Expansion::Parse(*ladder) : std::optional<uint32>{ 0 };
+        if (!target || !expansion)
             return false;
-        CharacterDatabase.DirectExecute("REPLACE INTO coa_mythic_best (guid, level) VALUES ({}, {})", target->GetGUID().GetCounter(), level);
-        handler->PSendSysMessage("Highest Mythic Level Completed of {}: {}", target->GetName(), level);
+        std::lock_guard<std::recursive_mutex> guard(g_lock);
+        CharacterDatabase.DirectExecute("REPLACE INTO coa_mythic_best (guid, expansion, level) VALUES ({}, {}, {})",
+            target->GetGUID().GetCounter(), *expansion, level);
+        handler->PSendSysMessage("Highest Mythic Level Completed of {} ({}): {}", target->GetName(),
+            Expansion::Name(*expansion), level);
+        return true;
+    }
+
+    static bool HandleSetCaches(ChatHandler* handler, uint32 count, PlayerIdentifier name, std::string_view ladder)
+    {
+        Player* target = name.GetConnectedPlayer();
+        auto const expansion = Expansion::Parse(ladder);
+        if (!target || !expansion)
+            return false;
+        std::lock_guard<std::recursive_mutex> guard(g_lock);
+        CharacterDatabase.DirectExecute("INSERT INTO coa_mythic_weekly (guid, week, expansion, caches) VALUES ({}, {}, {}, {}) "
+            "ON DUPLICATE KEY UPDATE caches = VALUES(caches)", target->GetGUID().GetCounter(), CurrentWeek(), *expansion, count);
+        return true;
+    }
+
+    static bool HandleFinish(ChatHandler* handler, PlayerIdentifier name)
+    {
+        Player* target = name.GetConnectedPlayer();
+        std::lock_guard<std::recursive_mutex> guard(g_lock);
+        Map* map = target ? target->FindMap() : nullptr;
+        Run* run = map ? RunFor(map) : nullptr;
+        if (!run || run->state != STATE_RUNNING)
+        {
+            handler->SendErrorMessage("No Mythic+ run is under way there.");
+            return false;
+        }
+        if (auto const* encounters = Data::Instance().GetWingEncounters(run->lfgId))
+            for (WingEncounter const& encounter : *encounters)
+                run->encounters.insert(encounter.id);
+        run->finalKilled = true;
+        run->forces = run->dungeon.forcesTotal;
+        run->champions = run->championsRequired;
+        Complete(map, *run);
         return true;
     }
 
@@ -3554,28 +3660,32 @@ public:
         return true;
     }
 
-    // .mythic keyrandom: your keystone moves to another random dungeon at the same level, free of charge.
-    static bool HandleKeyRandom(ChatHandler* handler)
+    // .mythic keyrandom [expansion]: your keystone moves to another random dungeon at the same level, free of charge.
+    static bool HandleKeyRandom(ChatHandler* handler, Optional<std::string_view> name)
     {
         Player* player = handler->GetSession()->GetPlayer();
         std::lock_guard<std::recursive_mutex> guard(g_lock);
-        uint32 const key = CarriedKeystone(player);
+        auto const expansion = name ? Expansion::Parse(*name) : std::nullopt;
+        auto const keys = CarriedKeystones(player, expansion);
+        if ((name && !expansion) || keys.size() > 1)
+        {
+            handler->SendSysMessage("Name the keystone: classic, tbc or wotlk.");
+            return true;
+        }
+        uint32 const key = keys.empty() ? 0 : keys.front();
         Keystone const* info = key ? Data::Instance().GetKeystone(key) : nullptr;
         if (!info)
         {
             handler->SendSysMessage("You have no Mythic Keystone.");
             return true;
         }
-        uint32 next = 0;
-        for (uint32 tries = 0; tries < 20 && (!next || next == key); ++tries)
-            next = RandomKeystone(info->level);
+        uint32 const next = RandomKeystone(info->level, Data::Instance().KeystoneExpansion(key), key);
         Keystone const* nextInfo = next ? Data::Instance().GetKeystone(next) : nullptr;
         if (!nextInfo || next == key)
         {
             handler->SendSysMessage("No other dungeon has a keystone at this level.");
             return true;
         }
-        g_socketed.erase(player->GetGUID());
         Give(player, next, 1);
         handler->PSendSysMessage("Mythic+: your keystone is now {} +{}.", DungeonName(nextInfo->lfgId), nextInfo->level);
         return true;
@@ -3653,7 +3763,7 @@ public:
         uint32 expansion = 0;
         for (auto const& [lfgId, dungeon] : Data::Instance().Dungeons())
             if (dungeon.mapId == map->GetId())
-                expansion = Tier(dungeon.expansion);
+                expansion = Expansion::AffixTier(dungeon.expansion);
         std::lock_guard<std::recursive_mutex> guard(g_lock);
         handler->PSendSysMessage("Mythic+: {} champion(s) placed.", SpawnChampions(map, expansion, 0));
         return true;

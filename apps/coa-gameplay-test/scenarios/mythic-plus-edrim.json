@@ -11,6 +11,8 @@
     { "action": "console", "label": "SETUP: Mythic+ released up to +40", "command": "mythic stage 4", "restore": "mythic stage" },
     { "action": "wait", "ms": 1000 },
     { "action": "summon", "actor": "hero", "entry": 416000, "as": "edrim", "distance": 3 },
+    { "action": "add_item", "actor": "hero", "item": 193 },
+    { "action": "equip", "label": "Keep the chest slot occupied so the robes stay in the backpack", "actor": "hero", "item": 193, "slot": 4 },
     { "action": "add_item", "actor": "hero", "item": 1656324, "count": 1 },
     { "action": "add_item", "actor": "hero", "item": 1414500, "count": 200 },
     { "action": "console", "command": "mythic setbest 1 Harnessa" },
@@ -22,6 +24,7 @@
     { "action": "assert", "label": "130 coins paid", "actor": "hero", "metric": "item_count", "item": 1414500, "equals": 70 },
     { "action": "gossip_hello", "actor": "hero", "target": "edrim" },
     { "action": "gossip_select", "actor": "hero", "option": 7 },
+    { "action": "assert", "label": "The recycle menu offers the upgraded robes", "actor": "hero", "metric": "gossip_options", "equals": 6 },
     { "action": "gossip_select", "actor": "hero", "option": 4 },
     { "action": "assert", "label": "the robes are recycled", "actor": "hero", "metric": "item_count", "item": 400168, "equals": 0, "within_ms": 2000 },
     { "action": "assert", "label": "46 coins for Mythic 1", "actor": "hero", "metric": "item_count", "item": 1414500, "equals": 116 }

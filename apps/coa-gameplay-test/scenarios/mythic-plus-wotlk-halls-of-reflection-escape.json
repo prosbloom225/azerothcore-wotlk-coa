@@ -1,9 +1,9 @@
 {
   "schema": 2,
-  "name": "Mythic+: a Halls of Reflection key completes on the escape credit and pays the shared TBC cache",
+  "name": "Mythic+: a Halls of Reflection key completes on the escape credit and pays the WotLK cache",
   "contract": [
     "A Halls of Reflection key (LFG 3302, no enemy forces) counts Falric and Marwyn as kills and the escape from Arthas through its credit spell 72830 (instance_encounters 4550), which ends no boss.",
-    "The finished level-1 key pays three Mythical Caches (TBC) 10300001, the cache Burning Crusade keys pay, because Wrath dungeons share the TBC tier."
+    "The finished level-1 key pays three Mythical Caches (WotLK) 10300101."
   ],
   "timeout_ms": 120000,
   "location": {
@@ -231,9 +231,9 @@
     {
       "action": "assert",
       "actor": "hero",
-      "label": "the escape credit finishes the key with the TBC cache",
+      "label": "the escape credit finishes the key with the WotLK cache",
       "metric": "item_count",
-      "item": 10300001,
+      "item": 10300101,
       "equals": 3,
       "within_ms": 4000
     }

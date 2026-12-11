@@ -1,0 +1,48 @@
+{
+  "schema": 2,
+  "name": "Mythic+: cache caps and upgrade limits are per expansion",
+  "contract": "With a TBC best of +5 and Classic best of zero, Edrim offers only the TBC upgrade. A capped Classic cache tally still allows TBC caches to open.",
+  "timeout_ms": 120000,
+  "location": {
+    "map": 0,
+    "x": -8914,
+    "y": -133,
+    "z": 80.6
+  },
+  "players": [
+    {
+      "id": "hero",
+      "race": 1,
+      "class": 1,
+      "level": 60,
+      "security": 3
+    }
+  ],
+  "steps": [
+    {"action": "console", "command": "mythic stage 4", "restore": "mythic stage"},
+    {"action": "wait", "ms": 1000},
+    {"action": "console", "command": "mythic setcaches 1000000 Harnessa classic"},
+    {"action": "console", "command": "mythic setbest 0 Harnessa classic"},
+    {"action": "console", "command": "mythic setbest 5 Harnessa tbc"},
+    {"action": "summon", "actor": "hero", "entry": 416000, "as": "edrim", "distance": 3},
+    {"action": "add_item", "actor": "hero", "item": 400168, "count": 1},
+    {"action": "add_item", "actor": "hero", "item": 10301001, "count": 1},
+    {"action": "add_item", "actor": "hero", "item": 1414529, "count": 200},
+    {"action": "add_item", "actor": "hero", "item": 1414500, "count": 200},
+    {"action": "gossip_hello", "actor": "hero", "target": "edrim"},
+    {"action": "gossip_select", "actor": "hero", "option": 4},
+    {"action": "assert", "actor": "hero", "metric": "gossip_options", "equals": 5, "within_ms": 1000},
+    {"action": "gossip_select", "actor": "hero", "option": 3},
+    {"action": "assert", "actor": "hero", "metric": "item_count", "item": 10301001, "equals": 0, "within_ms": 1000},
+    {"action": "assert", "actor": "hero", "metric": "item_count", "item": 10301002, "equals": 1, "within_ms": 1000},
+    {"action": "assert", "actor": "hero", "metric": "item_count", "item": 400168, "equals": 1, "within_ms": 1000},
+    {"action": "assert", "actor": "hero", "metric": "item_count", "item": 1414500, "equals": 200, "within_ms": 1000},
+    {"action": "add_item", "actor": "hero", "item": 2093952, "count": 1},
+    {"action": "add_item", "actor": "hero", "item": 10300001, "count": 1},
+    {"action": "use_item", "actor": "hero", "item": 2093952, "spell": 84284},
+    {"action": "assert", "actor": "hero", "metric": "item_count", "item": 2093952, "equals": 1, "within_ms": 1000},
+    {"action": "assert", "actor": "hero", "metric": "system_message_contains", "text": "You have opened", "equals": 1, "within_ms": 1000},
+    {"action": "use_item", "actor": "hero", "item": 10300001, "spell": 84284},
+    {"action": "assert", "actor": "hero", "metric": "item_count", "item": 10300001, "equals": 0, "within_ms": 1000}
+  ]
+}

@@ -74,8 +74,8 @@ MythicPlus.Champion.HealthTrashFactor = 10
 MythicPlus.Week = -1
 
 #    MythicPlus.MaxExpansion
-#        Description: New keys only point at dungeons up to this expansion (0 Classic, 1 TBC,
-#                     2 WotLK).
+#        Description: Highest expansion eligible for new keys (0 Classic, 1 TBC, 2 WotLK).
+#                     Each key rolls within its own expansion. Set to 2 to roll WotLK keys.
 #        Default:     0
 
 MythicPlus.MaxExpansion = 0
@@ -83,7 +83,7 @@ MythicPlus.MaxExpansion = 0
 #    MythicPlus.FirstKey.Enable
 #    MythicPlus.FirstKey.Difficulty
 #        Description: The final boss of a dungeon on this difficulty gives every player without
-#                     a keystone a random +1 key.
+#                     a keystone for that expansion a random +1 key from it.
 #        Default:     1, 2
 
 MythicPlus.FirstKey.Enable = 1
@@ -116,8 +116,8 @@ MythicPlus.DeathPenaltySeconds = 5
 #    MythicPlus.CoinsPerLevel
 #    MythicPlus.Coins.WeeklyCap
 #        Description: Mythic Coins for a finished run: CoinsPerLevel x keystone level, up to WeeklyCap
-#                     per character and week (weeks start Tuesday 00:00 UTC). The coin follows the
-#                     dungeon's expansion.
+#                     per character, expansion and week (weeks start Tuesday 00:00 UTC). The coin
+#                     follows the dungeon's expansion.
 #        Default:     1414500, 1414529, 1414530, 50, 5500
 
 MythicPlus.CoinItem = 1414500
@@ -128,7 +128,7 @@ MythicPlus.Coins.WeeklyCap = 5500
 
 #
 #    MythicPlus.Caches.WeeklyCap
-#        Description: Mythical Caches a character can open per week.
+#        Description: Mythical Caches a character can open per expansion and week.
 #        Default:     80
 
 MythicPlus.Caches.WeeklyCap = 80

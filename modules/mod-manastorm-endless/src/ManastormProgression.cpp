@@ -589,7 +589,7 @@ bool ManastormProgression::CommitStageCompletion(
         run.GetMembers())
     {
         ManastormStageMemberReads const& memberReads = reads.For(characterGuid);
-        uint32 const pendingUnlockId = memberReads.PendingUnlockId;
+        uint32 pendingUnlockId = memberReads.PendingUnlockId;
 
         uint32 staleUnlockId = 0;
         uint32 completedUnlockId = 0;

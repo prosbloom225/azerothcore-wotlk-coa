@@ -581,6 +581,7 @@ inline std::string_view ManastormRunStateName(ManastormRunState state)
     case ManastormRunState::Transitioning: return "TRANSITIONING";
     case ManastormRunState::Failed:        return "FAILED";
     case ManastormRunState::Finished:      return "FINISHED";
+    case ManastormRunState::AwaitingExit:  return "AWAITING_EXIT";
     }
 
     return "UNKNOWN";

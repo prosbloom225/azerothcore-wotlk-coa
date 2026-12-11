@@ -5685,25 +5685,35 @@ private:
         return SendRowPacket(player, packet);
     }
 
+    static bool IsHeroOnlyProfessionAbility(SkillLineAbilityEntry const* entry, uint32 skillLineId)
+    {
+        SkillLineEntry const* skillLine = sSkillLineStore.LookupEntry(skillLineId);
+        return entry && entry->Spell && skillLine && skillLine->categoryId == SKILL_CATEGORY_PROFESSION &&
+            entry->ClassMask == (1u << (CLASS_HERO - 1));
+    }
+
     static std::vector<SkillLineAbilityPatchRow> LoadSkillLineAbilityPatchRows()
     {
         std::vector<SkillLineAbilityPatchRow> rows;
-        PreparedQueryResult result = WorldDatabase.Query(
-            WorldDatabase.GetPreparedStatement(WORLD_SEL_CLIENT_SKILL_LINE_ABILITIES));
-        if (!result)
-            return rows;
-
         std::map<uint32, uint32> skillLines;
-        do
+        if (PreparedQueryResult result = WorldDatabase.Query(
+                WorldDatabase.GetPreparedStatement(WORLD_SEL_CLIENT_SKILL_LINE_ABILITIES)))
         {
-            Field const* fields = result->Fetch();
-            uint32 const id = fields[0].Get<uint32>();
-            uint32 const skillLine = fields[1].Get<uint32>();
-            if (sSkillLineStore.LookupEntry(skillLine))
-                skillLines[id] = skillLine;
-            else
-                LOG_ERROR("coa", "coa_client_skill_line_ability {} has unknown SkillLine {}", id, skillLine);
-        } while (result->NextRow());
+            do
+            {
+                Field const* fields = result->Fetch();
+                uint32 const id = fields[0].Get<uint32>();
+                uint32 const skillLine = fields[1].Get<uint32>();
+                if (sSkillLineStore.LookupEntry(skillLine))
+                    skillLines[id] = skillLine;
+                else
+                    LOG_ERROR("coa", "coa_client_skill_line_ability {} has unknown SkillLine {}", id, skillLine);
+            } while (result->NextRow());
+        }
+
+        for (SkillLineAbilityEntry const* entry : sSkillLineAbilityStore)
+            if (IsHeroOnlyProfessionAbility(entry, entry->SkillLine))
+                skillLines.emplace(entry->ID, entry->SkillLine);
 
         for (auto skillLine = skillLines.begin(); skillLine != skillLines.end();)
         {
@@ -5720,7 +5730,7 @@ private:
             row[1] = skillLine->second;
             row[2] = entry->Spell;
             row[3] = entry->RaceMask;
-            row[4] = entry->ClassMask;
+            row[4] = IsHeroOnlyProfessionAbility(entry, skillLine->second) ? 0 : entry->ClassMask;
             row[7] = entry->MinSkillLineRank;
             row[8] = entry->SupercededBySpell;
             row[9] = entry->AcquireMethod;

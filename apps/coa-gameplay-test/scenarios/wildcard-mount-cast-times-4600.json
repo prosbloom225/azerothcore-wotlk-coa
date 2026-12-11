@@ -18,13 +18,13 @@
       "id": "ground",
       "race": 1,
       "class": 1,
-      "level": 80
+      "level": 60
     },
     {
       "id": "flying",
       "race": 1,
       "class": 1,
-      "level": 80
+      "level": 60
     }
   ],
   "steps": [
@@ -36,8 +36,8 @@
       "action": "set_skill",
       "actor": "ground",
       "skill": 762,
-      "value": 300,
-      "maximum": 300
+      "value": 150,
+      "maximum": 150
     },
     {
       "action": "learn",

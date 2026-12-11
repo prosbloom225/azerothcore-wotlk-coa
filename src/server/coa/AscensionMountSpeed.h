@@ -7,6 +7,7 @@ class SpellInfo;
 
 namespace AscensionMountSpeed
 {
+bool ContinentAllowsFlight(Player const* player);
 bool CanFly(Player* player, SpellInfo const* mount);
 }
 

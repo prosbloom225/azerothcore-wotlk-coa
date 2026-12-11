@@ -71,6 +71,7 @@
 #include "AscensionBattleResurrection.h"
 #include "AscensionCompatOpcodes.h"
 #include "AscensionClientLua.h"
+#include "AscensionClientSpellPatches.h"
 #include "AscensionDungeonRelease.h"
 #include "AscensionSpecLoot.h"
 #include "CoADungeonCompletion.h"
@@ -840,6 +841,7 @@ return "applied"
     // "Mythical Cache" for Mythic 1 to 12 (item description @Mythic N@).
     constexpr std::array<uint32, 12> MYTHICAL_CACHES = { 2093952, 2093963, 2093964, 2093965, 2093966, 2093967,
         2093968, 2093995, 2093996, 2093997, 2093998, 2093999 };
+    constexpr std::array<uint32, 2> EXPANSION_CACHE_FIRST = { 10300001, 10300101 };
 
     Expansion::CacheLadders g_cacheLadders;
     std::map<uint32, std::vector<uint32>> g_cacheRewards;
@@ -3833,6 +3835,10 @@ public:
 
 void AddCoaMythicPlusScripts()
 {
+    for (uint32 first : EXPANSION_CACHE_FIRST)
+        for (uint32 level = 0; level < MYTHICAL_CACHES.size(); ++level)
+            Ascension::ClientItemPatches::Instance().Register(first + level);
+
     new coa_mythic_plus_world();
     new coa_mythic_plus_map();
     new coa_mythic_plus_group();

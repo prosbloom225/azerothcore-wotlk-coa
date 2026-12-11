@@ -1,0 +1,59 @@
+{
+  "schema": 2,
+  "name": "Mythic+: keystones coexist and roll within their expansion",
+  "contract": "The socket receives the exact selected key over the hot-patch channel. Completing Black Morass +2 replaces only the TBC key with one higher-level TBC key. Classic and WotLK keys survive.",
+  "timeout_ms": 120000,
+  "location": {
+    "map": 0,
+    "x": -8914,
+    "y": -133,
+    "z": 80.6
+  },
+  "players": [
+    {
+      "id": "hero",
+      "race": 1,
+      "class": 1,
+      "level": 60,
+      "security": 3
+    }
+  ],
+  "steps": [
+    {"action": "console", "command": "mythic stage 4", "restore": "mythic stage"},
+    {"action": "wait", "ms": 1000},
+    {"action": "command", "actor": "hero", "command": ".mythic givekey 2 2853"},
+    {"action": "command", "actor": "hero", "command": ".mythic givekey 2 3297"},
+    {"action": "command", "actor": "hero", "command": ".mythic givekey 1 263"},
+    {"action": "command", "actor": "hero", "command": ".mythic givekey 2 263"},
+    {"action": "assert", "actor": "hero", "metric": "item_count", "item": 1233263, "equals": 1, "within_ms": 1000},
+    {"action": "assert", "actor": "hero", "metric": "item_count", "item": 1200898, "equals": 1, "within_ms": 1000},
+    {"action": "assert", "actor": "hero", "metric": "item_count", "item": 60008, "equals": 0, "within_ms": 1000},
+    {"action": "assert", "actor": "hero", "metric": "item_count", "item": 60009, "equals": 1, "within_ms": 1000},
+    {"action": "set_health", "actor": "hero", "value": 2000000000, "maximum": 2000000000},
+    {"action": "ascension_dungeon_difficulty_packet", "actor": "hero", "value": 2},
+    {"action": "wait", "ms": 250},
+    {"action": "teleport", "actor": "hero", "map": 269, "x": -1547.06, "y": 7113.63, "z": 32.8189, "ignore_access": true},
+    {"action": "wait", "ms": 1500},
+    {"action": "assert", "actor": "hero", "metric": "map_difficulty", "equals": 2},
+    {"action": "client_packet", "actor": "hero", "opcode": 2289, "fields": [{"u32": 1}, {"u8": 0}]},
+    {"action": "use_item", "actor": "hero", "item": 60009, "spell": 161},
+    {"action": "assert", "actor": "hero", "metric": "server_packets", "opcode": 2310, "equals": 1, "within_ms": 1000},
+    {"action": "assert", "actor": "hero", "label": "The socket hot patch targets the Mythic+ addon",
+      "metric": "server_packet_contains", "opcode": 2288, "text": "Ascension_MythicPlus", "equals": 1},
+    {"action": "assert", "actor": "hero", "label": "The socket hot patch carries the selected Black Morass key",
+      "metric": "server_packet_contains", "opcode": 2288, "text": "local item = 60009\n", "equals": 1},
+    {"action": "client_packet", "actor": "hero", "opcode": 1319},
+    {"action": "wait", "ms": 10500},
+    {"action": "console", "command": "mythic finish Harnessa"},
+    {"action": "assert", "actor": "hero", "metric": "item_count", "item": 60009, "equals": 0, "within_ms": 1000},
+    {"action": "assert", "actor": "hero", "metric": "item_count", "item": 1233263, "equals": 1, "within_ms": 1000},
+    {"action": "assert", "actor": "hero", "metric": "item_count", "item": 1200898, "equals": 1, "within_ms": 1000},
+    {"action": "assert", "actor": "hero", "metric": "item_count", "items": [
+      60017, 60018, 60019, 64049, 64050, 64051, 65405, 65452, 65453, 68403, 68404, 68405,
+      69387, 69388, 69389, 69763, 69778, 69779, 71730, 71731, 71733, 73275, 73276, 73277,
+      74078, 74079, 74080, 74417, 74418, 74419, 74917, 74926, 74927, 75452, 75453, 75454,
+      75707, 75708, 75709, 75961, 75962, 75963, 76838, 76839, 76840, 78116, 78117, 78118,
+      400361, 400380, 400399, 2710364, 2710383, 2710402
+    ], "equals": 1, "within_ms": 2000}
+  ]
+}

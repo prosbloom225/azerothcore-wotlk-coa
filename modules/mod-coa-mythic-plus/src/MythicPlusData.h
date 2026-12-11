@@ -77,7 +77,8 @@ namespace CoaMythicPlus
         bool IsKeystone(uint32 item) const { return _keystones.count(item) != 0; }
 
         // Dungeons a new key can point at, for this level.
-        std::vector<uint32> GetKeyPool(uint32 level, uint32 maxExpansion) const;
+        uint32 KeystoneExpansion(uint32 item) const;
+        std::vector<uint32> GetKeyPool(uint32 level, uint32 expansion, uint32 maxExpansion) const;
 
         std::vector<WingEncounter> const* GetWingEncounters(uint32 lfgId) const;
         std::unordered_map<uint32, TimedDungeon> const& Dungeons() const { return _dungeons; }

@@ -1,4 +1,5 @@
 #include "MythicPlusData.h"
+#include "MythicPlusExpansion.h"
 
 #include "Config.h"
 #include "DBCStores.h"
@@ -352,7 +353,14 @@ namespace CoaMythicPlus
         return itr != _keystonesByMap.end() ? &itr->second : nullptr;
     }
 
-    std::vector<uint32> Data::GetKeyPool(uint32 level, uint32 maxExpansion) const
+    uint32 Data::KeystoneExpansion(uint32 item) const
+    {
+        Keystone const* key = GetKeystone(item);
+        TimedDungeon const* dungeon = key ? GetDungeon(key->lfgId) : nullptr;
+        return dungeon ? dungeon->expansion : 0;
+    }
+
+    std::vector<uint32> Data::GetKeyPool(uint32 level, uint32 expansion, uint32 maxExpansion) const
     {
         std::vector<uint32> pool;
         for (auto const& [lfgId, d] : _dungeons)
@@ -361,7 +369,7 @@ namespace CoaMythicPlus
             // not dungeons a key can open (assumption, see protokoll-20260926.md).
             // Rows without enemy forces (Azjol-Nerub, Ahn'kahet, Pit of Saron,
             // Halls of Reflection) complete on their bosses alone.
-            if (d.expansion > maxExpansion || d.encountersRequired >= 20)
+            if (!Expansion::InKeyPool(d.expansion, d.encountersRequired, expansion, maxExpansion))
                 continue;
             if (GetKeystoneItem(lfgId, level))
                 pool.push_back(lfgId);

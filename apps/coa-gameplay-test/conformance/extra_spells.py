@@ -2,7 +2,7 @@ from collections import Counter
 from pathlib import Path
 import re
 
-from classes import (CHARACTER_LEVEL, PROGRESSION_HEADER, class_spells, dataset, progression_chains,
+from classes import (CHARACTER_LEVEL, PROGRESSION_HEADER, class_spells, code_rank_chains, dataset, progression_chains,
                      rows_by_identity)
 from streamed import SQL_DIRECTORIES, rows as sql_rows, statements as sql_statements, streamed_field
 from tooltip import DESCRIPTION, PASSIVE_ATTRIBUTE, SPELL_MARKUP, Records, expansion_refusal
@@ -28,7 +28,7 @@ WHITESPACE = re.compile(r'\s+')
 CPP_INT = re.compile(r"(?P<digits>(?:0[xX][0-9a-fA-F']+|0[bB][01']+|[0-9][0-9']*))"
                      r"(?:[uU](?:ll|LL|[lL])?|(?:ll|LL|[lL])[uU]?)?")
 WHERE_TOKEN = re.compile(
-    r'\s*(?:(\()|(\))|(,)|(=)|(-?\d+)|`([A-Za-z_][A-Za-z0-9_]*)`|([A-Za-z_][A-Za-z0-9_]*))')
+    r'\s*(?:(\()|(\))|(,)|([=>])|(-?\d+)|`([A-Za-z_][A-Za-z0-9_]*)`|([A-Za-z_][A-Za-z0-9_]*))')
 TRAINER_DELETE = re.compile(r'(?is)^DELETE\s+FROM\s+`?trainer_spell`?(?:\s+WHERE\s+(.*))?$')
 TRAINER_WRITE = re.compile(
     r'(?is)^(?:INSERT\s+(?:IGNORE\s+)?INTO|REPLACE\s+INTO|UPDATE|DELETE\s+FROM|TRUNCATE(?:\s+TABLE)?)'
@@ -162,15 +162,15 @@ def tokenize_where(where_clause: str) -> list[tuple[str, str | int]]:
         match = WHERE_TOKEN.match(where_clause, pos)
         if not match or match.end() == pos:
             raise ExtraSpellsError(f'unsupported trainer_spell WHERE clause near: {where_clause[pos:pos + 40]!r}')
-        lparen, rparen, comma, eq, number, quoted_ident, bare_ident = match.groups()
+        lparen, rparen, comma, comparison, number, quoted_ident, bare_ident = match.groups()
         if lparen:
             tokens.append(('LPAREN', '('))
         elif rparen:
             tokens.append(('RPAREN', ')'))
         elif comma:
             tokens.append(('COMMA', ','))
-        elif eq:
-            tokens.append(('EQ', '='))
+        elif comparison:
+            tokens.append((comparison, comparison))
         elif number is not None:
             tokens.append(('INT', int(number)))
         elif quoted_ident is not None:
@@ -238,10 +238,13 @@ class WhereParser:
         op = self.peek()
         if op is None:
             raise ExtraSpellsError(f'missing operator after {column!r} in trainer_spell WHERE clause: {self.raw!r}')
-        if op[0] == 'EQ':
+        if op[0] == '=':
             self.index += 1
             value = self.expect('INT')
             return ('PRED', column, frozenset({value}))
+        if op[0] == '>':
+            self.index += 1
+            return ('GT', column, self.expect('INT'))
         if op[0] == 'IN':
             self.index += 1
             self.expect('LPAREN')
@@ -258,6 +261,8 @@ def eval_where(node, row: dict[str, int]) -> bool:
     kind = node[0]
     if kind == 'PRED':
         return row[node[1]] in node[2]
+    if kind == 'GT':
+        return row[node[1]] > node[2]
     if kind == 'AND':
         return eval_where(node[1], row) and eval_where(node[2], row)
     return eval_where(node[1], row) or eval_where(node[2], row)
@@ -536,7 +541,8 @@ def audit_extra_spells(class_file: dict, dbc_dir: Path, source_root: Path = REPO
     header = resolve_progression_header(source_root, progression_header)
     dbc = dataset(dbc_dir)
     records = Records(dbc)
-    chains = progression_chains(dbc, header, class_id)
+    code_chains = code_rank_chains(dbc_dir, class_file)
+    chains = progression_chains(dbc, header, class_id, code_chains)
     rank_to_first = {first: first for first in chains} | {
         rank: first for first, chain in chains.items() for rank, _ in chain}
     raw_candidates = server_candidates(source_root, class_id, level, required=True)
@@ -552,9 +558,9 @@ def audit_extra_spells(class_file: dict, dbc_dir: Path, source_root: Path = REPO
         for spell in sorted(source_ids - source_rows.keys())
     ]
     try:
-        ca_list = class_spells(dbc_dir, class_id, header, level)
+        ca_list = class_spells(dbc_dir, class_id, header, level, code_chains=code_chains)
         extra_ids = [entry['spell'] for entry in class_file.get('extra_spells', [])]
-        covered_list = class_spells(dbc_dir, class_id, header, level, extra_spells=extra_ids)
+        covered_list = class_spells(dbc_dir, class_id, header, level, extra_spells=extra_ids, code_chains=code_chains)
     except ValueError as error:
         if not missing_dbc:
             raise

@@ -336,7 +336,7 @@ class SourceParsersTest(unittest.TestCase):
                         'UPDATE `trainer_spell` SET `ReqSkillRank` = 75, `MoneyCost` = 100 '
                         'WHERE `TrainerId` = 900024 AND `SpellId` = 3001;\n'
                         'UPDATE `trainer_spell` SET `ReqLevel` = 22 '
-                        'WHERE `TrainerId` = 900024 AND `SpellId` = 4001;\n'
+                        'WHERE `TrainerId` = 900024 AND `SpellId` IN (3009, 4001) AND `ReqLevel` > 10;\n'
                     ),
                 },
             )

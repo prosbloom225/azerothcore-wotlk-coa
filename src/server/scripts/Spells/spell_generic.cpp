@@ -15,6 +15,7 @@
  * with this program. If not, see <http://www.gnu.org/licenses/>.
  */
 
+#include "../../coa/AscensionMountSpeed.h"
 #include "AreaDefines.h"
 #include "AscensionBattlegroundCombat.h"
 #include "Battlefield.h"
@@ -4056,8 +4057,6 @@ private:
 
 enum Mounts
 {
-    SPELL_COLD_WEATHER_FLYING           = 54197,
-
     // Magic Broom
     SPELL_MAGIC_BROOM_60                = 42680,
     SPELL_MAGIC_BROOM_100               = 42683,
@@ -4158,10 +4157,7 @@ public:
             target->RemoveAurasByType(SPELL_AURA_MOUNTED, ObjectGuid::Empty, GetHitAura());
 
             // Triggered spell id dependent on riding skill and zone
-            bool canFly = false;
-            uint32 map = GetVirtualMapForMapAndZone(target->GetMapId(), target->GetZoneId());
-            if (map == MAP_OUTLAND || (map == MAP_NORTHREND && target->HasSpell(SPELL_COLD_WEATHER_FLYING)))
-                canFly = true;
+            bool canFly = AscensionMountSpeed::ContinentAllowsFlight(target);
 
             AreaTableEntry const* area = sAreaTableStore.LookupEntry(target->GetAreaId());
             // Xinef: add battlefield check
@@ -4183,6 +4179,12 @@ public:
                 mount = _mount310;
             else
                 mount = _mount280;
+
+            uint32 const map = target->GetMapId();
+            if (canFly && riding >= RIDING_SKILL_EXPERT && (map == MAP_EASTERN_KINGDOMS || map == MAP_KALIMDOR))
+                if (SpellInfo const* flightMount = sSpellMgr->GetSpellInfo(mount))
+                    if (flightMount->CheckLocation(map, target->GetZoneId(), target->GetAreaId(), target) != SPELL_CAST_OK)
+                        mount = _mount100;
 
             if (mount)
             {

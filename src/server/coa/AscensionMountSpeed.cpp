@@ -28,6 +28,7 @@ constexpr int32 BattlegroundGroundMountSpeed = 100;
 constexpr uint32 RunningWild = 800175;
 
 std::atomic<bool> legacyFlight{ false };
+std::atomic<bool> azerothFlight{ true };
 
 uint8 LegacyAshadarFlightMask(SpellInfo const* spell)
 {
@@ -95,6 +96,7 @@ private:
     static void Load()
     {
         legacyFlight.store(sConfigMgr->GetOption<bool>("CoA.LegacyMountFlight", false));
+        azerothFlight.store(sConfigMgr->GetOption<bool>("CoA.AzerothMountFlight", true));
     }
 };
 
@@ -190,13 +192,22 @@ public:
 
 namespace AscensionMountSpeed
 {
+bool ContinentAllowsFlight(Player const* player)
+{
+    uint32 const map = player->GetMapId();
+    if (map == MAP_EASTERN_KINGDOMS || map == MAP_KALIMDOR)
+        return azerothFlight.load();
+
+    uint32 const virtualMap = GetVirtualMapForMapAndZone(map, player->GetZoneId());
+    return virtualMap == MAP_OUTLAND || (virtualMap == MAP_NORTHREND && player->HasSpell(ColdWeatherFlying));
+}
+
 bool CanFly(Player* player, SpellInfo const* mount)
 {
     if (!mount || player->GetBaseSkillValue(SKILL_RIDING) < RIDING_SKILL_EXPERT || player->InBattleground())
         return false;
 
-    uint32 const map = GetVirtualMapForMapAndZone(player->GetMapId(), player->GetZoneId());
-    if (map != MAP_OUTLAND && (map != MAP_NORTHREND || !player->HasSpell(ColdWeatherFlying)))
+    if (!ContinentAllowsFlight(player))
         return false;
 
     AreaTableEntry const* area = sAreaTableStore.LookupEntry(player->GetAreaId());

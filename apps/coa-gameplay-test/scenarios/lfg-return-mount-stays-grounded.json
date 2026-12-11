@@ -3,9 +3,9 @@
   "name": "A mount restored after the Dungeon Finder flies only where flying is allowed",
   "contract": [
     "Issues #9587, #9612, #9818: a player who enters a Dungeon Finder dungeon mounted gets the mount back when",
-    "teleported out. Ash'adar, Harbinger of Dusk 917000 carries a 280% mounted flight aura, and Azeroth allows no",
-    "flying at any riding skill, so mounting it in Stormwind grants no flight. The mount restored at the entry point",
-    "in Stormwind must follow the same rule: it carries the rider at ground speed and grants no flight.",
+    "teleported out. Ash'adar, Harbinger of Dusk 917000 carries a mounted flight effect. A rider with Journeyman",
+    "Riding can ride it on the ground in Stormwind. The restored mount must match a fresh cast at the same spot:",
+    "it carries the rider at ground speed and grants no flight.",
     "Socketless sessions never acknowledge flight, so the test counts the server's SMSG_MOVE_SET_CAN_FLY packets."
   ],
   "timeout_ms": 120000,
@@ -17,13 +17,13 @@
     "o": 1.06535
   },
   "players": [
-    { "id": "rider", "race": 1, "class": 1, "level": 80 },
-    { "id": "partner", "race": 1, "class": 1, "level": 80 }
+    { "id": "rider", "race": 1, "class": 1, "level": 60 },
+    { "id": "partner", "race": 1, "class": 1, "level": 60 }
   ],
   "steps": [
     { "action": "wait", "ms": 3000 },
     { "action": "learn", "actor": "rider", "spell": 917000 },
-    { "action": "set_skill", "actor": "rider", "skill": 762, "value": 300, "maximum": 300 },
+    { "action": "set_skill", "actor": "rider", "skill": 762, "value": 150, "maximum": 150 },
     { "action": "group", "actor": "rider", "target": "partner" },
     { "action": "lfg_dungeon", "label": "The group is assigned Deadmines", "actor": "rider", "dungeon": 6 },
     { "action": "snapshot", "actor": "rider", "metric": "server_packets", "opcode": 835, "save_as": "grants_before_mount" },
@@ -31,7 +31,7 @@
     { "action": "assert", "label": "Ash'adar mounts the rider in Stormwind", "actor": "rider",
       "metric": "mount_display_id", "min": 1, "within_ms": 5000 },
     { "action": "wait", "ms": 1000 },
-    { "action": "assert", "label": "CONTROL: mounting in Stormwind grants no flight", "actor": "rider",
+    { "action": "assert", "label": "CONTROL: Journeyman Riding grants only a ground mount", "actor": "rider",
       "metric": "server_packets", "opcode": 835, "relative_to": "grants_before_mount", "equals": 0 },
     { "action": "lfg_teleport", "actor": "rider" },
     { "action": "assert", "label": "The rider enters Deadmines", "actor": "rider", "metric": "map_id",

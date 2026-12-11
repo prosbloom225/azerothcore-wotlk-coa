@@ -789,6 +789,9 @@ attacks or include hit rolls, critical hits, armor/resistance mitigation, or pro
 `skill_line_for_spell` requires `spell` and returns the server's loaded `SkillLineAbility` entry's `SkillLine`
 for it (the client spellbook tab the spell's own row places it under), or `-1` when no row carries a nonzero
 skill line for that spell.
+`skill_line_ability` and `skill_line_ability_class_mask` require `spell` and read the last client
+`SkillLineAbility` patch row (opcode 0x934) the actor received for it: its `SkillLine` (0 when none arrived) and
+its `ClassMask` (`-1` when none arrived).
 `spell_crit_chance` optionally accepts `school` (0..6, default Shadow). `melee_crit_chance`, `dodge_chance` and
 `parry_chance` read the player's percentage fields. `melee_crit_chance_refreshed` first calls
 `Player::UpdateCritPercentage(BASE_ATTACK)`, the computation a stat update runs, and then reads the field: the query

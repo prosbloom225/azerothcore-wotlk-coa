@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "name": "Justicebringer 3000 Specs reaches the Engineering window of a CoA class",
+  "contract": "The CoA SkillLineAbility row 6638 places Justicebringer 3000 Specs (46107) in Engineering (202) with ClassMask 512, which admits only the Hero class (10). CoA classes are 12 and above, so the client's profession window hid the learned recipe. The client patch streams every profession row whose ClassMask is exactly Hero with the mask cleared, right after the recipe is learned; the recipe item's AllowableClass still decides who may learn it. Elemental Seaforium Charge (30547) has no class mask, so its row is not streamed.",
+  "timeout_ms": 120000,
+  "players": [
+    { "id": "engineer", "race": 1, "class": 25, "level": 60 }
+  ],
+  "steps": [
+    { "action": "set_skill", "actor": "engineer", "skill": 202, "value": 375, "maximum": 450 },
+    { "action": "assert", "actor": "engineer", "metric": "skill_line_for_spell", "spell": 46107, "equals": 202, "label": "CONTROL: the recipe belongs to Engineering" },
+    { "action": "learn", "actor": "engineer", "spell": 46107, "label": "learn Justicebringer 3000 Specs" },
+    { "action": "assert", "actor": "engineer", "metric": "knows_spell", "spell": 46107, "equals": 1, "label": "CONTROL: the server stores the recipe" },
+    { "action": "assert", "actor": "engineer", "metric": "skill_line_after_learned", "spell": 46107, "equals": 1, "within_ms": 5000, "label": "the row follows the learn announcement" },
+    { "action": "assert", "actor": "engineer", "metric": "skill_line_ability", "spell": 46107, "equals": 202, "within_ms": 5000, "label": "the client row keeps Engineering" },
+    { "action": "assert", "actor": "engineer", "metric": "skill_line_ability_class_mask", "spell": 46107, "equals": 0, "within_ms": 5000, "label": "the client row admits every class" },
+    { "action": "learn", "actor": "engineer", "spell": 30547, "label": "learn Elemental Seaforium Charge" },
+    { "action": "assert", "actor": "engineer", "metric": "knows_spell", "spell": 30547, "equals": 1, "label": "CONTROL: the server stores the unrestricted recipe" },
+    { "action": "assert", "actor": "engineer", "metric": "skill_line_ability_class_mask", "spell": 30547, "equals": -1, "label": "an unrestricted row is not streamed" }
+  ]
+}

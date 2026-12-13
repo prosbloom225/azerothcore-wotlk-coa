@@ -21,6 +21,7 @@
 #include "Player.h"
 #include "ScriptedCreature.h"
 #include "SpellAuras.h"
+#include "SpellMgr.h"
 #include "SpellScript.h"
 #include "SpellScriptLoader.h"
 #include "Vehicle.h"
@@ -44,14 +45,12 @@ enum Spells
     SPELL_FREEZING_CLOUD_LEFT_AREA      = 47574,
 
     // Gauntlet
-    SPELL_SUMMON_GAUNTLET_MOBS_PERIODIC = 59275,
     SPELL_SUMMON_YMIRJAR_WARRIOR_W      = 48631,
     SPELL_SUMMON_YMIRJAR_WARRIOR_E      = 48632,
     SPELL_SUMMON_YMIRJAR_HARPOONER_W    = 48633,
     SPELL_SUMMON_YMIRJAR_HARPOONER_E    = 48634,
     SPELL_SUMMON_YMIRJAR_WITCH_DOCTOR_W = 48635,
     SPELL_SUMMON_YMIRJAR_WITCH_DOCTOR_E = 48636,
-    SPELL_GAUNTLET_RESET_CHECK          = 49308,
     SPELL_GAUNTLET_EFFECT               = 47547,
 };
 
@@ -60,8 +59,6 @@ enum Texts
     SAY_AGGRO                           = 0,
     SAY_KILL                            = 1,
     SAY_DEATH                           = 3,
-    SAY_DRAKE_DEATH                     = 5,
-    SAY_DRAKE_BREATH                    = 6,
     EMOTE_DEEP_BREATH                   = 0,
     EMOTE_ON_RANGE                      = 1,
 };
@@ -73,43 +70,10 @@ enum Actions
     ACTION_PHASE2                       = 3,
 };
 
-enum CombatPhase
-{
-    PHASE_FLYING                        = 0,
-    PHASE_GROUND
-};
-
 enum MiscData
 {
     NPC_GRAUF                           = 26893,
-    NPC_TRIGGER_RESET                   = 23472,
-    NPC_WORLD_TRIGGER                   = 22515,
-    NPC_COMBAT_TRIGGER                  = 38667,
-
     ACHIEV_TIMED_LODI_DODI              = 17726,
-
-    FIRST_WAVE_MAX_WARRIORS             = 10,
-    FIRST_WAVE_SIZE                     = 13,
-};
-
-Position const GraufLoc  = { 341.741f, -516.955f, 104.670f, 3.12414f };
-Position const SpawnLoc  = { 477.581f, -484.559f, 104.822f, 4.67748f };
-
-Position const FirstWaveLocations[FIRST_WAVE_SIZE] =
-{
-    { 458.532f, -516.254f, 104.617f },
-    { 429.424f, -517.562f, 104.894f },
-    { 394.496f, -514.614f, 104.724f },
-    { 362.286f, -515.877f, 104.754f },
-    { 333.537f, -514.794f, 104.478f },
-    { 457.611f, -508.836f, 104.401f },
-    { 427.403f, -510.772f, 104.880f },
-    { 392.511f, -507.943f, 104.743f },
-    { 362.951f, -508.412f, 104.722f },
-    { 333.536f, -506.081f, 104.426f },
-    { 478.310f, -511.049f, 104.724f, 3.26377f },
-    { 482.250f, -514.127f, 104.723f, 3.26377f },
-    { 481.388f, -507.109f, 104.724f, 3.26377f },
 };
 
 enum GraufPoints
@@ -126,7 +90,6 @@ enum GraufPaths
     PATH_LEFT                           = 2689302,
     PATH_BREACH_RIGHT                   = 2689303,
     PATH_BREACH_LEFT                    = 2689304,
-    PATH_GAUNTLET_ADDS                  = 2669000,
 };
 
 float const BreachFacing      = 2.670354f;
@@ -139,10 +102,8 @@ enum Events
     EVENT_SKADI_CRUSH                   = 1,
     EVENT_SKADI_SPEAR                   = 2,
     EVENT_SKADI_WHIRLWIND               = 3,
-    EVENT_SKADI_RESET_CHECK             = 4,
 
     // Grauf
-    EVENT_GRAUF_START                   = 10,
     EVENT_GRAUF_LEAVE_BREACH            = 11,
     EVENT_GRAUF_BREATH_START            = 12,
     EVENT_GRAUF_REMOVE_AURA             = 13,
@@ -160,7 +121,7 @@ public:
 
     struct boss_skadiAI : public ScriptedAI
     {
-        boss_skadiAI(Creature* creature) : ScriptedAI(creature), _summons(me)
+        boss_skadiAI(Creature* creature) : ScriptedAI(creature)
         {
             _instance = creature->GetInstanceScript();
         }
@@ -168,12 +129,18 @@ public:
         void Reset() override
         {
             _events.Reset();
-            _summons.DespawnAll();
-            _phase = PHASE_GROUND;
-            _firstWaveSummoned = false;
-            _encounterStarted = false;
+            if (me->GetSpawnId())
+            {
+                auto const* landing = sSpellMgr->GetSpellTargetPosition(SPELL_SKADI_TELEPORT, EFFECT_0);
+                if (landing && landing->target_mapId == me->GetMapId())
+                {
+                    Position home(landing->target_X, landing->target_Y, landing->target_Z, landing->target_Orientation);
+                    me->SetHomePosition(home);
+                    me->NearTeleportTo(home);
+                }
+            }
 
-            me->SetReactState(REACT_PASSIVE);
+            me->SetReactState(REACT_AGGRESSIVE);
             me->RemoveUnitFlag(UNIT_FLAG_NOT_SELECTABLE);
             me->SetImmuneToPC(false);
 
@@ -183,136 +150,29 @@ public:
                 _instance->SetData(DATA_SKADI_THE_RUTHLESS, NOT_STARTED);
                 _instance->SetData(DATA_SKADI_ACHIEVEMENT, false);
             }
-
-            if (!_instance || !_instance->GetCreature(DATA_GRAUF))
-                if (Creature* grauf = me->SummonCreature(NPC_GRAUF, GraufLoc))
-                    _summons.Summon(grauf);
-        }
-
-        void JustSummoned(Creature* summon) override
-        {
-            switch (summon->GetEntry())
-            {
-                case NPC_YMIRJAR_WARRIOR:
-                case NPC_YMIRJAR_WITCH_DOCTOR:
-                case NPC_YMIRJAR_HARPOONER:
-                    if (_firstWaveSummoned)
-                    {
-                        summon->LoadPath(PATH_GAUNTLET_ADDS);
-                        summon->GetMotionMaster()->MoveWaypoint(PATH_GAUNTLET_ADDS, false);
-                    }
-                    break;
-                default:
-                    break;
-            }
-            _summons.Summon(summon);
-        }
-
-        void SpawnFirstWave()
-        {
-            for (uint8 i = 0; i < FIRST_WAVE_MAX_WARRIORS; ++i)
-                if (Creature* summon = me->SummonCreature(NPC_YMIRJAR_WARRIOR, SpawnLoc, TEMPSUMMON_CORPSE_TIMED_DESPAWN, 5000))
-                    summon->GetMotionMaster()->MovePoint(0, FirstWaveLocations[i]);
-
-            if (Creature* crea = me->SummonCreature(NPC_YMIRJAR_WITCH_DOCTOR, SpawnLoc, TEMPSUMMON_CORPSE_TIMED_DESPAWN, 5000))
-                crea->GetMotionMaster()->MovePoint(0, FirstWaveLocations[10]);
-            if (Creature* crea = me->SummonCreature(NPC_YMIRJAR_HARPOONER, SpawnLoc, TEMPSUMMON_CORPSE_TIMED_DESPAWN, 5000))
-                crea->GetMotionMaster()->MovePoint(0, FirstWaveLocations[11]);
-            if (Creature* crea = me->SummonCreature(NPC_YMIRJAR_HARPOONER, SpawnLoc, TEMPSUMMON_CORPSE_TIMED_DESPAWN, 5000))
-                crea->GetMotionMaster()->MovePoint(0, FirstWaveLocations[12]);
-
-            _firstWaveSummoned = true;
         }
 
         void JustEngagedWith(Unit* /*who*/) override
         {
-            DoAction(ACTION_START_ENCOUNTER);
-        }
-
-        void DoAction(int32 param) override
-        {
-            switch (param)
+            Talk(SAY_AGGRO);
+            if (_instance)
             {
-                case ACTION_START_ENCOUNTER:
-                    if (_encounterStarted)
-                        return;
-
-                    _encounterStarted = true;
-                    _phase = PHASE_FLYING;
-                    Talk(SAY_AGGRO);
-
-                    me->SetUnitFlag(UNIT_FLAG_NOT_SELECTABLE);
-                    me->setActive(true);
-
-                    SpawnFirstWave();
-
-                    if (_instance)
-                    {
-                        if (IsHeroic())
-                            _instance->DoStartTimedAchievement(ACHIEVEMENT_TIMED_TYPE_EVENT, ACHIEV_TIMED_LODI_DODI);
-                        _instance->SetData(DATA_SKADI_THE_RUTHLESS, IN_PROGRESS);
-                    }
-
-                    if (Creature* summonTrigger = me->SummonCreature(NPC_WORLD_TRIGGER, SpawnLoc))
-                        summonTrigger->CastSpell(summonTrigger, SPELL_SUMMON_GAUNTLET_MOBS_PERIODIC, true);
-
-                    if (Creature* combatTrigger = me->SummonCreature(NPC_COMBAT_TRIGGER, SpawnLoc))
-                        combatTrigger->AI()->DoZoneInCombat();
-
-                    _events.ScheduleEvent(EVENT_GRAUF_START, 2s);
-                    _events.ScheduleEvent(EVENT_SKADI_RESET_CHECK, 6s);
-                    break;
-                case ACTION_DRAKE_BREATH:
-                    Talk(SAY_DRAKE_BREATH);
-                    break;
-                case ACTION_PHASE2:
-                    Talk(SAY_DRAKE_DEATH);
-                    DoCastSelf(SPELL_SKADI_TELEPORT);
-                    _summons.DespawnEntry(NPC_WORLD_TRIGGER);
-                    me->RemoveUnitFlag(UNIT_FLAG_NOT_SELECTABLE);
-                    me->SetImmuneToPC(false);
-                    me->SetReactState(REACT_AGGRESSIVE);
-                    _phase = PHASE_GROUND;
-
-                    _events.ScheduleEvent(EVENT_SKADI_CRUSH, 8s);
-                    _events.ScheduleEvent(EVENT_SKADI_SPEAR, 11s);
-                    _events.ScheduleEvent(EVENT_SKADI_WHIRLWIND, 23s);
-                    break;
+                if (IsHeroic())
+                    _instance->DoStartTimedAchievement(ACHIEVEMENT_TIMED_TYPE_EVENT, ACHIEV_TIMED_LODI_DODI);
+                _instance->SetData(DATA_SKADI_THE_RUTHLESS, IN_PROGRESS);
             }
+
+            _events.ScheduleEvent(EVENT_SKADI_CRUSH, 8s);
+            _events.ScheduleEvent(EVENT_SKADI_SPEAR, 11s);
+            _events.ScheduleEvent(EVENT_SKADI_WHIRLWIND, 23s);
         }
 
         void UpdateAI(uint32 diff) override
         {
-            _events.Update(diff);
-
-            if (_phase == PHASE_FLYING)
-            {
-                switch (_events.ExecuteEvent())
-                {
-                    case EVENT_GRAUF_START:
-                    {
-                        if (Creature* grauf = _instance->GetCreature(DATA_GRAUF))
-                        {
-                            me->EnterVehicleUnattackable(grauf, 0);
-                            grauf->AI()->DoAction(ACTION_START_ENCOUNTER);
-                        }
-                        else
-                            EnterEvadeMode();
-                        break;
-                    }
-                    case EVENT_SKADI_RESET_CHECK:
-                    {
-                        if (Creature* resetTrigger = me->FindNearestCreature(NPC_TRIGGER_RESET, 200.0f))
-                            resetTrigger->CastSpell(resetTrigger, SPELL_GAUNTLET_RESET_CHECK, true);
-                        _events.Repeat(6s);
-                        break;
-                    }
-                }
-                return;
-            }
-
             if (!UpdateVictim())
                 return;
+
+            _events.Update(diff);
 
             if (me->HasUnitState(UNIT_STATE_CASTING))
                 return;
@@ -340,7 +200,6 @@ public:
 
         void JustDied(Unit* /*killer*/) override
         {
-            _summons.DespawnAll();
             Talk(SAY_DEATH);
 
             if (_instance)
@@ -356,19 +215,9 @@ public:
                 Talk(SAY_KILL);
         }
 
-        void EnterEvadeMode(EvadeReason /*why*/ = EVADE_REASON_OTHER) override
-        {
-            _summons.DespawnAll();
-            ScriptedAI::EnterEvadeMode();
-        }
-
     private:
         InstanceScript* _instance;
         EventMap _events;
-        SummonList _summons;
-        CombatPhase _phase;
-        bool _firstWaveSummoned;
-        bool _encounterStarted;
     };
 };
 

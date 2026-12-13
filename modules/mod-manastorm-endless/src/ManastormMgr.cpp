@@ -5,6 +5,7 @@
 #include "AscensionManastormGadgets.h"
 #include "AscensionRunemasterEchoes.h"
 
+#include "AreaDefines.h"
 #include "ObjectAccessor.h"
 #include "Creature.h"
 #include "DynamicObject.h"
@@ -2836,12 +2837,42 @@ namespace
         return true;
     }
 
+    bool SummonWrathObjective(Map* map, ManastormRun& run, Position const& position, std::string& error)
+    {
+        if (!map->IsScriptedPrivateInstance() || map->GetInstanceId() != run.GetInstanceId() ||
+            map->GetId() != run.GetSegment().MapId)
+        {
+            error = "Wrath objective requires the run's private map.";
+            return false;
+        }
+
+        if (TempSummon* boss = map->SummonCreature(run.GetSegment().ObjectiveCreatureEntry, position))
+        {
+            boss->SetTempSummonType(TEMPSUMMON_MANUAL_DESPAWN);
+            if (run.GetObjectiveCreatureGuid() == boss->GetGUID())
+                return true;
+
+            boss->DespawnOrUnsummon();
+        }
+
+        error = "Could not summon and register the Wrath objective.";
+        return false;
+    }
+
     bool BootstrapSpecialEncounter(
         Map* map,
         ManastormRun& run,
         std::string& error)
     {
-        switch (run.GetSegment().SegmentId)
+        constexpr uint32 Meathook = 26529;
+        constexpr uint32 BlackKnight = 35451;
+        ManastormSegment const& segment = run.GetSegment();
+        if (segment.MapId == MAP_THE_CULLING_OF_STRATHOLME && segment.ObjectiveCreatureEntry == Meathook)
+            return SummonWrathObjective(map, run, {2351.45f, 1197.81f, 130.45f, 3.83f}, error);
+        if (segment.MapId == MAP_TRIAL_OF_THE_CHAMPION && segment.ObjectiveCreatureEntry == BlackKnight)
+            return SummonWrathObjective(map, run, {746.81f, 623.15f, 411.42f, 4.65f}, error);
+
+        switch (segment.SegmentId)
         {
         case SEGMENT_UNFORGIVEN_NORMAL:
         case SEGMENT_UNFORGIVEN_ENDGAME:

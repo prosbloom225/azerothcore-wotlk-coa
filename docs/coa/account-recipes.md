@@ -18,7 +18,7 @@ for specialization recipes, the specialization.
 | --- | --- |
 | profession | the recipe's SkillLineAbility row |
 | skill rank | the lowest of: recipe item `RequiredSkillRank` (class 9 items teaching through spell 483 or 55884), `trainer_spell.ReqSkillRank`, `skill_discovery_template.reqSkillValue`; without any of them, SkillLineAbility `MinSkillLineRank` |
-| specialization | every specialization spell (a `SPELL_EFFECT_TRADE_SKILL` profession spell) named by the recipe item's `RequiredSpell` or the trainer row's `ReqAbility1..3` |
+| specialization | every specialization spell (a `SPELL_EFFECT_TRADE_SKILL` profession spell that is not a rank) named by the recipe item's `RequiredSpell` or the trainer row's `ReqAbility1..3` |
 
 Reputation requirements are ignored. Race and class masks are not checked: SkillLineAbility rows that limit
 recipes to the Hero class would otherwise block every CoA class, and no recipe item on this realm limits race.

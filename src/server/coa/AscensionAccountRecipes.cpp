@@ -66,14 +66,14 @@ namespace CoAAccountRecipes
                 if (!spellInfo)
                     continue;
 
+                if (spellInfo->HasEffect(SPELL_EFFECT_SKILL) || spellInfo->HasEffect(SPELL_EFFECT_SKILL_STEP))
+                    continue;
+
                 if (spellInfo->HasEffect(SPELL_EFFECT_TRADE_SKILL))
                 {
                     specializations.insert(ability->Spell);
                     continue;
                 }
-
-                if (spellInfo->HasEffect(SPELL_EFFECT_SKILL) || spellInfo->HasEffect(SPELL_EFFECT_SKILL_STEP))
-                    continue;
 
                 candidates[ability->Spell] = { ability->SkillLine, ability->MinSkillLineRank };
             }

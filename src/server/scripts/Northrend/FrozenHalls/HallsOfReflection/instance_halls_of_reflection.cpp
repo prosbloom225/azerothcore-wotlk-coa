@@ -216,7 +216,7 @@ public:
                 creature->AddUnitMovementFlag(MOVEMENTFLAG_WALKING);
                 break;
             case NPC_FALRIC:
-                creature->SetVisible(false);
+                creature->SetVisible(instance->IsScriptedPrivateInstance());
                 creature->AddUnitMovementFlag(MOVEMENTFLAG_WALKING);
                 break;
             case NPC_MARWYN:

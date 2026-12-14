@@ -39,6 +39,17 @@ struct boss_lavanthor : public BossAI
 {
     boss_lavanthor(Creature* c) : BossAI(c, BOSS_LAVANTHOR) { }
 
+    void Reset() override
+    {
+        BossAI::Reset();
+        if (me->GetMap()->IsScriptedPrivateInstance())
+        {
+            me->RemoveUnitFlag(UNIT_FLAG_NON_ATTACKABLE);
+            me->SetImmuneToNPC(false);
+            me->SetReactState(REACT_AGGRESSIVE);
+        }
+    }
+
     void JustEngagedWith(Unit* who) override
     {
         BossAI::JustEngagedWith(who);
@@ -76,7 +87,8 @@ struct boss_lavanthor : public BossAI
 
     void EnterEvadeMode(EvadeReason why) override
     {
-        me->SetUnitFlag(UNIT_FLAG_NON_ATTACKABLE);
+        if (!me->GetMap()->IsScriptedPrivateInstance())
+            me->SetUnitFlag(UNIT_FLAG_NON_ATTACKABLE);
         _EnterEvadeMode(why);
     }
 };

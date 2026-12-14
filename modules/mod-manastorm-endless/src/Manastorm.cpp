@@ -13,6 +13,7 @@
 #include "DBCStructure.h"
 #include "UnitScript.h"
 #include "AllMapScript.h"
+#include "Creature.h"
 #include "Log.h"
 #include "Map.h"
 #include "Player.h"
@@ -377,6 +378,10 @@ public:
 
         if (spell->Id == 93306)
         {
+            // Invisibility also hides the room from the player. The helper
+            // already provides immunity and prevents targeting inside the bubble.
+            if (spell->Effects[EFFECT_1].ApplyAuraName == SPELL_AURA_MOD_INVISIBILITY)
+                spell->Effects[EFFECT_1].ApplyAuraName = SPELL_AURA_DUMMY;
             spell->AuraInterruptFlags = 0;
             return;
         }
@@ -1461,9 +1466,15 @@ public:
         if (!ManastormModuleConfig::Enabled())
             return;
 
-        ManastormMgr::Instance().OnPlayerEnterMap(map, player);
+        ManastormMgr& mgr = ManastormMgr::Instance();
+        mgr.OnPlayerEnterMap(map, player);
+        // The initial map-change visibility pass only visits game objects.
+        if (ManastormRun const* run = mgr.FindActiveRunForMap(map))
+            if (Creature* objective = map->GetCreature(run->GetObjectiveCreatureGuid()))
+                player->UpdateVisibilityOf(objective);
+
         ManastormMobilityClient::PrepareEntry(player);
-        ManastormMgr::Instance().SyncManastormPotionCharges(player);
+        mgr.SyncManastormPotionCharges(player);
     }
 };
 }

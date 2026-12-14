@@ -127,6 +127,9 @@ public:
         {
             InstanceScript::OnGameObjectCreate(go);
 
+            if (go->GetEntry() == GO_LAVANTHOR_DOOR && instance->IsScriptedPrivateInstance())
+                HandleGameObject(DATA_LAVANTHOR_CELL, true);
+
             if (go->GetEntry() == GO_ACTIVATION_CRYSTAL)
             {
                 HandleGameObject(ObjectGuid::Empty, false, go);
@@ -139,6 +142,9 @@ public:
         {
             if (!InstanceScript::SetBossState(id, state))
                 return false;
+
+            if (id == BOSS_LAVANTHOR && instance->IsScriptedPrivateInstance())
+                return true;
 
             switch (id)
             {

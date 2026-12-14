@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "name": "Profession runes raise crafted items and keep their quality",
-  "contract": "A Molten Core rune used on a profession-crafted item replaces it with a copy at the rune's item level that keeps the crafted item's quality, as profession upgrade kits replace items. Worn Netherweave Bracers (21849) become item level 68 uncommon bracers with the Heroic rune (7800168): Stamina rises at once, PvE Power stays the crafted item's, a lower Normal rune (7800165) is refused and kept, and the Bolt of Netherweave Upgrade Kit (135291) is refused as a bad target and kept. The Mythic rune (7800172) then raises them to 72; destroying it restores Stamina and health exactly. The same kit does fit the crafted bracers (Refined tier 1156407, item level 96), and an Ascended rune (7800175) below that level is refused and kept. Worn Cogspinner Goggles (23758) with the of the Bandit suffix (-40) stay rare, keep the suffix, raise its factor and Stamina at once, and the factor and Stamina equal the values recalculated at the next login. Bracers upgraded in the bags stay item level 68 uncommon bracers after a relog. All checks are deterministic.",
+  "contract": "A Molten Core rune used on a profession-crafted item replaces it with a copy at the rune's item level that keeps the crafted item's quality, as profession upgrade kits replace items. Worn Netherweave Bracers (21849) become item level 70 uncommon bracers with the Heroic rune (7800168): Stamina rises at once, PvE Power stays the crafted item's, a lower Normal rune (7800165) is refused and kept, and the Bolt of Netherweave Upgrade Kit (135291) is refused as a bad target and kept. The Mythic rune (7800172) then raises them to 74; destroying it restores Stamina and health exactly. The same kit does fit the crafted bracers (Refined tier 1156407, item level 96), and an Ascended rune (7800175) below that level is refused and kept. Worn Cogspinner Goggles (23758) with the of the Bandit suffix (-40) stay rare, keep the suffix, raise its factor and Stamina at once, and the factor and Stamina equal the values recalculated at the next login. Bracers upgraded in the bags stay item level 70 uncommon bracers after a relog. All checks are deterministic.",
   "players": [
     {
       "id": "worn",
@@ -157,8 +157,8 @@
       "actor": "worn",
       "metric": "carried_item_level",
       "item": 21849,
-      "equals": 68,
-      "label": "The new bracers are item level 68"
+      "equals": 70,
+      "label": "The new bracers are item level 70"
     },
     {
       "action": "assert",
@@ -192,7 +192,7 @@
       "item": 7800165,
       "spell": 9978111,
       "target_item": 21849,
-      "label": "Normal rune on the item level 68 bracers"
+      "label": "Normal rune on the item level 70 bracers"
     },
     {
       "action": "assert",
@@ -208,8 +208,8 @@
       "actor": "worn",
       "metric": "carried_item_level",
       "item": 21849,
-      "equals": 68,
-      "label": "The refused rune leaves the bracers at 68"
+      "equals": 70,
+      "label": "The refused rune leaves the bracers at 70"
     },
     {
       "action": "use_item",
@@ -246,7 +246,7 @@
       "item": 7800172,
       "spell": 9978111,
       "target_item": 21849,
-      "label": "Mythic rune on the item level 68 bracers"
+      "label": "Mythic rune on the item level 70 bracers"
     },
     {
       "action": "assert",
@@ -262,8 +262,8 @@
       "actor": "worn",
       "metric": "carried_item_level",
       "item": 21849,
-      "equals": 72,
-      "label": "The bracers rise to item level 72"
+      "equals": 74,
+      "label": "The bracers rise to item level 74"
     },
     {
       "action": "assert",
@@ -271,7 +271,7 @@
       "metric": "carried_item_quality",
       "item": 21849,
       "equals": 2,
-      "label": "The item level 72 bracers stay uncommon"
+      "label": "The item level 74 bracers stay uncommon"
     },
     {
       "action": "destroy_item",
@@ -558,8 +558,8 @@
       "actor": "suffix",
       "metric": "carried_item_level",
       "item": 23758,
-      "equals": 68,
-      "label": "The goggles stay item level 68"
+      "equals": 70,
+      "label": "The goggles stay item level 70"
     },
     {
       "action": "destroy_item",
@@ -645,16 +645,16 @@
       "actor": "bagged",
       "metric": "carried_item_level",
       "item": 21849,
-      "equals": 68,
-      "label": "The bagged bracers are item level 68"
+      "equals": 70,
+      "label": "The bagged bracers are item level 70"
     },
     {
       "action": "assert",
       "actor": "bagged",
       "metric": "carried_item_random_property",
       "item": 21849,
-      "equals": 8175,
-      "label": "An uncommon rune copy keeps of the Wildfire at +3/+2/+2, the closest tier at 68"
+      "equals": 18275,
+      "label": "An uncommon rune copy keeps of the Wildfire at +4/+2/+2, the closest tier at 70"
     },
     {
       "action": "relog",
@@ -665,9 +665,9 @@
       "actor": "bagged",
       "metric": "carried_item_level",
       "item": 21849,
-      "equals": 68,
+      "equals": 70,
       "within_ms": 10000,
-      "label": "The upgraded bracers stay item level 68 after a relog"
+      "label": "The upgraded bracers stay item level 70 after a relog"
     },
     {
       "action": "assert",
@@ -682,7 +682,7 @@
       "actor": "bagged",
       "metric": "carried_item_random_property",
       "item": 21849,
-      "equals": 8175,
+      "equals": 18275,
       "label": "The Wildfire tier survives a relog"
     }
   ]

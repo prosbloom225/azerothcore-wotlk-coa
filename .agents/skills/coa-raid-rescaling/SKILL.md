@@ -107,7 +107,8 @@ values with stable phase identifiers or an explicit migration.
 Audit which requested difficulty modes and matching item tiers already exist. Reuse and
 verify those that exist, and generate the missing ones. Check map mode selection, spawn
 masks, encounter scripts, loot references, and instance saves for each mode. Ensure data
-updates can be reapplied without compounding the rescale.
+updates can be reapplied without compounding the rescale. Scale the copies by the
+[difficulty item ladder](#difficulty-item-ladder).
 
 Reuse existing release, loot, flex, and vendor code. Keep raid-specific inputs and data
 separate from the common implementation. Use shared transformations where the evidence
@@ -143,3 +144,35 @@ Allow for generated CMake install scripts that retain absolute paths from the or
 build directory. Use the realm’s rollback procedure for both the binary and database state.
 If the owner chooses production for playtesting, record which gameplay checks remain
 pending after startup.
+
+## Difficulty item ladder
+
+Every raid's Heroic, Mythic and Ascended item copies follow one ladder over their own Normal item
+(owner decision, 2026-12-14). Normal items keep their values.
+
+| | Heroic | Mythic | Ascended |
+|---|---|---|---|
+| Item level | Normal + 5 | Normal + 9 | Normal + 14 |
+| Stats and resistances | Normal × 1.10 | Normal × 1.19 | Normal × 1.31 |
+| Armor, block, weapon damage | Normal × 1.06 | Normal × 1.12 | Normal × 1.19 |
+
+- The multipliers follow CoA's Normal raid item curve: stat budget grows about 1.94% and armor and weapon DPS
+  about 1.24% per item level. Do not budget copies from `RandPropPoints` alone; it grows more slowly and would
+  make copies weaker than this curve.
+- No field decreases: each value is the higher of the rule and the current value. Stats match by `stat_type`.
+- Spells, procs, sockets, required level, quality and descriptions stay unchanged.
+- Resulting tier averages (Normal / Heroic / Mythic / Ascended): T1 65/70/74/79, T2 73/78/82/87,
+  T2.5 79/84/88/93, T3 88/93/97/102, T4 89/94/98/103. Ascended T1 sits at Normal AQ40.
+- Profession runes target the same ladder (`src/server/coa/CoAProfessionToken.cpp`): Molten Core 65/70/74/79,
+  Blackwing Lair 71/76/80/85, Ahn'Qiraj 78/83/87/92, Naxxramas 88/93/97/102, Karazhan 90/95/99/104.
+  Rune-upgraded items players own (`coa_scaled_item`) move with them.
+- Copies live at Normal + 300000 (Heroic), + 1300000 (Mythic) and + 200000 (Ascended), with Heroic Bloodforged
+  mirrors at the Heroic copy + 6000000. Naxxramas native loot (Normal 8,000,000-8,099,999) uses + 100000,
+  + 200000 and + 300000.
+- `apps/coa-world-content/raid_ladder.py` applies the ladder. For a new raid, add its Heroic copy tag to
+  `RAID_TAGS` (or its budget migration to `KARAZHAN_BUDGETS`-style scope), run
+  `python apps/coa-world-content/raid_ladder.py export --defaults-file <read-only cnf>`, then the module without
+  arguments to regenerate the migration and the
+  [before-and-after evidence](references/evidence/raid-difficulty-ladder-before-after.tsv). The content tests
+  check that the committed migration matches.
+- Mythic+ keystone gear and Manastorm need no change for the ladder; Manastorm caches read raid loot.

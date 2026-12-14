@@ -257,7 +257,7 @@ void UpgradesCraftedBaseAtItsQualityToRuneLevel()
     Case use(Heroic, Bracers);
     assert(use.Use() == SPELL_CAST_OK);
     assert(ItemScaling::acquired.size() == 1);
-    assert(ItemScaling::acquired[0] == std::make_tuple(Bracers, 68u, uint32(ITEM_QUALITY_UNCOMMON)));
+    assert(ItemScaling::acquired[0] == std::make_tuple(Bracers, 70u, uint32(ITEM_QUALITY_UNCOMMON)));
     assert(objectMgr.templates[use.target.entry].Quality == ITEM_QUALITY_UNCOMMON);
     assert(ItemReplacement::replacements.size() == 1);
     assert(ItemReplacement::replacements[0].entry == 4400001);
@@ -275,7 +275,7 @@ void ChainsRuneItemsFromTheCraftedBaseKeepingQuality()
 
     Case higher(Mythic, first.target.entry);
     assert(higher.Use() == SPELL_CAST_OK);
-    assert(ItemScaling::acquired.back() == std::make_tuple(Bracers, 72u, uint32(ITEM_QUALITY_UNCOMMON)));
+    assert(ItemScaling::acquired.back() == std::make_tuple(Bracers, 74u, uint32(ITEM_QUALITY_UNCOMMON)));
 
     ItemReplacement::replacements.clear();
     Case lower(Heroic, higher.target.entry);
@@ -296,7 +296,7 @@ void KitTiersUseTheirCraftedBase()
 
     Case below(Ascended, KitTierLow);
     assert(below.Use() == SPELL_CAST_OK);
-    assert(ItemScaling::acquired.back() == std::make_tuple(Bracers, 75u, uint32(ITEM_QUALITY_RARE)));
+    assert(ItemScaling::acquired.back() == std::make_tuple(Bracers, 79u, uint32(ITEM_QUALITY_RARE)));
 }
 
 void EpicCraftsStayEpic()
@@ -304,7 +304,7 @@ void EpicCraftsStayEpic()
     Reset();
     Case use(Ascended, Goggles);
     assert(use.Use() == SPELL_CAST_OK);
-    assert(ItemScaling::acquired.back() == std::make_tuple(Goggles, 75u, uint32(ITEM_QUALITY_EPIC)));
+    assert(ItemScaling::acquired.back() == std::make_tuple(Goggles, 79u, uint32(ITEM_QUALITY_EPIC)));
 }
 
 void RefusesIneligibleTargets()
@@ -388,11 +388,11 @@ void UpgradesReputationItemKeepingQuality()
 
     Case higher(Mythic, first.target.entry);
     assert(higher.Use() == SPELL_CAST_OK);
-    assert(ItemScaling::acquired.back() == std::make_tuple(RepEpic, 72u, uint32(ITEM_QUALITY_EPIC)));
+    assert(ItemScaling::acquired.back() == std::make_tuple(RepEpic, 74u, uint32(ITEM_QUALITY_EPIC)));
 
     Case rare(Heroic, RepRare);
     assert(rare.Use() == SPELL_CAST_OK);
-    assert(ItemScaling::acquired.back() == std::make_tuple(RepRare, 68u, uint32(ITEM_QUALITY_RARE)));
+    assert(ItemScaling::acquired.back() == std::make_tuple(RepRare, 70u, uint32(ITEM_QUALITY_RARE)));
 }
 
 void RefusesVanillaReputationItem()
@@ -405,9 +405,9 @@ void RefusesVanillaReputationItem()
 void FindsEveryRaidRune()
 {
     assert(ProfessionToken::FindRune(Normal)->TargetLevel == 65);
-    assert(ProfessionToken::FindRune(Heroic)->TargetLevel == 68);
-    assert(ProfessionToken::FindRune(Mythic)->TargetLevel == 72);
-    assert(ProfessionToken::FindRune(Ascended)->TargetLevel == 75);
+    assert(ProfessionToken::FindRune(Heroic)->TargetLevel == 70);
+    assert(ProfessionToken::FindRune(Mythic)->TargetLevel == 74);
+    assert(ProfessionToken::FindRune(Ascended)->TargetLevel == 79);
     assert(!ProfessionToken::FindRune(Bracers));
 
     struct RaidRunes
@@ -415,8 +415,8 @@ void FindsEveryRaidRune()
         uint32 FirstEntry;
         std::array<uint32, 4> Levels;
     };
-    for (RaidRunes const& raid : { RaidRunes{ 7800210, { 71, 75, 78, 82 } }, RaidRunes{ 7800220, { 78, 82, 86, 90 } },
-        RaidRunes{ 7800230, { 88, 92, 97, 101 } }, RaidRunes{ 7800240, { 90, 94, 99, 103 } } })
+    for (RaidRunes const& raid : { RaidRunes{ 7800210, { 71, 76, 80, 85 } }, RaidRunes{ 7800220, { 78, 83, 87, 92 } },
+        RaidRunes{ 7800230, { 88, 93, 97, 102 } }, RaidRunes{ 7800240, { 90, 95, 99, 104 } } })
         for (uint32 difficulty = 0; difficulty < raid.Levels.size(); ++difficulty)
         {
             ProfessionToken::Rune const* rune = ProfessionToken::FindRune(raid.FirstEntry + difficulty);
@@ -445,10 +445,10 @@ void DescribesRuneTargetsInItemQueries()
 
     Case use(Heroic, Bracers);
     assert(use.Use() == SPELL_CAST_OK);
-    assert(Described(use.target.entry, "") == "Reshaped by a profession rune to item level 68.");
+    assert(Described(use.target.entry, "") == "Reshaped by a profession rune to item level 70.");
     Case kit(Ascended, KitTierLow);
     assert(kit.Use() == SPELL_CAST_OK);
-    assert(Described(kit.target.entry, "@Refined@") == "@Refined@Reshaped by a profession rune to item level 75.");
+    assert(Described(kit.target.entry, "@Refined@") == "@Refined@Reshaped by a profession rune to item level 79.");
 
     for (uint32 entry : { Unbudgeted, Tabard, Heroic, 99999u })
         assert(Described(entry, "@Bat@Flavor") == "@Bat@Flavor");

@@ -4,6 +4,21 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import validate_content
+import mythic_equipment
+
+
+def test_mythic_equipment_progression():
+    assert mythic_equipment.OUTPUT.read_text() == '\n'.join(mythic_equipment.migration()) + '\n'
+    entries = set()
+    for rows in mythic_equipment.families():
+        columns = zip(*(values for _, values in rows))
+        for name, original in zip(mythic_equipment.COLUMNS, columns, strict=True):
+            updated = mythic_equipment.progression(name, original)
+            assert updated[0] == original[0] and updated[-1] == max(original), (rows[0][0], name)
+            assert updated == sorted(updated), (rows[0][0], name)
+            assert all(new >= old for new, old in zip(updated, original, strict=True)), (rows[0][0], name)
+        entries.update(entry for entry, _ in rows)
+    assert len(entries) == 32400
 
 
 def test_duplicate_spawns_flags_co_located_pair():

@@ -1,0 +1,118 @@
+{
+  "schema": 1,
+  "name": "TBC and Wrath Mythic boots gain armor and stats by rank four",
+  "contract": [
+    "Boots of the Shifting Sands gain ten armor and one attack power from +1 to +4.",
+    "Boots of Transformation gain ten armor and one spell power over the same ranks.",
+    "Both retain the original level 67 budget at +4."
+  ],
+  "players": [
+    { "id": "main", "race": 1, "class": 32, "level": 60 }
+  ],
+  "steps": [
+    { "action": "add_item", "actor": "main", "item": 10308041 },
+    { "action": "add_item", "actor": "main", "item": 10308044 },
+    { "action": "add_item", "actor": "main", "item": 10606001 },
+    { "action": "add_item", "actor": "main", "item": 10606004 },
+    {
+      "action": "assert",
+      "actor": "main",
+      "item": 10308041,
+      "metric": "carried_item_level",
+      "equals": 65,
+      "label": "Shifting Sands +1 level"
+    },
+    {
+      "action": "assert",
+      "actor": "main",
+      "item": 10308041,
+      "metric": "carried_item_armor",
+      "equals": 309,
+      "label": "Shifting Sands +1 armor"
+    },
+    {
+      "action": "assert",
+      "actor": "main",
+      "item": 10308041,
+      "metric": "carried_item_stat",
+      "equals": 26,
+      "label": "Shifting Sands +1 stat",
+      "stat": 38
+    },
+    {
+      "action": "assert",
+      "actor": "main",
+      "item": 10308044,
+      "metric": "carried_item_level",
+      "equals": 67,
+      "label": "Shifting Sands +4 level"
+    },
+    {
+      "action": "assert",
+      "actor": "main",
+      "item": 10308044,
+      "metric": "carried_item_armor",
+      "equals": 319,
+      "label": "Shifting Sands +4 armor"
+    },
+    {
+      "action": "assert",
+      "actor": "main",
+      "item": 10308044,
+      "metric": "carried_item_stat",
+      "equals": 27,
+      "label": "Shifting Sands +4 stat",
+      "stat": 38
+    },
+    {
+      "action": "assert",
+      "actor": "main",
+      "item": 10606001,
+      "metric": "carried_item_level",
+      "equals": 65,
+      "label": "Transformation +1 level"
+    },
+    {
+      "action": "assert",
+      "actor": "main",
+      "item": 10606001,
+      "metric": "carried_item_armor",
+      "equals": 309,
+      "label": "Transformation +1 armor"
+    },
+    {
+      "action": "assert",
+      "actor": "main",
+      "item": 10606001,
+      "metric": "carried_item_stat",
+      "equals": 19,
+      "label": "Transformation +1 stat",
+      "stat": 45
+    },
+    {
+      "action": "assert",
+      "actor": "main",
+      "item": 10606004,
+      "metric": "carried_item_level",
+      "equals": 67,
+      "label": "Transformation +4 level"
+    },
+    {
+      "action": "assert",
+      "actor": "main",
+      "item": 10606004,
+      "metric": "carried_item_armor",
+      "equals": 319,
+      "label": "Transformation +4 armor"
+    },
+    {
+      "action": "assert",
+      "actor": "main",
+      "item": 10606004,
+      "metric": "carried_item_stat",
+      "equals": 20,
+      "label": "Transformation +4 stat",
+      "stat": 45
+    }
+  ]
+}

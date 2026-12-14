@@ -104,6 +104,18 @@ public:
             summons.DespawnAll();
             Phase = 1;
             me->SetDisplayId(me->GetNativeDisplayId());
+            if (me->GetMap()->IsScriptedPrivateInstance())
+            {
+                me->RemoveUnitFlag(UNIT_FLAG_NON_ATTACKABLE | UNIT_FLAG_PREVENT_EMOTES_FROM_CHAT_TEXT);
+                me->RemoveUnitFlag2(UNIT_FLAG2_FEIGN_DEATH);
+                me->RemoveDynamicFlag(UNIT_DYNFLAG_DEAD);
+                me->ClearUnitState(UNIT_STATE_DIED);
+                me->SetControlled(false, UNIT_STATE_STUNNED);
+                me->SetImmuneToAll(false);
+                me->SetReactState(REACT_AGGRESSIVE);
+                return;
+            }
+
             me->SetUnitFlag(UNIT_FLAG_NON_ATTACKABLE);
             me->SetImmuneToAll(true);
             me->SetReactState(REACT_PASSIVE);
@@ -115,8 +127,26 @@ public:
 
         void EnterEvadeMode(EvadeReason why) override
         {
-            me->DespawnOrUnsummon(1ms);
+            if (!me->GetMap()->IsScriptedPrivateInstance())
+                me->DespawnOrUnsummon(1ms);
             ScriptedAI::EnterEvadeMode(why);
+        }
+
+        void JustEngagedWith(Unit* /*who*/) override
+        {
+            if (me->GetMap()->IsScriptedPrivateInstance())
+            {
+                Talk(SAY_BK_AGGRO);
+                ScheduleFirstPhase();
+            }
+        }
+
+        void ScheduleFirstPhase()
+        {
+            events.ScheduleEvent(EVENT_SPELL_PLAGUE_STRIKE, 7s, 9s);
+            events.ScheduleEvent(EVENT_SPELL_ICY_TOUCH, 3500ms, 7s);
+            events.ScheduleEvent(EVENT_SPELL_DEATH_RESPITE, 13s, 15s);
+            events.ScheduleEvent(EVENT_SPELL_OBLITERATE, 11s, 19s);
         }
 
         void DamageTaken(Unit*, uint32& damage, DamageEffectType, SpellSchoolMask) override
@@ -165,10 +195,7 @@ public:
 
                 events.Reset();
                 events.ScheduleEvent(EVENT_ANNOUNCER_SAY_ZOMBIE, 2500ms);
-                events.ScheduleEvent(EVENT_SPELL_PLAGUE_STRIKE, 7s, 9s);
-                events.ScheduleEvent(EVENT_SPELL_ICY_TOUCH, 3500ms, 7s);
-                events.ScheduleEvent(EVENT_SPELL_DEATH_RESPITE, 13s, 15s);
-                events.ScheduleEvent(EVENT_SPELL_OBLITERATE, 11s, 19s);
+                ScheduleFirstPhase();
             }
         }
 
@@ -297,10 +324,13 @@ public:
 
         void JustDied(Unit* /*killer*/) override
         {
-            me->CastSpell((Unit*)nullptr, SPELL_BK_KILL_CREDIT, true);
             Talk(SAY_BK_DEATH);
-            if (pInstance)
-                pInstance->SetData(BOSS_BLACK_KNIGHT, DONE);
+            if (!me->GetMap()->IsScriptedPrivateInstance())
+            {
+                me->CastSpell((Unit*)nullptr, SPELL_BK_KILL_CREDIT, true);
+                if (pInstance)
+                    pInstance->SetData(BOSS_BLACK_KNIGHT, DONE);
+            }
             if (me->ToTempSummon())
                 me->ToTempSummon()->SetTempSummonType(TEMPSUMMON_MANUAL_DESPAWN);
         }

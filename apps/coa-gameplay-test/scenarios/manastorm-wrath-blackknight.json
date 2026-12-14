@@ -1,0 +1,54 @@
+{
+  "schema": 1,
+  "name": "Manastorm Wrath - Black Knight",
+  "contract": [
+    "Black Knight is selectable and attackable after reset without the ordinary dungeon event.",
+    "The first two lethal hits change form before the final kill.",
+    "The objective drops no ordinary dungeon items or gold."
+  ],
+  "timeout_ms": 60000,
+  "players": [
+    {
+      "id": "runner",
+      "race": 5,
+      "class": 23,
+      "level": 60,
+      "security": 2
+    }
+  ],
+  "steps": [
+    {"action": "wait", "ms": 3000},
+    {"action": "set_phase", "actor": "runner", "value": 1},
+    {"action": "command", "actor": "runner", "command": ".manastorm segment test 1103"},
+    {"action": "assert", "actor": "runner", "metric": "map_id", "equals": 650, "within_ms": 10000},
+    {"action": "assert", "actor": "runner", "metric": "private_instance", "equals": 1},
+    {"action": "wait", "ms": 1000},
+    {"action": "set_health", "actor": "runner", "maximum": 100000000, "value": 100000000},
+    {"action": "assert", "actor": "runner", "metric": "nearby_creature_count", "equals": 1,
+      "entry": 35451, "within_ms": 3000},
+    {"action": "assert", "label": "The entrance still protects the player", "actor": "runner", "metric": "aura", "spell": 93307, "equals": 1},
+    {"action": "assert", "label": "The objective reaches the client before the player moves",
+      "actor": "runner", "metric": "nearby_creature_at_client", "entry": 35451, "equals": 1, "within_ms": 3000},
+    {"action": "assert", "actor": "runner", "metric": "nearby_creature_selectable", "equals": 1,
+      "entry": 35451, "within_ms": 3000},
+    {"action": "assert", "actor": "runner", "metric": "nearby_creature_can_attack", "equals": 1,
+      "entry": 35451, "within_ms": 3000},
+    {"action": "attack_nearby", "label": "Open from the entrance before stage scaling", "actor": "runner", "entry": 35451, "radius": 60, "damage_pct": 80},
+    {"action": "relocate_to_creature", "actor": "runner", "entry": 35451, "radius": 60},
+    {"action": "attack_nearby", "actor": "runner", "entry": 35451, "damage_pct": 50},
+    {"action": "assert", "actor": "runner", "metric": "nearby_creature_display", "equals": 29846,
+      "entry": 35451, "within_ms": 15000},
+    {"action": "assert", "actor": "runner", "metric": "nearby_creature_can_attack", "equals": 1,
+      "entry": 35451, "within_ms": 5000},
+    {"action": "attack_nearby", "actor": "runner", "entry": 35451, "damage_pct": 80},
+    {"action": "attack_nearby", "actor": "runner", "entry": 35451, "damage_pct": 50},
+    {"action": "assert", "actor": "runner", "metric": "nearby_creature_display", "equals": 21300,
+      "entry": 35451, "within_ms": 15000},
+    {"action": "assert", "actor": "runner", "metric": "nearby_creature_can_attack", "equals": 1,
+      "entry": 35451, "within_ms": 5000},
+    {"action": "attack_nearby", "actor": "runner", "entry": 35451, "kill": true},
+    {"action": "loot_nearby", "actor": "runner", "entry": 35451},
+    {"action": "assert", "actor": "runner", "metric": "loot_count", "equals": 0},
+    {"action": "assert", "actor": "runner", "metric": "loot_gold", "equals": 0}
+  ]
+}

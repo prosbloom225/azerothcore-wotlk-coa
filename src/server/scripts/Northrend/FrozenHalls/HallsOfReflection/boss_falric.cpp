@@ -55,7 +55,7 @@ struct boss_falric : public BossAI
         BossAI::Reset();
         _hopelessnessCount = 0;
         _startingFight = false;
-        me->SetImmuneToAll(true);
+        me->SetImmuneToAll(!me->GetMap()->IsScriptedPrivateInstance());
         me->SetControlled(false, UNIT_STATE_ROOT);
     }
 

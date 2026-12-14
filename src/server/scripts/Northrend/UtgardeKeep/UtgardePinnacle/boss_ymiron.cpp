@@ -148,9 +148,10 @@ public:
                 pInstance->SetData(DATA_KING_YMIRON, NOT_STARTED);
                 pInstance->SetData(DATA_YMIRON_ACHIEVEMENT, true);
 
-                me->SetUnitFlag(UNIT_FLAG_NOT_SELECTABLE);
-                if (pInstance->GetData(DATA_SKADI_THE_RUTHLESS) == DONE)
+                if (me->GetMap()->IsScriptedPrivateInstance() || pInstance->GetData(DATA_SKADI_THE_RUTHLESS) == DONE)
                     me->RemoveUnitFlag(UNIT_FLAG_NOT_SELECTABLE);
+                else
+                    me->SetUnitFlag(UNIT_FLAG_NOT_SELECTABLE);
             }
         }
 

@@ -1588,3 +1588,6 @@ CoA.Ping.MaxPointDistance = 300
 # Account-wide profession recipes: a recipe one character learns is known to every character of the same account
 # that has the profession, the recipe's skill rank and its specialization. Reputation is ignored.
 CoA.AccountRecipes.Enable = 1
+# ShareEnchantingRods: with AccountRecipes enabled, every enchanter of the account receives a bound copy of the best
+# Runed Rod any character of the account has owned and the enchanter's skill can use, once per rod tier.
+CoA.AccountRecipes.ShareEnchantingRods = 1

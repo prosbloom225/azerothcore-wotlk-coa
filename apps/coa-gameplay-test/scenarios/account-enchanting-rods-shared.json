@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "name": "The account's highest enchanting rod is shared with its enchanters",
+  "contract": "Account enchanting rods (docs/coa/account-recipes.md, Enchanting rods): the account's rod is the highest Runed Rod any of its characters has owned. Every character of the account with Enchanting receives one bound copy of the best rod at or below it whose RequiredSkillRank its Enchanting meets: Runed Titanium Rod 44452 needs 425, Runed Eternium Rod 22463 needs 375, Runed Fel Iron Rod 22461 needs none. Characters already online receive it on their next update, others at login or when Enchanting rises. A character that carries a covering rod receives nothing, each tier arrives once, a destroyed copy is not replaced, characters without Enchanting and other accounts are not affected.",
+  "players": [
+    { "id": "main", "race": 1, "class": 32, "level": 60 },
+    { "id": "alt", "race": 3, "class": 20, "level": 60, "account_of": "main" },
+    { "id": "novice", "race": 1, "class": 27, "level": 60, "account_of": "main" },
+    { "id": "plain", "race": 1, "class": 27, "level": 60, "account_of": "main" },
+    { "id": "stranger", "race": 1, "class": 27, "level": 60 }
+  ],
+  "steps": [
+    { "action": "set_skill", "actor": "main", "skill": 333, "value": 450, "maximum": 450 },
+    { "action": "set_skill", "actor": "alt", "skill": 333, "value": 380, "maximum": 450 },
+    { "action": "set_skill", "actor": "stranger", "skill": 333, "value": 450, "maximum": 450 },
+    { "action": "wait", "ms": 1000 },
+    { "action": "assert", "actor": "alt", "metric": "item_count", "items": [22461, 22463, 44452], "equals": 0, "label": "An account without a rod shares none" },
+    { "action": "add_item", "actor": "main", "item": 44452 },
+    { "action": "wait", "ms": 1000 },
+    { "action": "assert", "actor": "alt", "metric": "item_count", "item": 22463, "equals": 1, "label": "An online alt at Enchanting 380 receives the Runed Eternium Rod" },
+    { "action": "assert", "actor": "alt", "metric": "item_count", "item": 44452, "equals": 0, "label": "Enchanting 380 is below the Runed Titanium Rod's 425" },
+    { "action": "assert", "actor": "main", "metric": "item_count", "items": [22461, 22463, 44452], "equals": 1, "label": "The rod's owner receives no extra copy" },
+    { "action": "assert", "actor": "plain", "metric": "item_count", "items": [22461, 22463, 44452], "equals": 0, "label": "A character without Enchanting receives no rod" },
+    { "action": "assert", "actor": "stranger", "metric": "item_count", "items": [22461, 22463, 44452], "equals": 0, "label": "An enchanter of another account is not affected" },
+    { "action": "set_skill", "actor": "novice", "skill": 333, "value": 1, "maximum": 75 },
+    { "action": "assert", "actor": "novice", "metric": "item_count", "item": 22461, "equals": 1, "label": "Learning Enchanting grants the best rod without a skill requirement, the Runed Fel Iron Rod" },
+    { "action": "set_skill", "actor": "alt", "skill": 333, "value": 425, "maximum": 450 },
+    { "action": "assert", "actor": "alt", "metric": "item_count", "item": 44452, "equals": 1, "label": "Reaching Enchanting 425 grants the Runed Titanium Rod" },
+    { "action": "relog", "actor": "alt" },
+    { "action": "assert", "actor": "alt", "metric": "item_count", "item": 44452, "equals": 1, "label": "Login does not grant a second copy" },
+    { "action": "destroy_item", "actor": "alt", "item": 44452 },
+    { "action": "relog", "actor": "alt" },
+    { "action": "assert", "actor": "alt", "metric": "item_count", "item": 44452, "equals": 0, "label": "A destroyed copy is not replaced" },
+    { "action": "relog", "actor": "main" },
+    { "action": "assert", "actor": "main", "metric": "item_count", "items": [22461, 22463, 44452], "equals": 1, "label": "The owner still holds only its own rod after login" }
+  ]
+}

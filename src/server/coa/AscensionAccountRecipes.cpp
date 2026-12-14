@@ -1,8 +1,11 @@
 #include "AscensionAccountRecipesPolicy.h"
+#include "AscensionAccountRodsPolicy.h"
+#include "Chat.h"
 #include "Config.h"
 #include "DBCStores.h"
 #include "DatabaseEnv.h"
 #include "DataMap.h"
+#include "Item.h"
 #include "Log.h"
 #include "ObjectMgr.h"
 #include "Player.h"
@@ -30,12 +33,19 @@ namespace CoAAccountRecipes
         bool loaded = false;
         std::atomic<uint64> revision{ 0 };
         std::unordered_set<uint32> spells;
+        uint32 rodMask = 0;
     };
 
     struct SeenRevision : DataMap::Base
     {
         AccountState* account = nullptr;
         uint64 value = 0;
+    };
+
+    struct CharacterRods : DataMap::Base
+    {
+        uint32 granted = 0;
+        uint32 notified = 0;
     };
 
     class AccountRecipeBook
@@ -49,7 +59,13 @@ namespace CoAAccountRecipes
 
         bool Enabled() const { return _enabled.load(std::memory_order_relaxed); }
 
-        void LoadConfig() { _enabled.store(sConfigMgr->GetOption<bool>("CoA.AccountRecipes.Enable", true)); }
+        bool RodsEnabled() const { return _rodsEnabled.load(std::memory_order_relaxed); }
+
+        void LoadConfig()
+        {
+            _enabled.store(sConfigMgr->GetOption<bool>("CoA.AccountRecipes.Enable", true));
+            _rodsEnabled.store(sConfigMgr->GetOption<bool>("CoA.AccountRecipes.ShareEnchantingRods", true));
+        }
 
         void LoadRules()
         {
@@ -148,10 +164,18 @@ namespace CoAAccountRecipes
                 } while (result->NextRow());
             }
 
+            RodLadder rods;
+            for (auto const& [entry, item] : *sObjectMgr->GetItemTemplateStore())
+                if (item.TotemCategory)
+                    if (TotemCategoryEntry const* category = sTotemCategoryStore.LookupEntry(item.TotemCategory))
+                        rods.AddItem(entry, category->categoryMask, item.RequiredSkill, item.RequiredSkillRank);
+
             std::lock_guard<std::mutex> guard(_lock);
             _rules = std::move(rules);
             _specializations = std::move(specializations);
-            LOG_INFO("server.loading", ">> Loaded {} shareable profession recipes", _rules.Size());
+            _rods = std::move(rods);
+            LOG_INFO("server.loading", ">> Loaded {} shareable profession recipes and {} enchanting rods",
+                _rules.Size(), _rods.Size());
         }
 
         void OnLogin(Player* player)
@@ -161,6 +185,37 @@ namespace CoAAccountRecipes
             seen->account = account;
             seen->value = account->revision.load(std::memory_order_acquire);
             GrantQualifying(player, 0);
+
+            if (!RodsEnabled())
+                return;
+
+            CharacterRods* rods = player->CustomData.GetDefault<CharacterRods>(CharacterRodsKey());
+            if (QueryResult result = CharacterDatabase.Query(
+                "SELECT rod_mask FROM character_enchanting_rod WHERE guid = {}", player->GetGUID().GetCounter()))
+                rods->granted = result->Fetch()[0].Get<uint32>();
+
+            UnlockRod(player, CarriedRod(player, 0));
+            GrantRod(player);
+        }
+
+        void OnStoreNewItem(Player* player, Item* item)
+        {
+            if (!RodsEnabled())
+                return;
+
+            uint32 rod = 0;
+            {
+                std::lock_guard<std::mutex> guard(_lock);
+                rod = _rods.RodOf(item->GetEntry());
+            }
+
+            if (rod)
+                UnlockRod(player, rod);
+        }
+
+        void OnDeleteFromDB(CharacterDatabaseTransaction trans, uint32 guid)
+        {
+            trans->Append("DELETE FROM character_enchanting_rod WHERE guid = {}", guid);
         }
 
         void OnLearn(Player* player, uint32 spell)
@@ -195,6 +250,9 @@ namespace CoAAccountRecipes
         {
             if (value != 0 && IsSharedSkill(skill))
                 GrantQualifying(player, skill);
+
+            if (value != 0 && skill == SKILL_ENCHANTING && RodsEnabled())
+                GrantRod(player);
         }
 
         void OnUpdate(Player* player)
@@ -209,12 +267,21 @@ namespace CoAAccountRecipes
 
             seen->value = revision;
             GrantQualifying(player, 0);
+
+            if (RodsEnabled())
+                GrantRod(player);
         }
 
     private:
         static std::string const& SeenRevisionKey()
         {
             static std::string const key = "coa_account_recipes_revision";
+            return key;
+        }
+
+        static std::string const& CharacterRodsKey()
+        {
+            static std::string const key = "coa_account_recipes_rods";
             return key;
         }
 
@@ -259,6 +326,17 @@ namespace CoAAccountRecipes
                 } while (result->NextRow());
             }
 
+            uint32 storedRod = 0;
+            uint32 ownedRod = 0;
+            if (RodsEnabled())
+            {
+                if (QueryResult result = CharacterDatabase.Query(
+                    "SELECT rod_mask FROM account_enchanting_rod WHERE account_id = {}", accountId))
+                    storedRod = result->Fetch()[0].Get<uint32>();
+
+                ownedRod = OwnedRod(accountId);
+            }
+
             std::vector<uint32> backfill;
             AccountState* account = nullptr;
             {
@@ -273,8 +351,12 @@ namespace CoAAccountRecipes
 
                 account->spells.insert(stored.begin(), stored.end());
                 account->spells.insert(backfill.begin(), backfill.end());
+                account->rodMask = storedRod | ownedRod;
                 account->loaded = true;
             }
+
+            if (account->rodMask != storedRod)
+                SaveAccountRod(accountId, account->rodMask);
 
             if (backfill.empty())
                 return account;
@@ -323,9 +405,124 @@ namespace CoAAccountRecipes
                 player->learnSpell(spell);
         }
 
+        uint32 OwnedRod(uint32 accountId)
+        {
+            std::string entries;
+            {
+                std::lock_guard<std::mutex> guard(_lock);
+                for (auto const& [item, rod] : _rods.Carriers())
+                    entries += (entries.empty() ? "" : ",") + std::to_string(item);
+            }
+
+            if (entries.empty())
+                return 0;
+
+            uint32 owned = 0;
+            if (QueryResult result = CharacterDatabase.Query(
+                "SELECT DISTINCT ii.itemEntry FROM item_instance ii JOIN characters c ON c.guid = ii.owner_guid "
+                "WHERE c.account = {} AND ii.itemEntry IN ({})", accountId, entries))
+            {
+                std::lock_guard<std::mutex> guard(_lock);
+                do
+                {
+                    owned |= _rods.RodOf(result->Fetch()[0].Get<uint32>());
+                } while (result->NextRow());
+            }
+            return owned;
+        }
+
+        static void SaveAccountRod(uint32 accountId, uint32 rodMask)
+        {
+            CharacterDatabase.Execute(
+                "REPLACE INTO account_enchanting_rod (account_id, rod_mask) VALUES ({}, {})", accountId, rodMask);
+        }
+
+        uint32 CarriedRod(Player* player, uint32 required)
+        {
+            std::vector<std::pair<uint32, uint32>> carriers;
+            {
+                std::lock_guard<std::mutex> guard(_lock);
+                carriers.assign(_rods.Carriers().begin(), _rods.Carriers().end());
+            }
+
+            uint32 carried = 0;
+            for (auto const& [item, rod] : carriers)
+                if ((required == 0 || CoversRod(rod, required)) && player->HasItemCount(item, 1, true))
+                    carried |= rod;
+            return carried;
+        }
+
+        void UnlockRod(Player* player, uint32 rod)
+        {
+            uint32 const accountId = player->GetSession()->GetAccountId();
+            AccountState* raised = nullptr;
+            uint32 rodMask = 0;
+            {
+                std::lock_guard<std::mutex> guard(_lock);
+                auto account = _accounts.find(accountId);
+                if (rod == 0 || account == _accounts.end() || !account->second->loaded ||
+                    CoversRod(account->second->rodMask, rod))
+                    return;
+
+                account->second->rodMask |= rod;
+                rodMask = account->second->rodMask;
+                raised = account->second.get();
+            }
+
+            SaveAccountRod(accountId, rodMask);
+            raised->revision.fetch_add(1, std::memory_order_release);
+        }
+
+        void GrantRod(Player* player)
+        {
+            CharacterRods* rods = player->CustomData.Get<CharacterRods>(CharacterRodsKey());
+            if (!rods || !player->HasSkill(SKILL_ENCHANTING))
+                return;
+
+            Rod best;
+            {
+                std::lock_guard<std::mutex> guard(_lock);
+                auto account = _accounts.find(player->GetSession()->GetAccountId());
+                if (account == _accounts.end() || !account->second->loaded)
+                    return;
+
+                Rod const* rod = _rods.Best(account->second->rodMask,
+                    [player](uint32 skill) { return player->HasSkill(skill) ? player->GetBaseSkillValue(skill) : 0; });
+                if (!rod)
+                    return;
+                best = *rod;
+            }
+
+            if (CoversRod(rods->granted, best.mask) || CarriedRod(player, best.mask))
+                return;
+
+            ItemPosCountVec dest;
+            if (player->CanStoreNewItem(NULL_BAG, NULL_SLOT, dest, best.item, 1) != EQUIP_ERR_OK)
+            {
+                if (rods->notified != best.mask)
+                {
+                    rods->notified = best.mask;
+                    ItemTemplate const* proto = sObjectMgr->GetItemTemplate(best.item);
+                    ChatHandler(player->GetSession()).PSendSysMessage(
+                        "Your account's {} is waiting for you: make room in your bags and log in again.",
+                        proto ? proto->Name1 : "enchanting rod");
+                }
+                return;
+            }
+
+            rods->granted |= best.mask;
+            CharacterDatabase.Execute("REPLACE INTO character_enchanting_rod (guid, rod_mask) VALUES ({}, {})",
+                player->GetGUID().GetCounter(), rods->granted);
+
+            if (Item* item = player->StoreNewItem(dest, best.item, true))
+                player->SendNewItem(item, 1, true, false);
+        }
+
         std::atomic<bool> _enabled{ true };
+        std::atomic<bool> _rodsEnabled{ true };
         std::mutex _lock;
         AccountRecipeRules _rules;
+        RodLadder _rods;
         std::unordered_set<uint32> _specializations;
         std::unordered_map<uint32, std::unique_ptr<AccountState>> _accounts;
     };
@@ -346,7 +543,7 @@ namespace CoAAccountRecipes
     public:
         AccountRecipesPlayerScript() : PlayerScript("coa_account_recipes_player",
             { PLAYERHOOK_ON_LOGIN, PLAYERHOOK_ON_LEARN_SPELL, PLAYERHOOK_ON_UPDATE_SKILL, PLAYERHOOK_ON_SET_SKILL,
-              PLAYERHOOK_ON_UPDATE }) { }
+              PLAYERHOOK_ON_UPDATE, PLAYERHOOK_ON_STORE_NEW_ITEM, PLAYERHOOK_ON_DELETE_FROM_DB }) { }
 
         void OnPlayerLogin(Player* player) override
         {
@@ -378,6 +575,17 @@ namespace CoAAccountRecipes
         {
             if (Book().Enabled() && player->IsInWorld())
                 Book().OnUpdate(player);
+        }
+
+        void OnPlayerStoreNewItem(Player* player, Item* item, uint32) override
+        {
+            if (Book().Enabled())
+                Book().OnStoreNewItem(player, item);
+        }
+
+        void OnPlayerDeleteFromDB(CharacterDatabaseTransaction trans, uint32 guid) override
+        {
+            Book().OnDeleteFromDB(trans, guid);
         }
 
     private:

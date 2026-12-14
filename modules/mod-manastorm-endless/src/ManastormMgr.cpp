@@ -8601,6 +8601,8 @@ void ManastormMgr::OnDamage(
     if (!run->IsStageCreature(creature->GetGUID()))
         return;
 
+    uint32 const healthBeforeActivation = creature->GetHealth();
+
     //
     // Treat the first real player/player-controlled hit as explicit intent to
     // start the stage. Entrance safety itself is owned by the real Ascension
@@ -8675,6 +8677,11 @@ void ManastormMgr::OnDamage(
     {
         return;
     }
+
+    // DamageTaken already evaluated this hit against the unscaled boss.
+    // Preserve its fraction if activation would bypass a lethal-hit phase.
+    if (damage >= currentHealth && damage < healthBeforeActivation && IsObjectiveBoss(creature, *run))
+        damage = uint32(uint64(damage) * currentHealth / healthBeforeActivation);
 
     if (attacker && attacker != victim && run->IsGroupRun())
     {

@@ -1,0 +1,187 @@
+{
+  "schema": 1,
+  "name": "Dungeon caster weapons follow Classic spell power progression",
+  "contract": [
+    "Runed Dagger of Solace scales from Normal through +40, including the original and fixed Normal copies.",
+    "At item level 77 the Classic caster medians are 71 for a one-hander and 102 for a staff.",
+    "Wind Ritual Staff remains at 110 spell power. Higher dungeon ranks retain their advantage."
+  ],
+  "players": [
+    {
+      "id": "main",
+      "race": 1,
+      "class": 32,
+      "level": 60
+    }
+  ],
+  "steps": [
+    {
+      "action": "add_item",
+      "actor": "main",
+      "item": 28322
+    },
+    {
+      "action": "assert",
+      "actor": "main",
+      "item": 28322,
+      "metric": "carried_item_stat",
+      "stat": 45,
+      "equals": 37,
+      "label": "Original dagger"
+    },
+    {
+      "action": "add_item",
+      "actor": "main",
+      "item": 10201776
+    },
+    {
+      "action": "assert",
+      "actor": "main",
+      "item": 10201776,
+      "metric": "carried_item_stat",
+      "stat": 45,
+      "equals": 37,
+      "label": "Normal dagger"
+    },
+    {
+      "action": "add_item",
+      "actor": "main",
+      "item": 10211776
+    },
+    {
+      "action": "assert",
+      "actor": "main",
+      "item": 10211776,
+      "metric": "carried_item_stat",
+      "stat": 45,
+      "equals": 42,
+      "label": "Heroic dagger"
+    },
+    {
+      "action": "add_item",
+      "actor": "main",
+      "item": 10221776
+    },
+    {
+      "action": "assert",
+      "actor": "main",
+      "item": 10221776,
+      "metric": "carried_item_stat",
+      "stat": 45,
+      "equals": 49,
+      "label": "Base Mythic dagger"
+    },
+    {
+      "action": "add_item",
+      "actor": "main",
+      "item": 10307761
+    },
+    {
+      "action": "assert",
+      "actor": "main",
+      "item": 10307761,
+      "metric": "carried_item_stat",
+      "stat": 45,
+      "equals": 50,
+      "label": "Dagger +1"
+    },
+    {
+      "action": "add_item",
+      "actor": "main",
+      "item": 10307774
+    },
+    {
+      "action": "assert",
+      "actor": "main",
+      "item": 10307774,
+      "metric": "carried_item_stat",
+      "stat": 45,
+      "equals": 63,
+      "label": "Dagger +14"
+    },
+    {
+      "action": "add_item",
+      "actor": "main",
+      "item": 10307777
+    },
+    {
+      "action": "assert",
+      "actor": "main",
+      "item": 10307777,
+      "metric": "carried_item_stat",
+      "stat": 45,
+      "equals": 71,
+      "label": "Dagger +17"
+    },
+    {
+      "action": "add_item",
+      "actor": "main",
+      "item": 10307800
+    },
+    {
+      "action": "assert",
+      "actor": "main",
+      "item": 10307800,
+      "metric": "carried_item_stat",
+      "stat": 45,
+      "equals": 121,
+      "label": "Dagger +40"
+    },
+    {
+      "action": "add_item",
+      "actor": "main",
+      "item": 10604334
+    },
+    {
+      "action": "assert",
+      "actor": "main",
+      "item": 10604334,
+      "metric": "carried_item_stat",
+      "stat": 45,
+      "equals": 62,
+      "label": "Netherbreath +14"
+    },
+    {
+      "action": "add_item",
+      "actor": "main",
+      "item": 10603857
+    },
+    {
+      "action": "assert",
+      "actor": "main",
+      "item": 10603857,
+      "metric": "carried_item_stat",
+      "stat": 45,
+      "equals": 102,
+      "label": "Draconic Combat +17"
+    },
+    {
+      "action": "add_item",
+      "actor": "main",
+      "item": 10603880
+    },
+    {
+      "action": "assert",
+      "actor": "main",
+      "item": 10603880,
+      "metric": "carried_item_stat",
+      "stat": 45,
+      "equals": 161,
+      "label": "Draconic Combat +40"
+    },
+    {
+      "action": "add_item",
+      "actor": "main",
+      "item": 1382342
+    },
+    {
+      "action": "assert",
+      "actor": "main",
+      "item": 1382342,
+      "metric": "carried_item_stat",
+      "stat": 45,
+      "equals": 110,
+      "label": "Worldforged reference"
+    }
+  ]
+}

@@ -653,8 +653,8 @@
       "actor": "bagged",
       "metric": "carried_item_random_property",
       "item": 21849,
-      "equals": 8175,
-      "label": "An uncommon rune copy keeps of the Wildfire at +3/+2/+2, the closest tier at 70"
+      "equals": 18275,
+      "label": "An uncommon rune copy keeps of the Wildfire at +4/+2/+2, the closest tier at 70"
     },
     {
       "action": "relog",
@@ -682,7 +682,7 @@
       "actor": "bagged",
       "metric": "carried_item_random_property",
       "item": 21849,
-      "equals": 8175,
+      "equals": 18275,
       "label": "The Wildfire tier survives a relog"
     }
   ]

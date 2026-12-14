@@ -77,7 +77,7 @@ Four spell families use explicit mode budgets in the level-63 Naxxramas encounte
 
 The Creature Scaling and raid-release harnesses passed. Actual damage and healing pressure await a full worldserver build and playtest.
 
-The existing four Tier 3 armor pages now target ilvls **88 / 92 / 97 / 101**. The Normal target is two points above the highest observed Heroic AQ40 Tier 2.5 item. All 576 vendor armor pieces preserve their stat distribution, with ratings, armor, block and resistance scaled to the new budget. The 288 existing Normal and Heroic Bloodforged copies follow the same change. The [armor comparison](evidence/naxxramas-tier3-armor-before-after.tsv) records every field changed. The migration produced identical rows on reapplication in private MySQL.
+The existing four Tier 3 armor pages now target ilvls **88 / 93 / 97 / 102**: Normal stays two points above the highest observed Heroic AQ40 Tier 2.5 item at conversion time, and the higher difficulties follow the shared [difficulty item ladder](../SKILL.md#difficulty-item-ladder) (2026-12-14; previously 92 / 97 / 101). All 576 vendor armor pieces preserve their stat distribution, with ratings, armor, block and resistance scaled to the new budget. The 288 existing Normal and Heroic Bloodforged copies follow the same change. The [armor comparison](evidence/naxxramas-tier3-armor-before-after.tsv) records every field changed. The migration produced identical rows on reapplication in private MySQL.
 
 ## Tier 3 drops and redemption
 
@@ -94,11 +94,11 @@ The candidate creates 1,364 level-60 variants with a dedicated block at item ID 
 | Difficulty | Early through late bosses |
 |---|---:|
 | Normal | 84 / 87 / 90 |
-| Heroic | 88 / 91 / 94 |
+| Heroic | 89 / 92 / 95 |
 | Mythic | 93 / 96 / 99 |
-| Ascended | 97 / 100 / 103 |
+| Ascended | 98 / 101 / 104 |
 
-Stats and resistances use installed Epic property points by slot. Armor, block and Normal weapon DPS use nearby AQ40, Classic Naxxramas and Karazhan items by slot, weapon type and caster or physical role. Preserve the original weapon speeds and damage spreads. Higher difficulties use a steady increase from each Normal weapon budget. Socket colors remain and their bonuses use level-60 enchantments of the same effect type.
+Stats and resistances use installed Epic property points by slot. Armor, block and Normal weapon DPS use nearby AQ40, Classic Naxxramas and Karazhan items by slot, weapon type and caster or physical role. Preserve the original weapon speeds and damage spreads. Higher difficulties follow the shared [difficulty item ladder](../SKILL.md#difficulty-item-ladder) since 2026-12-14 (item level +5 / +9 / +14, stats ×1.10 / 1.19 / 1.31, armor and weapon damage ×1.06 / 1.12 / 1.19 over Normal, never lowered). Socket colors remain and their bonuses use level-60 enchantments of the same effect type.
 
 The [before-and-after item comparison](evidence/naxxramas-native-gear-before-after.tsv) records every changed item field. A private MySQL validation verified 341 variants at each mode, matching server Item.dbc registrations, unchanged Wrath rows, and no declining armor, block or primary damage range as the difficulty increases. Reapplication produced identical data.
 

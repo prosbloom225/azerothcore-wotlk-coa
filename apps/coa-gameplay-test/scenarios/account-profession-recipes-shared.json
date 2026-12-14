@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "name": "Profession recipes are shared between the characters of an account",
-  "contract": "mod-coa-account-recipes: a recipe one character learns is known to every character of the same account that has the profession, the recipe's skill rank (lowest of its recipe item, trainer row or discovery row) and its specialization. Icy Cloak 3862 needs Tailoring 200 (Pattern: Icy Cloak 4355). Goblin Jumper Cables XL 23078 needs Engineering 265 and Goblin Engineer 20222 (Schematic 18653); Goblin Rocket Fuel Recipe 12715 needs Engineering 205 and Goblin Engineer (trainer_spell 103 and 200001). Recipes arrive when the skill rises, when the specialization is learned, at login and, for characters already online, on their next update. Other accounts are not affected.",
+  "contract": "Account-wide profession recipes (docs/coa/account-recipes.md): a recipe one character learns is known to every character of the same account that has the profession, the recipe's skill rank (lowest of its recipe item, trainer row or discovery row) and its specialization. Icy Cloak 3862 needs Tailoring 200 (Pattern: Icy Cloak 4355). Goblin Jumper Cables XL 23078 needs Engineering 265 and Goblin Engineer 20222 (Schematic 18653); Goblin Rocket Fuel Recipe 12715 needs Engineering 205 and Goblin Engineer (trainer_spell 103 and 200001). Recipes arrive when the skill rises, when the specialization is learned, at login and, for characters already online, on their next update. Other accounts are not affected.",
   "players": [
     { "id": "main", "race": 1, "class": 32, "level": 60 },
     { "id": "alt", "race": 3, "class": 20, "level": 60, "account_of": "main" },

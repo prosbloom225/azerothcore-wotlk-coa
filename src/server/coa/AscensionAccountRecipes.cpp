@@ -1,4 +1,4 @@
-#include "AccountRecipeRules.h"
+#include "AscensionAccountRecipesPolicy.h"
 #include "Config.h"
 #include "DBCStores.h"
 #include "DatabaseEnv.h"
@@ -49,7 +49,7 @@ namespace CoAAccountRecipes
 
         bool Enabled() const { return _enabled.load(std::memory_order_relaxed); }
 
-        void LoadConfig() { _enabled.store(sConfigMgr->GetOption<bool>("CoAAccountRecipes.Enable", true)); }
+        void LoadConfig() { _enabled.store(sConfigMgr->GetOption<bool>("CoA.AccountRecipes.Enable", true)); }
 
         void LoadRules()
         {
@@ -385,7 +385,7 @@ namespace CoAAccountRecipes
     };
 }
 
-void AddSC_coa_account_recipes()
+void AddSC_AscensionAccountRecipes()
 {
     new CoAAccountRecipes::AccountRecipesWorldScript();
     new CoAAccountRecipes::AccountRecipesPlayerScript();

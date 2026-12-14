@@ -1,4 +1,4 @@
-# mod-coa-account-recipes
+# Account-wide profession recipes
 
 Profession recipes are shared by every character of an account. A recipe one character learns is known to each
 other character of the same account as soon as that character has the profession, the recipe's skill rank and,
@@ -36,9 +36,10 @@ Granted recipes are learned through the normal path, so the client shows the usu
 ## Storage
 
 `account_profession_recipe` (characters database) holds `(account_id, spell_id)`. The first time an account logs in
-after the module is enabled, the recipes its characters already know are copied into it; recipes of deleted
+after the feature is enabled, the recipes its characters already know are copied into it; recipes of deleted
 characters stay with the account.
 
 ## Configuration
 
-`CoAAccountRecipes.Enable` (default 1) turns the sharing on or off.
+`CoA.AccountRecipes.Enable` in `coa.conf` (default 1) turns the sharing on or off. The code is
+`src/server/coa/AscensionAccountRecipes.cpp` with its rules in `AscensionAccountRecipesPolicy.h`.

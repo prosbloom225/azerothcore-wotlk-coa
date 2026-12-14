@@ -308,6 +308,7 @@ void AddSC_AscensionPrimalistRunningInstinct();
 void AddSC_AscensionPrimalistRideWave();
 void AddSC_AscensionPrimalistPowerHammer();
 void AddSC_AscensionAccountReputation();
+void AddSC_AscensionAccountRecipes();
 void AddSC_AscensionPrimalistEmeraldWill();
 void AddSC_AscensionPrimalistTotemicEchoes();
 void AddSC_AscensionPrimalistWildCarnage();
@@ -627,6 +628,7 @@ void AddCoAScripts()
     AddSC_AscensionPrimalistRideWave();
     AddSC_AscensionPrimalistPowerHammer();
     AddSC_AscensionAccountReputation();
+    AddSC_AscensionAccountRecipes();
     AddSC_AscensionPrimalistEmeraldWill();
     AddSC_AscensionPrimalistTotemicEchoes();
     AddSC_AscensionPrimalistWildCarnage();

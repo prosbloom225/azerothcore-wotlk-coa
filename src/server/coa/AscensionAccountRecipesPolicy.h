@@ -1,5 +1,5 @@
-#ifndef COA_ACCOUNT_RECIPE_RULES_H
-#define COA_ACCOUNT_RECIPE_RULES_H
+#ifndef ASCENSION_ACCOUNT_RECIPES_POLICY_H
+#define ASCENSION_ACCOUNT_RECIPES_POLICY_H
 
 #include <algorithm>
 #include <cstdint>

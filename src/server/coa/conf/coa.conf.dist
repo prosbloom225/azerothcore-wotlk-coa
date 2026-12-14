@@ -1584,3 +1584,7 @@ CoA.Ping.DurationMs = 5000
 CoA.Ping.ActionDurationMs = 4000
 # MaxPointDistance: yards from the sender within which a point ping is accepted.
 CoA.Ping.MaxPointDistance = 300
+
+# Account-wide profession recipes: a recipe one character learns is known to every character of the same account
+# that has the profession, the recipe's skill rank and its specialization. Reputation is ignored.
+CoA.AccountRecipes.Enable = 1

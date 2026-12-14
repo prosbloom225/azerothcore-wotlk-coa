@@ -1,5 +1,0 @@
-[worldserver]
-
-# Profession recipes learned by any character are known to every character of the same account
-# that has the profession, the recipe's skill rank and its specialization. Reputation is ignored.
-CoAAccountRecipes.Enable = 1

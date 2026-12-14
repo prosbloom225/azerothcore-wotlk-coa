@@ -14,6 +14,23 @@ struct Loot;
 
 namespace DungeonRescale
 {
+constexpr float HeroicTrashBudget(float normal, float heroic, float mythic)
+{
+    return heroic >= mythic && mythic > normal ? (normal + mythic) / 2.0f : heroic;
+}
+
+constexpr float TrashSpellBudget(float averageHit, float normalBudget, float modeBudget)
+{
+    constexpr float normalThreshold = 400.0f;
+    constexpr float headroom = 2.0f * normalThreshold;
+    float const normal = averageHit * normalBudget;
+    if (normal <= normalThreshold)
+        return modeBudget;
+    float const excess = normal - normalThreshold;
+    float const softened = normalThreshold + headroom * excess / (headroom + excess);
+    return modeBudget * softened / normal;
+}
+
 void Load();
 [[nodiscard]] bool OwnsItem(std::uint32_t entry);
 [[nodiscard]] std::optional<std::uint32_t> ItemPower(std::uint32_t entry, bool pvp);

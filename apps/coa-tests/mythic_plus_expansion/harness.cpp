@@ -12,6 +12,34 @@ static_assert(coins.For(0) == 1414500 && coins.For(1) == 1414529 && coins.For(2)
 
 int main()
 {
+    for (unsigned level = 0; level <= 255; ++level)
+    {
+        float const original = 1.0f + level * 0.15f;
+        assert(MagicMultiplier(0, level, original) == original);
+        assert(MagicMultiplier(3, level, original) == original);
+        for (unsigned expansion : {1u, 2u})
+        {
+            assert(MagicMultiplier(expansion, level, 1.0f) == 1.0f);
+            if (level <= 4)
+                assert(MagicMultiplier(expansion, level, original) == original);
+            else
+                assert(MagicMultiplier(expansion, level, 100.0f) >
+                    MagicMultiplier(expansion, level - 1, level == 5 ? 1.28f : 100.0f));
+        }
+    }
+    for (unsigned expansion : {1u, 2u})
+    {
+        assert(MagicMultiplier(expansion, 5, 1.35f) == 1.35f);
+        assert(MagicMultiplier(expansion, 7, 1.57f) == 1.50f);
+        assert(MagicMultiplier(expansion, 10, 2.07f) == 1.75f);
+        assert(MagicMultiplier(expansion, 12, 2.40f) == 1.90f);
+        assert(MagicMultiplier(expansion, 15, 2.97f) == 2.10f);
+        assert(MagicMultiplier(expansion, 18, 3.64f) == 2.30f);
+        assert(MagicMultiplier(expansion, 20, 4.14f) == 2.45f);
+        assert(MagicMultiplier(expansion, 25, 5.63f) == 2.80f);
+        assert(MagicMultiplier(expansion, 30, 7.41f) == 3.15f);
+    }
+
     CacheLadders caches;
     caches.Set(1, 1, 10300001);
     caches.Set(2, 1, 10300101);

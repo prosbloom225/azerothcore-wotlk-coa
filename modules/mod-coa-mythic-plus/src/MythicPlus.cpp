@@ -1438,6 +1438,7 @@ return "applied"
         run.owner = player->GetGUID();
         run.dungeon = *dungeon;
         run.scaling = Data::Instance().GetScaling(key->level);
+        run.scaling.magic = Expansion::MagicMultiplier(run.dungeon.expansion, run.level, run.scaling.magic);
         run.rotation = CurrentRotation();
         run.affixes = Data::Instance().GetAffixes(run.rotation, key->level);
         run.state = STATE_COUNTDOWN;

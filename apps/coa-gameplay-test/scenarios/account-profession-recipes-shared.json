@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "name": "Profession recipes are shared between the characters of an account",
+  "contract": "Account-wide profession recipes (docs/coa/account-recipes.md): a recipe one character learns is known to every character of the same account that has the profession, the recipe's skill rank (lowest of its recipe item, trainer row or discovery row) and its specialization. Icy Cloak 3862 needs Tailoring 200 (Pattern: Icy Cloak 4355). Goblin Jumper Cables XL 23078 needs Engineering 265 and Goblin Engineer 20222 (Schematic 18653); Goblin Rocket Fuel Recipe 12715 needs Engineering 205 and Goblin Engineer (trainer_spell 103 and 200001). Recipes arrive when the skill rises, when the specialization is learned, at login and, for characters already online, on their next update. Other accounts are not affected.",
+  "players": [
+    { "id": "main", "race": 1, "class": 32, "level": 60 },
+    { "id": "alt", "race": 3, "class": 20, "level": 60, "account_of": "main" },
+    { "id": "goblin", "race": 1, "class": 27, "level": 60, "account_of": "main" },
+    { "id": "stranger", "race": 1, "class": 27, "level": 60 }
+  ],
+  "steps": [
+    { "action": "set_skill", "actor": "goblin", "skill": 202, "value": 300, "maximum": 300 },
+    { "action": "learn", "actor": "goblin", "spell": 20222 },
+    { "action": "set_skill", "actor": "stranger", "skill": 197, "value": 300, "maximum": 300 },
+    { "action": "set_skill", "actor": "main", "skill": 197, "value": 300, "maximum": 300 },
+    { "action": "learn", "actor": "main", "spell": 3862 },
+    { "action": "set_skill", "actor": "main", "skill": 202, "value": 300, "maximum": 300 },
+    { "action": "learn", "actor": "main", "spell": 20222 },
+    { "action": "learn", "actor": "main", "spell": 23078 },
+    { "action": "wait", "ms": 1000 },
+    { "action": "assert", "actor": "alt", "metric": "knows_spell", "spell": 3862, "equals": 0, "label": "An alt without Tailoring does not receive Icy Cloak" },
+    { "action": "set_skill", "actor": "alt", "skill": 197, "value": 199, "maximum": 300 },
+    { "action": "assert", "actor": "alt", "metric": "knows_spell", "spell": 3862, "equals": 0, "label": "Tailoring 199 is below Icy Cloak's rank 200" },
+    { "action": "set_skill", "actor": "alt", "skill": 197, "value": 200, "maximum": 300 },
+    { "action": "assert", "actor": "alt", "metric": "knows_spell", "spell": 3862, "equals": 1, "label": "Reaching Tailoring 200 grants the account's Icy Cloak" },
+    { "action": "set_skill", "actor": "alt", "skill": 202, "value": 300, "maximum": 300 },
+    { "action": "assert", "actor": "alt", "metric": "knows_spell", "spell": 23078, "equals": 0, "label": "Engineering without Goblin Engineer does not receive a Goblin schematic" },
+    { "action": "learn", "actor": "alt", "spell": 20222 },
+    { "action": "assert", "actor": "alt", "metric": "knows_spell", "spell": 23078, "equals": 1, "label": "Learning Goblin Engineer grants the account's Goblin Jumper Cables XL" },
+    { "action": "assert", "actor": "goblin", "metric": "knows_spell", "spell": 23078, "equals": 1, "label": "An online Goblin engineer of the account receives the new schematic" },
+    { "action": "assert", "actor": "goblin", "metric": "knows_spell", "spell": 3862, "equals": 0, "label": "The Goblin engineer without Tailoring does not receive Icy Cloak" },
+    { "action": "learn", "actor": "main", "spell": 12715 },
+    { "action": "wait", "ms": 1000 },
+    { "action": "assert", "actor": "goblin", "metric": "knows_spell", "spell": 12715, "equals": 1, "label": "A trainer recipe learned later reaches the online Goblin engineer" },
+    { "action": "assert", "actor": "alt", "metric": "knows_spell", "spell": 12715, "equals": 1, "label": "A trainer recipe learned later reaches the online alt" },
+    { "action": "unlearn", "actor": "alt", "spell": 3862 },
+    { "action": "assert", "actor": "alt", "metric": "knows_spell", "spell": 3862, "equals": 0, "label": "Fixture: the alt forgot Icy Cloak" },
+    { "action": "relog", "actor": "alt" },
+    { "action": "assert", "actor": "alt", "metric": "knows_spell", "spell": 3862, "equals": 1, "label": "Login grants the account's recipes again" },
+    { "action": "assert", "actor": "stranger", "metric": "knows_spell", "spell": 3862, "equals": 0, "label": "A character of another account is not affected" }
+  ]
+}

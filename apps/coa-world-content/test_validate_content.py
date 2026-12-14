@@ -69,7 +69,7 @@ def test_raid_ladder_negative_stat():
 def test_raid_ladder_baseline_families():
     families = list(raid_ladder.families())
     entries = {family.normal['entry'] for family in families}
-    assert {16857, 28453, 29011} <= entries
+    assert {16857, 28453, 29011, 8039139} <= entries
     assert all(set(family.copies) == {'H', 'M', 'A'} for family in families)
     assert all(copy['name'] == family.normal['name'] for family in families for copy in family.copies.values())
 

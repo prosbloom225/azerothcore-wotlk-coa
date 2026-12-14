@@ -22,6 +22,11 @@ DIFFICULTIES = {
     'A': (200000, 14, Decimal('1.31'), Decimal('1.24'), Decimal('1.19')),
 }
 BLOODFORGED = 6000000
+SCHEMES = {
+    'raid': {key: offset for key, (offset, *_) in DIFFICULTIES.items()},
+    'naxx': {'H': 100000, 'M': 200000, 'A': 300000},
+}
+NAXXRAMAS_NATIVE_RANGE = (8000000, 8099999)
 OUTPUT = ROOT / 'data/sql/updates/pending_db_world/rev_20261214_10_coa_raid_difficulty_ladder.sql'
 EVIDENCE = ROOT / '.agents/skills/coa-raid-rescaling/references/evidence/raid-difficulty-ladder-before-after.tsv'
 UPDATED = [name for name in FIELDS if not name.startswith('stat_type')]
@@ -165,32 +170,45 @@ def evidence():
         yield '\t'.join([str(row['entry']), row['name'], 'unchanged', 'Bloodforged copy differs from its Heroic copy', ''])
 
 
-def export_query():
-    roles = ' UNION ALL '.join(
-        [f"SELECT 'N' AS `role`, 0 AS `offset`"]
-        + [f"SELECT '{key}', {offset}" for key, (offset, *_) in DIFFICULTIES.items()]
-        + [f"SELECT 'BF', {DIFFICULTIES['H'][0] + BLOODFORGED}"])
-    columns = ', '.join(f'`item`.`{name}`' for name in FIELDS)
-    karazhan = ', '.join(map(str, sorted(karazhan_entries())))
-    return f"""
-WITH `candidates` AS (
-    SELECT `normal`.`entry` FROM `item_template` AS `heroic`
-    JOIN `item_template` AS `normal` ON `normal`.`entry` + 300000 = `heroic`.`entry`
-    WHERE `heroic`.`description` REGEXP '{RAID_TAGS}'
-    UNION SELECT `entry` FROM `item_template` WHERE `entry` IN ({karazhan})
-),
-`normals` AS (
-    SELECT DISTINCT `normal`.`entry` FROM `candidates`
-    JOIN `item_template` AS `normal` ON `normal`.`entry` = `candidates`.`entry`
-    JOIN `item_template` AS `heroic` ON `heroic`.`entry` = `normal`.`entry` + 300000 AND `heroic`.`name` = `normal`.`name`
-    JOIN `item_template` AS `mythic` ON `mythic`.`entry` = `normal`.`entry` + 1300000 AND `mythic`.`name` = `normal`.`name`
-    JOIN `item_template` AS `ascended` ON `ascended`.`entry` = `normal`.`entry` + 200000
+def family_select(scheme, offsets, source):
+    heroic, mythic, ascended = (offsets[key] for key in 'HMA')
+    return f"""    SELECT DISTINCT `normal`.`entry`, '{scheme}' AS `scheme` FROM {source}
+    JOIN `item_template` AS `heroic` ON `heroic`.`entry` = `normal`.`entry` + {heroic} AND `heroic`.`name` = `normal`.`name`
+    JOIN `item_template` AS `mythic` ON `mythic`.`entry` = `normal`.`entry` + {mythic} AND `mythic`.`name` = `normal`.`name`
+    JOIN `item_template` AS `ascended` ON `ascended`.`entry` = `normal`.`entry` + {ascended}
         AND `ascended`.`name` = `normal`.`name`
     WHERE `normal`.`description` NOT REGEXP '^@(Heroic|Mythic|Ascended) '
-        AND `normal`.`class` IN (2, 4) AND `normal`.`InventoryType` > 0
+        AND `normal`.`class` IN (2, 4) AND `normal`.`InventoryType` > 0"""
+
+
+def export_query():
+    raid = {key: offset for key, (offset, *_) in DIFFICULTIES.items()}
+    roles = ' UNION ALL '.join(
+        [f"SELECT '{scheme}' AS `scheme`, 'N' AS `role`, 0 AS `offset`" for scheme in SCHEMES]
+        + [f"SELECT '{scheme}', '{key}', {offset}" for scheme, offsets in SCHEMES.items()
+           for key, offset in offsets.items()]
+        + [f"SELECT 'raid', 'BF', {raid['H'] + BLOODFORGED}"])
+    columns = ', '.join(f'`item`.`{name}`' for name in FIELDS)
+    karazhan = ', '.join(map(str, sorted(karazhan_entries())))
+    low, high = NAXXRAMAS_NATIVE_RANGE
+    raid_source = f"""(
+        SELECT `normal`.`entry` FROM `item_template` AS `tagged`
+        JOIN `item_template` AS `normal` ON `normal`.`entry` + {raid['H']} = `tagged`.`entry`
+        WHERE `tagged`.`description` REGEXP '{RAID_TAGS}'
+        UNION SELECT `entry` FROM `item_template` WHERE `entry` IN ({karazhan})
+    ) AS `candidates`
+    JOIN `item_template` AS `normal` ON `normal`.`entry` = `candidates`.`entry`"""
+    native_source = f"`item_template` AS `normal`"
+    native = family_select('naxx', SCHEMES['naxx'], native_source).replace(
+        "    WHERE ", f"    WHERE `normal`.`entry` BETWEEN {low} AND {high} AND ", 1)
+    return f"""
+WITH `normals` AS (
+{family_select('raid', raid, raid_source)}
+    UNION
+{native}
 )
 SELECT `roles`.`role`, `normals`.`entry` AS `normal`, `item`.`entry`, `item`.`name`, {columns}
-FROM `normals` JOIN ({roles}) AS `roles`
+FROM `normals` JOIN ({roles}) AS `roles` ON `roles`.`scheme` = `normals`.`scheme`
 JOIN `item_template` AS `item` ON `item`.`entry` = `normals`.`entry` + `roles`.`offset`
 WHERE `roles`.`role` <> 'BF' OR `item`.`name` LIKE 'Bloodforged %'
 ORDER BY `normals`.`entry`, FIELD(`roles`.`role`, 'N', 'H', 'M', 'A', 'BF')

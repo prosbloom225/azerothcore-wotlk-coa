@@ -33,13 +33,39 @@ recipes to the Hero class would otherwise block every CoA class, and no recipe i
 
 Granted recipes are learned through the normal path, so the client shows the usual "You have learned" message.
 
+## Enchanting rods
+
+Enchanting recipes also need a Runed Rod in the bags, and the 3.3.5 client checks the bags itself before it sends a
+craft, so the server cannot lend a rod. Instead every enchanter of the account receives a real copy of the
+account's rod.
+
+- The account's rod is the highest Runed Rod any of its characters has owned: in the bags, the bank or the mail,
+  or as the rod tier of an Ethereal Tool Dispenser. It never goes down.
+- A rod is a TotemCategory.dbc tool whose mask carries the Runed Copper Rod bit (0x10) and stays inside the rod
+  block 0x1FF0. Dispensers count for the rod part of their mask; only plain rods are handed out.
+- Each character with Enchanting receives the best rod at or below the account's rod whose `RequiredSkillRank` the
+  character's Enchanting meets (Adamantite 350, Eternium 375, Titanium 425), so a lower enchanter gets the best rod
+  it can use and the next one as its skill rises.
+- A character receives each rod tier once. A character that already carries or banks a rod covering that tier gets
+  nothing. A sold or destroyed copy is not replaced.
+- When the bags are full the character is told once and receives the rod at its next login, skill-up or account
+  rod change.
+- It happens at login, when Enchanting rises, and when another character of the account obtains a higher rod (on
+  the next update of characters already online).
+
 ## Storage
 
 `account_profession_recipe` (characters database) holds `(account_id, spell_id)`. The first time an account logs in
 after the feature is enabled, the recipes its characters already know are copied into it; recipes of deleted
 characters stay with the account.
 
+`account_enchanting_rod` holds `(account_id, rod_mask)`, the account's highest rod mask, filled from the rods its
+characters own the first time the account logs in. `character_enchanting_rod` holds `(guid, rod_mask)`, the rod
+tiers a character has received; a deleted character's row is removed.
+
 ## Configuration
 
-`CoA.AccountRecipes.Enable` in `coa.conf` (default 1) turns the sharing on or off. The code is
-`src/server/coa/AscensionAccountRecipes.cpp` with its rules in `AscensionAccountRecipesPolicy.h`.
+`CoA.AccountRecipes.Enable` in `coa.conf` (default 1) turns the sharing on or off.
+`CoA.AccountRecipes.ShareEnchantingRods` (default 1) turns the rod sharing on or off; it needs
+`CoA.AccountRecipes.Enable`. The code is `src/server/coa/AscensionAccountRecipes.cpp` with its rules in
+`AscensionAccountRecipesPolicy.h` and `AscensionAccountRodsPolicy.h`.

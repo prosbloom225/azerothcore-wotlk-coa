@@ -140,7 +140,7 @@ def migration():
     yield f'CREATE TEMPORARY TABLE {table} ('
     yield '    `entry` INT UNSIGNED PRIMARY KEY,'
     for name in UPDATED:
-        dtype = 'DECIMAL(12,3)' if name.startswith('dmg') else 'INT'
+        dtype = 'DECIMAL(16,6)' if name.startswith('dmg') else 'INT'
         yield f'    `{name}` {dtype} NOT NULL' + (',' if name != UPDATED[-1] else '')
     yield ') ENGINE=InnoDB;'
     yield ''

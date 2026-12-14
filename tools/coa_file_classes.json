@@ -433,6 +433,8 @@
   "no_effect": {
     "src/server/coa/AscensionAccountInfo.cpp": "names class constants only as client tokens in a string table",
     "src/server/coa/AscensionAccountReputation.cpp": "account-wide reputation applied at login",
+    "src/server/coa/AscensionAccountRecipes.cpp": "account-wide profession recipes",
+    "src/server/coa/AscensionAccountRecipesPolicy.h": "account-wide profession recipes",
     "src/server/coa/AscensionAccountReputationPolicy.h": "account-wide reputation applied at login",
     "src/server/coa/AscensionAreaQuestOffers.cpp": "quest clue, quest log, quest marker and quest object scripts",
     "src/server/coa/AscensionBankVoucher.cpp": "bank and guild-vault vouchers and bank tabs",

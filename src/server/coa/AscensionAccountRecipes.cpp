@@ -336,7 +336,7 @@ namespace CoAAccountRecipes
         AccountRecipesWorldScript() : WorldScript("coa_account_recipes_world",
             { WORLDHOOK_ON_AFTER_CONFIG_LOAD, WORLDHOOK_ON_STARTUP }) { }
 
-        void OnAfterConfigLoad(bool /*reload*/) override { AccountRecipeBook::Instance().LoadConfig(); }
+        void OnAfterConfigLoad(bool) override { AccountRecipeBook::Instance().LoadConfig(); }
 
         void OnStartup() override { AccountRecipeBook::Instance().LoadRules(); }
     };
@@ -360,21 +360,21 @@ namespace CoAAccountRecipes
                 Book().OnLearn(player, spellID);
         }
 
-        void OnPlayerUpdateSkill(Player* player, uint32 skillId, uint32 /*value*/, uint32 /*max*/, uint32 /*step*/,
+        void OnPlayerUpdateSkill(Player* player, uint32 skillId, uint32, uint32, uint32,
             uint32 newValue) override
         {
             if (Book().Enabled())
                 Book().OnSkillChanged(player, skillId, newValue);
         }
 
-        void OnPlayerSetSkill(Player* player, uint32 skillId, uint32 /*value*/, uint32 /*max*/, uint32 /*step*/,
+        void OnPlayerSetSkill(Player* player, uint32 skillId, uint32, uint32, uint32,
             uint32 newValue) override
         {
             if (Book().Enabled())
                 Book().OnSkillChanged(player, skillId, newValue);
         }
 
-        void OnPlayerUpdate(Player* player, uint32 /*diff*/) override
+        void OnPlayerUpdate(Player* player, uint32) override
         {
             if (Book().Enabled() && player->IsInWorld())
                 Book().OnUpdate(player);

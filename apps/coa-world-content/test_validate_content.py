@@ -74,6 +74,29 @@ def test_raid_ladder_baseline_families():
     assert all(copy['name'] == family.normal['name'] for family in families for copy in family.copies.values())
 
 
+def test_raid_ladder_migration_current():
+    assert raid_ladder.OUTPUT.read_text() == '\n'.join(raid_ladder.migration()) + '\n'
+
+
+def test_raid_ladder_changes_never_lower():
+    changes = list(raid_ladder.changes())
+    assert changes
+    for before, after in changes:
+        for name in raid_ladder.FIELDS:
+            if not name.startswith('stat_type'):
+                assert after[name] >= before[name], (before['entry'], name)
+            else:
+                assert after[name] == before[name], (before['entry'], name)
+
+
+def test_raid_ladder_levels_ascend():
+    updated = {after['entry']: after for _, after in raid_ladder.changes()}
+    for family in raid_ladder.families():
+        levels = [family.normal['ItemLevel']] + [updated.get(family.copies[key]['entry'], family.copies[key])['ItemLevel']
+                                                for key in 'HMA']
+        assert levels == sorted(set(levels)), (family.normal['entry'], levels)
+
+
 def test_duplicate_spawns_flags_co_located_pair():
     rows = [[1, 0, 10, '-100.0', '200.0', '50.0'], [1, 0, 11, '-100.2', '200.1', '50.4']]
     findings, crowded = validate_content.duplicate_spawns(rows, set())

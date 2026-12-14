@@ -13,6 +13,29 @@ namespace CoaMythicPlus::Expansion
 {
     constexpr std::uint32_t Count = 3;
 
+    constexpr float MagicMultiplier(std::uint32_t expansion, std::uint32_t level, float original)
+    {
+        if ((expansion != 1 && expansion != 2) || level <= 4)
+            return original;
+
+        // Interpolate total damage percentages and continue the last slope above +25.
+        struct Point
+        {
+            std::uint32_t level;
+            float percent;
+        };
+        constexpr Point curve[] = {
+            {4, 128}, {7, 150}, {10, 175}, {12, 190}, {15, 210}, {18, 230}, {20, 245}, {25, 280}
+        };
+        auto upper = std::begin(curve) + 1;
+        while (upper + 1 != std::end(curve) && level > upper->level)
+            ++upper;
+        auto const& lower = *(upper - 1);
+        float const percent = lower.percent + (upper->percent - lower.percent) *
+            (level - lower.level) / (upper->level - lower.level);
+        return std::min(original, percent / 100.0f);
+    }
+
     constexpr std::uint32_t AffixTier(std::uint32_t expansion)
     {
         return std::min(expansion, 1u);

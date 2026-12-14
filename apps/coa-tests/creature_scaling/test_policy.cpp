@@ -1,4 +1,5 @@
 #include "../../../src/server/coa/CoACreatureScalingPolicy.h"
+#include "../../../src/server/coa/CoADungeonRescale.h"
 #include <cassert>
 #include <cmath>
 #include <cstdint>
@@ -22,6 +23,23 @@ float Eval(char const* text, std::uint8_t level)
 int main()
 {
     using namespace CreatureScaling;
+    using DungeonRescale::HeroicTrashBudget;
+    using DungeonRescale::TrashSpellBudget;
+    assert(Near(HeroicTrashBudget(1.0f, 1.5f, 1.5f), 1.25f));
+    assert(Near(HeroicTrashBudget(0.4f, 0.6f, 0.8f), 0.6f));
+    assert(Near(TrashSpellBudget(300.0f, 1.0f, 1.5f), 1.5f));
+    assert(Near(TrashSpellBudget(400.0f, 1.0f, 1.5f), 1.5f));
+    assert(Near(TrashSpellBudget(1200.0f, 1.0f, 1.5f), 1.0f));
+    assert(Near(TrashSpellBudget(12000.0f, 0.4f, 0.8f), 0.17948718f));
+    for (float hit : {100.0f, 400.0f, 542.0f, 1500.0f, 5000.0f, 12000.0f})
+    {
+        float const normal = TrashSpellBudget(hit, 1.0f, 1.0f);
+        assert(Near(TrashSpellBudget(hit, 1.0f, 1.25f), normal * 1.25f));
+        assert(Near(TrashSpellBudget(hit, 1.0f, 1.5f), normal * 1.5f));
+        float const wrath = TrashSpellBudget(hit, 0.4f, 0.4f);
+        assert(Near(TrashSpellBudget(hit, 0.4f, 0.6f), wrath * 1.5f));
+        assert(Near(TrashSpellBudget(hit, 0.4f, 0.8f), wrath * 2.0f));
+    }
     assert(ContextOf(false, false, true, false, false) == Context::World);
     assert(ContextOf(false, false, true, false, true) == Context::Dungeon);
     assert(ContextOf(false, false, true, true, true) == Context::Raid);

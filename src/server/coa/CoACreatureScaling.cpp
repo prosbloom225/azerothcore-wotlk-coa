@@ -123,7 +123,7 @@ namespace
         return CreatureScaling::NaxxramasSpellMultiplier(creature->GetEntry(), spellInfo->Id, map->GetSpawnMode());
     }
 
-    float SpellDamageMultiplier(Unit const* target, Unit const* attacker, SpellInfo const* spellInfo)
+    float SpellDamageMultiplier(Unit const* target, Unit const* attacker, SpellInfo const* spellInfo, bool periodic)
     {
         float const encounterMultiplier = Level60NaxxramasSpellMultiplier(attacker, spellInfo);
         CreatureScaling::Context context;
@@ -134,15 +134,15 @@ namespace
             spellInfo->DmgClass == SPELL_DAMAGE_CLASS_RANGED);
         return encounterMultiplier * CreatureScaling::SpellMultiplier(*Active(), context, creature->GetMapId(),
             creature->GetLevel(), weaponSpell) * ZoneScaling::SpellMultiplier(attacker) *
-            DungeonRescale::SpellMultiplier(attacker, spellInfo, false);
+            DungeonRescale::SpellMultiplier(attacker, spellInfo, periodic);
     }
 
     template <typename T>
-    void ScaleDamage(T& damage, Unit const* target, Unit const* attacker, SpellInfo const* spellInfo)
+    void ScaleDamage(T& damage, Unit const* target, Unit const* attacker, SpellInfo const* spellInfo, bool periodic)
     {
         if (damage <= 0)
             return;
-        if (float const multiplier = SpellDamageMultiplier(target, attacker, spellInfo); multiplier != 1.0f)
+        if (float const multiplier = SpellDamageMultiplier(target, attacker, spellInfo, periodic); multiplier != 1.0f)
             damage = T(CreatureScaling::Scaled(uint32(damage), multiplier));
     }
 
@@ -184,7 +184,7 @@ float CreatureScaling::DamageMultiplier(Unit const* target, Unit const* attacker
 
 float CreatureScaling::SpellDamageMultiplier(Unit const* target, Unit const* attacker, SpellInfo const* spell)
 {
-    return ::SpellDamageMultiplier(target, attacker, spell);
+    return ::SpellDamageMultiplier(target, attacker, spell, false);
 }
 
 CreatureScaling::TestOverride::TestOverride()
@@ -329,13 +329,13 @@ public:
     void ModifySpellDamageTaken(Unit* target, Unit* attacker, int32& damage, SpellInfo const* spellInfo) override
     {
         if (!CoADungeonNormal::TunesSpell(attacker, spellInfo))
-            ScaleDamage(damage, target, attacker, spellInfo);
+            ScaleDamage(damage, target, attacker, spellInfo, false);
     }
 
     void ModifyPeriodicDamageAurasTick(Unit* target, Unit* attacker, uint32& damage, SpellInfo const* spellInfo) override
     {
         if (!CoADungeonNormal::TunesSpell(attacker, spellInfo))
-            ScaleDamage(damage, target, attacker, spellInfo);
+            ScaleDamage(damage, target, attacker, spellInfo, true);
     }
 };
 

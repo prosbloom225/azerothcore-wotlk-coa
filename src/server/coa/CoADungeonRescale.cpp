@@ -1,5 +1,6 @@
 /* Copyright (C) 2016+ AzerothCore, GNU AGPL v3. */
 #include "CoADungeonRescale.h"
+#include "CoADungeonSpellDamage.h"
 #include "Creature.h"
 #include "DatabaseEnv.h"
 #include "DBCStores.h"
@@ -29,6 +30,8 @@ struct Budget
     float spell;
     std::uint32_t attackTime;
     std::uint32_t rangedAttackTime;
+    float normalSpell = 0.0f;
+    float directSpell = 0.0f;
 };
 std::map<std::tuple<std::uint32_t, std::uint8_t, std::uint32_t>, Budget> Budgets;
 std::unordered_set<std::uint32_t> Maps;
@@ -80,6 +83,29 @@ void DungeonRescale::Load()
             Maps.insert(map);
             Budgets.emplace(std::make_tuple(map, row[1].Get<std::uint8_t>(), row[2].Get<std::uint32_t>()), budget);
         } while (result->NextRow());
+    for (auto& [key, budget] : Budgets)
+    {
+        auto const& [map, difficulty, entry] = key;
+        if (difficulty != DUNGEON_DIFFICULTY_EPIC)
+            continue;
+        MapEntry const* info = sMapStore.LookupEntry(map);
+        auto const heroic = Budgets.find({map, DUNGEON_DIFFICULTY_HEROIC, entry});
+        if (!info || heroic == Budgets.end() || (info->Expansion() != EXPANSION_THE_BURNING_CRUSADE &&
+            info->Expansion() != EXPANSION_WRATH_OF_THE_LICH_KING))
+            continue;
+        if (info->Expansion() == EXPANSION_THE_BURNING_CRUSADE)
+            budget.spell = std::min(budget.spell, heroic->second.spell);
+        auto const normal = Budgets.find({map, DUNGEON_DIFFICULTY_NORMAL, entry});
+        if (normal == Budgets.end() || budget.level != 60)
+            continue;
+        float const baseline = normal->second.spell;
+        for (Budget* mode : {&normal->second, &heroic->second, &budget})
+        {
+            mode->normalSpell = baseline;
+            mode->directSpell = mode->spell;
+        }
+        heroic->second.directSpell = HeroicTrashBudget(baseline, heroic->second.spell, budget.spell);
+    }
     if (WorldDatabase.Query("SHOW TABLES LIKE 'coa_dungeon_rescale_item'"))
         if (QueryResult result = WorldDatabase.Query("SELECT entry,pve_power,pvp_power FROM coa_dungeon_rescale_item"))
             do
@@ -149,7 +175,7 @@ float DungeonRescale::MeleeMultiplier(Unit const* attacker)
     return budget ? budget->melee : 1.0f;
 }
 
-float DungeonRescale::SpellMultiplier(Unit const* attacker, SpellInfo const* spell, bool)
+float DungeonRescale::SpellMultiplier(Unit const* attacker, SpellInfo const* spell, bool periodic)
 {
     Budget const* budget = Find(attacker);
     if (!budget)
@@ -162,12 +188,20 @@ float DungeonRescale::SpellMultiplier(Unit const* attacker, SpellInfo const* spe
     SpellDifficultyEntry const* family = sSpellDifficultyStore.LookupEntry(sSpellMgr->GetSpellDifficultyId(spell->Id));
     SpellInfo const* normal = family && family->SpellID[0] > 0 ?
         sSpellMgr->GetSpellInfo(family->SpellID[0]) : nullptr;
-    if (!normal || normal->Id == spell->Id)
+    Creature const* creature = attacker->ToCreature();
+    bool const trash = budget->normalSpell > 0 && !weapon && !periodic && !creature->IsSummon() &&
+        !creature->IsDungeonBoss() && creature->GetCreatureTemplate()->rank != CREATURE_ELITE_WORLDBOSS &&
+        !DungeonSpellDamage::IsDungeonBossEntry(creature->GetEntry());
+    bool const variant = normal && normal->Id != spell->Id;
+    if (!variant && !trash)
         return factor;
-    auto magnitude = [attacker](SpellInfo const* info)
+    auto magnitude = [attacker](SpellInfo const* info, bool directOnly)
     {
         float value = 0;
         for (SpellEffectInfo const& effect : info->Effects)
+        {
+            if (directOnly && effect.Effect != SPELL_EFFECT_SCHOOL_DAMAGE)
+                continue;
             if (effect.Effect == SPELL_EFFECT_SCHOOL_DAMAGE || effect.Effect == SPELL_EFFECT_WEAPON_PERCENT_DAMAGE ||
                 effect.Effect == SPELL_EFFECT_WEAPON_DAMAGE || effect.Effect == SPELL_EFFECT_NORMALIZED_WEAPON_DMG ||
                 effect.IsAura(SPELL_AURA_PERIODIC_DAMAGE) || effect.IsAura(SPELL_AURA_PERIODIC_LEECH))
@@ -180,10 +214,15 @@ float DungeonRescale::SpellMultiplier(Unit const* attacker, SpellInfo const* spe
                 value += std::max(0.0f, effect.BasePoints + die +
                     (level - int32(std::max(info->BaseLevel, info->SpellLevel))) * effect.RealPointsPerLevel);
             }
+        }
         return value;
     };
-    float const current = magnitude(spell);
-    float const baseline = magnitude(normal);
+    float const baseline = magnitude(variant ? normal : spell, trash);
+    if (trash)
+        factor = TrashSpellBudget(baseline, budget->normalSpell, budget->directSpell);
+    if (!variant)
+        return factor;
+    float const current = magnitude(spell, trash);
     return current > 0 && baseline > 0 ? factor * baseline / current : factor;
 }
 

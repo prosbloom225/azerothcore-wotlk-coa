@@ -1255,6 +1255,8 @@ the map's top terrain/collision height at its X/Y; it fails when no such ground 
 `dynamic_object_size` its object size (the term the distance check adds to the unit's combat reach); both read
 zero when no such ground effect exists and change nothing.
 `display_id` reads the unit's selected server display ID; it does not verify client rendering or animations.
+`mirror_image` reads one while the unit carries `UNIT_FLAG2_MIRROR_IMAGE` (drawn as a character from
+`SMSG_MIRRORIMAGE_DATA`), else zero.
 `target_entry` reads the entry of the unit's current target, or zero without one.
 `unit_target` with a `target` returns one while that unit is the actor's current target (`UNIT_FIELD_TARGET`, set
 by a creature's cast focus), otherwise zero.

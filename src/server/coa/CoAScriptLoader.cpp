@@ -454,6 +454,7 @@ void AddSC_AscensionIdealsArePoisonClues();
 void AddSC_AscensionThaurgrimsWoundClues();
 void AddSC_AscensionTransformPresets();
 void AddSC_AscensionCosmeticVisualRefresh();
+void AddSC_AscensionRaceCosmetic();
 void AddSC_AscensionAreaQuestOffers();
 void AddSC_AscensionBlackwoodRifts();
 void AddSC_AscensionCardensDiary();
@@ -787,6 +788,7 @@ void AddCoAScripts()
     AddSC_AscensionThaurgrimsWoundClues();
     AddSC_AscensionTransformPresets();
     AddSC_AscensionCosmeticVisualRefresh();
+    AddSC_AscensionRaceCosmetic();
     AddSC_AscensionAreaQuestOffers();
     AddSC_AscensionBlackwoodRifts();
     AddSC_AscensionCardensDiary();

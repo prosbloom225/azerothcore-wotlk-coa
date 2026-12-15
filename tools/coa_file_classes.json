@@ -244,6 +244,8 @@
     "src/server/coa/AscensionPvpTrinketHealth.cpp",
     "src/server/coa/AscensionQuestScaling.cpp",
     "src/server/coa/AscensionQuestScaling.h",
+    "src/server/coa/AscensionRaceCosmetic.cpp",
+    "src/server/coa/AscensionRaceCosmetic.h",
     "src/server/coa/AscensionRacialAbilities.h",
     "src/server/coa/AscensionRaidDamageAuras.cpp",
     "src/server/coa/AscensionRaidEncounter.cpp",

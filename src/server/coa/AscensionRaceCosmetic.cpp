@@ -4,6 +4,9 @@
 #include "Player.h"
 #include "PlayerScript.h"
 #include "ScriptMgr.h"
+#include "SpellAuraEffects.h"
+#include "SpellAuras.h"
+#include "UnitScript.h"
 #include "WorldPacket.h"
 #include <array>
 #include <mutex>
@@ -66,16 +69,19 @@ void Apply(Player* player, uint32 presetEntry)
         return;
 
     std::optional<RaceLook> const current = FindLook(player);
+    bool const foreign = HasForeignModel(player);
     if (current && current->PresetEntry == presetEntry && player->GetNativeDisplayId() == preset->display_id &&
-        sAscensionPresets->GetActivePresetOverride(player->GetGUID()) == preset)
+        (foreign || sAscensionPresets->GetActivePresetOverride(player->GetGUID()) == preset))
         return;
 
     {
         std::lock_guard lock(LooksMutex);
         Looks[player->GetGUID()] = RaceLook{presetEntry, preset->display_id, false};
     }
-    sAscensionPresets->SetActivePresetOverride(player->GetGUID(), presetEntry, preset->display_id);
     player->SetNativeDisplayId(preset->display_id);
+    if (foreign)
+        return;
+    sAscensionPresets->SetActivePresetOverride(player->GetGUID(), presetEntry, preset->display_id);
     player->RestoreDisplayId();
     if (player->GetDisplayId() != preset->display_id)
         return;
@@ -98,6 +104,22 @@ void Clear(Player* player)
     player->SetByteValue(UNIT_FIELD_BYTES_0, 2, player->GetByteValue(PLAYER_BYTES_3, 0));
     player->InitDisplayIds();
     player->RestoreDisplayId();
+}
+
+bool HasForeignModel(Player const* player)
+{
+    if (player->GetVehicle())
+        return true;
+    for (AuraEffect const* effect : player->GetAuraEffectsByType(SPELL_AURA_TRANSFORM))
+    {
+        Aura const* aura = effect->GetBase();
+        AuraApplication const* application = aura->GetApplicationOfTarget(player->GetGUID());
+        if (!application || !application->IsPositive() ||
+            aura->GetSpellInfo()->HasAttribute(SPELL_ATTR0_NO_IMMUNITIES) ||
+            aura->GetCasterGUID() != player->GetGUID() || aura->GetCastItemGUID())
+            return true;
+    }
+    return false;
 }
 
 bool IsActive(Player const* player)
@@ -159,6 +181,34 @@ void FlushGear(Player* player)
 }
 }
 
+class coa_race_cosmetic_display : public UnitScript
+{
+public:
+    coa_race_cosmetic_display() : UnitScript("coa_race_cosmetic_display", true, { UNITHOOK_ON_DISPLAYID_CHANGE }) { }
+
+    void OnDisplayIdChange(Unit* unit, uint32 displayId) override
+    {
+        Player* player = unit->ToPlayer();
+        if (!player)
+            return;
+        uint32 const raceDisplay = AscensionRaceCosmetic::ActiveDisplay(player);
+        if (!raceDisplay)
+            return;
+        if (displayId == raceDisplay)
+        {
+            if (!player->HasUnitFlag2(UNIT_FLAG2_MIRROR_IMAGE))
+                player->SetUnitFlag2(UNIT_FLAG2_MIRROR_IMAGE);
+            return;
+        }
+        if (AscensionRaceCosmetic::HasForeignModel(player))
+        {
+            player->RemoveUnitFlag2(UNIT_FLAG2_MIRROR_IMAGE);
+            return;
+        }
+        player->SetDisplayId(raceDisplay);
+    }
+};
+
 class coa_race_cosmetic_player : public PlayerScript
 {
 public:
@@ -175,5 +225,6 @@ public:
 
 void AddSC_AscensionRaceCosmetic()
 {
+    new coa_race_cosmetic_display();
     new coa_race_cosmetic_player();
 }

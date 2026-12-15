@@ -12,6 +12,7 @@ namespace AscensionRaceCosmetic
 {
 void Apply(Player* player, uint32 presetEntry);
 void Clear(Player* player);
+[[nodiscard]] bool HasForeignModel(Player const* player);
 [[nodiscard]] bool IsActive(Player const* player);
 [[nodiscard]] uint32 ActiveDisplay(Player const* player);
 [[nodiscard]] CreatureDisplayPreset BuildLook(Player const* player);

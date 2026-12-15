@@ -1,0 +1,249 @@
+{
+  "schema": 1,
+  "name": "The Night Elf Female race cosmetic keeps its look through class forms but not through Polymorph",
+  "contract": [
+    "A race cosmetic overrides class forms only. While Night Elf Female (appearance 640300, preset 449345, display 56) is active, a class shapeshift or a positive self-cast class transform keeps display 56 and the mirror flag, and the form itself stays active: Eternal Curse 800157 (Cursed Form, transform to the worgen 56332), Blood Curse 562720 with its Worgen Form Visual 563124, and Cat Form 768.",
+    "Crowd control still shows: Polymorph 118 transforms into creature 16372 (display 857); while it lasts the player wears that display without the mirror flag, and the race look returns when it ends.",
+    "The look survives a relog inside Eternal Curse. Clearing the cosmetic inside Eternal Curse gives the form back its own model, the female worgen 142818 (see bloodmage-female-worgen-form). display_id and mirror_image read server state only."
+  ],
+  "timeout_ms": 120000,
+  "players": [
+    {
+      "id": "mage",
+      "name": "Raceformmage",
+      "race": 1,
+      "class": 20,
+      "gender": 1,
+      "level": 10
+    }
+  ],
+  "steps": [
+    {
+      "action": "wait",
+      "label": "Let login and level scaling settle",
+      "ms": 3000
+    },
+    {
+      "action": "apply_appearances",
+      "label": "Apply Night Elf Female",
+      "actor": "mage",
+      "selection": {
+        "56": 640300
+      }
+    },
+    {
+      "action": "assert",
+      "actor": "mage",
+      "label": "SETUP: the race look is on",
+      "metric": "display_id",
+      "equals": 56,
+      "within_ms": 2000
+    },
+    {
+      "action": "set_aura",
+      "label": "Enter Eternal Curse",
+      "actor": "mage",
+      "spell": 800157,
+      "stacks": 1
+    },
+    {
+      "action": "assert",
+      "actor": "mage",
+      "label": "SETUP: Eternal Curse is active",
+      "metric": "aura",
+      "spell": 800157,
+      "equals": 1
+    },
+    {
+      "action": "assert",
+      "actor": "mage",
+      "label": "DISCRIMINATING: Eternal Curse keeps the Night Elf display",
+      "metric": "display_id",
+      "equals": 56,
+      "within_ms": 1000
+    },
+    {
+      "action": "assert",
+      "actor": "mage",
+      "label": "Eternal Curse keeps the mirror image",
+      "metric": "mirror_image",
+      "equals": 1
+    },
+    {
+      "action": "set_aura",
+      "label": "Leave Eternal Curse",
+      "actor": "mage",
+      "spell": 800157,
+      "stacks": 0
+    },
+    {
+      "action": "learn",
+      "actor": "mage",
+      "spell": 562720
+    },
+    {
+      "action": "cast",
+      "label": "Blood Curse",
+      "actor": "mage",
+      "spell": 562720
+    },
+    {
+      "action": "assert",
+      "actor": "mage",
+      "label": "SETUP: the Worgen Form Visual rides on Blood Curse",
+      "metric": "aura",
+      "spell": 563124,
+      "caster": "mage",
+      "equals": 1,
+      "within_ms": 2000
+    },
+    {
+      "action": "assert",
+      "actor": "mage",
+      "label": "DISCRIMINATING: Blood Curse keeps the Night Elf display",
+      "metric": "display_id",
+      "equals": 56,
+      "within_ms": 1000
+    },
+    {
+      "action": "cancel_aura",
+      "label": "Return to Mortal Form",
+      "actor": "mage",
+      "spell": 562720
+    },
+    {
+      "action": "set_aura",
+      "label": "Enter Cat Form",
+      "actor": "mage",
+      "spell": 768,
+      "stacks": 1
+    },
+    {
+      "action": "assert",
+      "actor": "mage",
+      "label": "SETUP: Cat Form is active",
+      "metric": "aura",
+      "spell": 768,
+      "equals": 1
+    },
+    {
+      "action": "assert",
+      "actor": "mage",
+      "label": "DISCRIMINATING: Cat Form keeps the Night Elf display",
+      "metric": "display_id",
+      "equals": 56,
+      "within_ms": 1000
+    },
+    {
+      "action": "set_aura",
+      "label": "Leave Cat Form",
+      "actor": "mage",
+      "spell": 768,
+      "stacks": 0
+    },
+    {
+      "action": "set_aura",
+      "label": "Polymorph",
+      "actor": "mage",
+      "spell": 118,
+      "stacks": 1
+    },
+    {
+      "action": "assert",
+      "actor": "mage",
+      "label": "DISCRIMINATING: Polymorph shows the sheep",
+      "metric": "display_of_creature",
+      "entry": 16372,
+      "equals": 1,
+      "within_ms": 1000
+    },
+    {
+      "action": "assert",
+      "actor": "mage",
+      "label": "DISCRIMINATING: the sheep is not drawn as a mirror image",
+      "metric": "mirror_image",
+      "equals": 0,
+      "within_ms": 1000
+    },
+    {
+      "action": "set_aura",
+      "label": "Polymorph ends",
+      "actor": "mage",
+      "spell": 118,
+      "stacks": 0
+    },
+    {
+      "action": "assert",
+      "actor": "mage",
+      "label": "The race look returns after Polymorph",
+      "metric": "display_id",
+      "equals": 56,
+      "within_ms": 2000
+    },
+    {
+      "action": "assert",
+      "actor": "mage",
+      "label": "The mirror image returns after Polymorph",
+      "metric": "mirror_image",
+      "equals": 1,
+      "within_ms": 2000
+    },
+    {
+      "action": "set_aura",
+      "label": "Enter Eternal Curse again",
+      "actor": "mage",
+      "spell": 800157,
+      "stacks": 1
+    },
+    {
+      "action": "relog",
+      "actor": "mage"
+    },
+    {
+      "action": "assert",
+      "actor": "mage",
+      "label": "SETUP: Eternal Curse is still active after logging in",
+      "metric": "aura",
+      "spell": 800157,
+      "equals": 1,
+      "within_ms": 3000
+    },
+    {
+      "action": "assert",
+      "actor": "mage",
+      "label": "DISCRIMINATING: the race look wins at login inside Eternal Curse",
+      "metric": "display_id",
+      "equals": 56,
+      "within_ms": 3000
+    },
+    {
+      "action": "assert",
+      "actor": "mage",
+      "label": "The mirror image is back at login inside Eternal Curse",
+      "metric": "mirror_image",
+      "equals": 1,
+      "within_ms": 3000
+    },
+    {
+      "action": "apply_appearances",
+      "label": "Clear the race cosmetic inside Eternal Curse",
+      "actor": "mage",
+      "selection": {}
+    },
+    {
+      "action": "assert",
+      "actor": "mage",
+      "label": "DISCRIMINATING: Eternal Curse gets its female worgen back",
+      "metric": "display_id",
+      "equals": 142818,
+      "within_ms": 2000
+    },
+    {
+      "action": "assert",
+      "actor": "mage",
+      "label": "The mirror image ends with the cosmetic",
+      "metric": "mirror_image",
+      "equals": 0
+    }
+  ]
+}

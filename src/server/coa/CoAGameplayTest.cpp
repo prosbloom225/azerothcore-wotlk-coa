@@ -5,10 +5,13 @@
 
 #include "AscensionReaperTalents.h"
 #include "AccountMgr.h"
+#include "ArenaSeasonMgr.h"
 #include "ArenaTeam.h"
 #include "ArenaTeamMgr.h"
 #include "AscensionBattlegroundCatchUp.h"
 #include "AscensionBattlegroundCombat.h"
+#include "AscensionCacheRewards.h"
+#include "AscensionClassTuningConfig.h"
 #include "AscensionCoATalentState.h"
 #include "AscensionEquippedGearLoot.h"
 #include "AscensionHighRiskMaterials.h"
@@ -40,6 +43,7 @@
 #include "CoADungeonSpellDamage.h"
 #include "CoADungeonTuning.h"
 #include "CoAEconomyLog.h"
+#include "CoAFishingEvents.h"
 #include "CoAPtrCharacterCopy.h"
 #include "Config.h"
 #include "Creature.h"
@@ -149,6 +153,21 @@ using CoAGameplay::StepRequest;
 
 std::set<ObjectGuid> NoRegenerationActors;
 
+using FishingPoolSpawn = std::tuple<uint32, uint32, ObjectGuid>;
+thread_local std::vector<FishingPoolSpawn>* CapturedFishingPools = nullptr;
+
+class ScopedFishingPoolCapture
+{
+public:
+    explicit ScopedFishingPoolCapture(std::vector<FishingPoolSpawn>& pools)
+        : _previous(std::exchange(CapturedFishingPools, &pools)) { }
+
+    ~ScopedFishingPoolCapture() { CapturedFishingPools = _previous; }
+
+private:
+    std::vector<FishingPoolSpawn>* _previous;
+};
+
 class CoAGameplayTestRegeneration final : public PlayerScript
 {
 public:
@@ -181,6 +200,7 @@ constexpr uint16 KnownEntriesUploadOpcode = 0x0727;
 constexpr uint16 KnownEntriesOpcode = 0x0726;
 constexpr uint16 UpdateEntriesResultOpcode = 0x072C;
 constexpr uint32 TalentRequestWindowMs = 2000;
+constexpr std::size_t QuestQueryTypeOffset = 20;
 constexpr std::size_t QuestQueryFlagsOffset = 80;
 constexpr std::size_t QuestQueryFirstChoiceItemOffset = 136;
 constexpr uint32 AverageItemLevelAddonField = 5;
@@ -212,6 +232,21 @@ std::list<GameObject*> OwnedGameObjects(Player* player, uint32 entry)
         return !object->IsInWorld() || object->GetOwnerGUID() != player->GetGUID() || !player->InSamePhase(object);
     });
     return objects;
+}
+
+GameObject* ChosenGameObject(Player* player, std::list<GameObject*> const& objects, bool nearest,
+    std::string const& refusal)
+{
+    if (!nearest)
+    {
+        Require(objects.size() == 1, refusal);
+        return objects.front();
+    }
+    Require(!objects.empty(), "Nearest gameobject use needs at least one object");
+    return *std::min_element(objects.begin(), objects.end(), [player](GameObject* left, GameObject* right)
+    {
+        return player->GetExactDistSq(left) < player->GetExactDistSq(right);
+    });
 }
 
 uint8 OpenLootSlotForItem(Player* player, uint32 entry)
@@ -604,6 +639,27 @@ bool RunConsoleCommand(std::string const& command, std::string& output)
     return handler.ParseCommands(command) && !handler.HasSentErrorMessage();
 }
 
+class ArenaSeasonOverride
+{
+public:
+    ArenaSeasonOverride() : _original(sArenaSeasonMgr->GetSeasonState()) { }
+    ArenaSeasonOverride(ArenaSeasonOverride const&) = delete;
+    ArenaSeasonOverride& operator=(ArenaSeasonOverride const&) = delete;
+
+    ~ArenaSeasonOverride()
+    {
+        sArenaSeasonMgr->SetSeasonState(_original, false);
+    }
+
+    void Set(bool active)
+    {
+        sArenaSeasonMgr->SetSeasonState(active ? ARENA_SEASON_STATE_IN_PROGRESS : ARENA_SEASON_STATE_DISABLED, false);
+    }
+
+private:
+    ArenaSeasonState const _original;
+};
+
 class ConsoleRestores
 {
 public:
@@ -738,6 +794,29 @@ private:
     bool _original;
 };
 
+class FishingEventsConfig
+{
+public:
+    explicit FishingEventsConfig(boost::property_tree::ptree const& config)
+        : _original(CoAFishingEvents::SetSettingsOverride(CoAFishingEvents::Settings{
+            config.get<bool>("enable", false), config.get<float>("chance", 0.0f),
+            config.get<float>("contest_chance", 0.0f), config.get<uint32>("cooldown_seconds", 0),
+            config.get<uint32>("pity_catches", 0) }))
+    {
+    }
+
+    FishingEventsConfig(FishingEventsConfig const&) = delete;
+    FishingEventsConfig& operator=(FishingEventsConfig const&) = delete;
+
+    ~FishingEventsConfig()
+    {
+        CoAFishingEvents::SetSettingsOverride(_original);
+    }
+
+private:
+    std::optional<CoAFishingEvents::Settings> _original;
+};
+
 class ToggleXpDisabledConfig
 {
 public:
@@ -798,6 +877,39 @@ public:
 
 private:
     bool _original;
+};
+
+class ClassTuningOverridesConfig
+{
+public:
+    explicit ClassTuningOverridesConfig(boost::property_tree::ptree const& settings)
+    {
+        Require(!settings.empty() && settings.data().empty(), "class_tuning_overrides must be a non-empty object");
+        std::vector<std::pair<std::string, std::string>> entries;
+        for (auto const& [key, node] : settings)
+        {
+            Require(node.empty(), "class_tuning_overrides values must be strings");
+            entries.emplace_back(key, node.get_value<std::string>());
+        }
+
+        std::string error;
+        _original = AscensionClassTuningConfig::ApplyOverridesForTest(entries, error);
+        Require(error.empty(), error);
+        _active = true;
+    }
+
+    ClassTuningOverridesConfig(ClassTuningOverridesConfig const&) = delete;
+    ClassTuningOverridesConfig& operator=(ClassTuningOverridesConfig const&) = delete;
+
+    ~ClassTuningOverridesConfig()
+    {
+        if (_active)
+            AscensionClassTuningConfig::RestoreOverridesForTest(std::move(_original));
+    }
+
+private:
+    AscensionClassTuningConfig::TestSnapshot _original;
+    bool _active = false;
 };
 
 class BattlegroundStatTermParityConfig
@@ -1465,6 +1577,7 @@ struct MeleeOutcomes
     uint32 plain = 0;
     uint32 blocked = 0;
     uint64 plainDamage = 0;
+    uint64 critDamage = 0;
     uint64 damage = 0;
     uint32 attackerEntry = 0;
     uint32 avoided = 0;
@@ -1564,6 +1677,8 @@ struct Actor
     std::map<uint32, uint32> spellCooldownModifyPackets;
     uint32 itemLootReleases = 0;
     std::map<uint32, std::array<int32, MAX_SPELL_EFFECTS>> sentAuraAmounts;
+    std::map<uint64, std::map<uint8, std::pair<uint32, uint8>>> seenAuras;
+    std::map<uint64, std::map<uint8, uint32>> seenGroupAuras;
     uint32 bankShows = 0;
     uint32 systemMessages = 0;
     uint32 monsterChats = 0;
@@ -1571,6 +1686,7 @@ struct Actor
     std::vector<std::pair<ObjectGuid, std::string>> whispers;
     uint32 notifications = 0;
     std::vector<std::string> notificationTexts;
+    std::vector<std::string> areaMessageTexts;
     uint32 challengeStartResponses = 0;
     uint32 challengeStartLastCode = 0;
     std::map<uint64, std::map<uint16, uint32>> unitValues;
@@ -1964,9 +2080,9 @@ void ObserveExtensionPacket(Actor& actor, WorldPacket const& packet)
         packet.GetOpcode() != SMSG_MOVE_SET_HOVER && packet.GetOpcode() != SMSG_MOVE_UNSET_HOVER &&
         packet.GetOpcode() != SMSG_START_MIRROR_TIMER && packet.GetOpcode() != SMSG_FORCE_MOVE_ROOT &&
         packet.GetOpcode() != SMSG_INVENTORY_CHANGE_FAILURE && packet.GetOpcode() != SMSG_QUEST_POI_QUERY_RESPONSE &&
-        packet.GetOpcode() != SMSG_AUCTION_LIST_RESULT &&
+        packet.GetOpcode() != SMSG_AUCTION_LIST_RESULT && packet.GetOpcode() != SMSG_SPELLLOGEXECUTE &&
         packet.GetOpcode() != SMSG_LOOT_START_ROLL && packet.GetOpcode() != SMSG_LOOT_ROLL &&
-        packet.GetOpcode() != SMSG_GUILD_BANK_LIST)
+        packet.GetOpcode() != SMSG_GUILD_BANK_LIST && packet.GetOpcode() != SMSG_TAXINODE_STATUS)
         return;
 
     ++actor.extensionPackets[packet.GetOpcode()];
@@ -2012,6 +2128,41 @@ std::unordered_map<uint32, uint32> const& NativeCustomAttributes()
         return fourthDwords;
     }();
     return attributes;
+}
+
+struct NativeNotableTable
+{
+    bool loaded = false;
+    std::unordered_map<uint32, uint32> attributes;
+};
+
+NativeNotableTable const& NativeNotableAttributes()
+{
+    static NativeNotableTable const state = []
+    {
+        NativeNotableTable result;
+        ClientDBC table;
+        if (!table.Load(sWorld->GetDataPath() + "dbc/SpellCustomAttr.dbc", 11))
+            return result;
+        result.loaded = true;
+        for (uint32 index = 0; index < table.GetRecordCount(); ++index)
+        {
+            ClientDBC::Record const row = table.GetRecord(index);
+            result.attributes[row.GetUInt32(1)] = row.GetUInt32(4);
+        }
+        return result;
+    }();
+    return state;
+}
+
+bool IsClientNotable(Actor const& actor, uint32 spell)
+{
+    if (auto const found = actor.clientNotable.find(spell); found != actor.clientNotable.end())
+        return found->second;
+    NativeNotableTable const& table = NativeNotableAttributes();
+    Require(table.loaded, "SpellCustomAttr.dbc could not be loaded for native notable check");
+    auto const native = table.attributes.find(spell);
+    return native != table.attributes.end() && (native->second & 0x400) != 0;
 }
 
 std::unordered_map<uint32, uint32> const& NativeCustomAttrRowIds()
@@ -2124,6 +2275,73 @@ void ObservePacket(Actor& actor, WorldPacket const& packet)
             ++actor.itemLootReleases;
     }
 
+    if (packet.GetOpcode() == SMSG_AURA_UPDATE || packet.GetOpcode() == SMSG_AURA_UPDATE_ALL)
+    {
+        WorldPacket update(packet);
+        uint64 unit = 0;
+        update.readPackGUID(unit);
+        auto& seen = actor.seenAuras[unit];
+        if (packet.GetOpcode() == SMSG_AURA_UPDATE_ALL)
+            seen.clear();
+        while (update.rpos() < update.size())
+        {
+            uint8 const slot = update.read<uint8>();
+            uint32 const spell = update.read<uint32>();
+            if (!spell)
+            {
+                seen.erase(slot);
+                continue;
+            }
+            uint8 const flags = update.read<uint8>();
+            update.read_skip<uint8>();
+            uint8 const count = update.read<uint8>();
+            if (!(flags & AFLAG_CASTER))
+            {
+                uint64 caster = 0;
+                update.readPackGUID(caster);
+            }
+            if (flags & AFLAG_DURATION)
+                update.read_skip(2 * sizeof(uint32));
+            seen[slot] = { spell, count };
+        }
+    }
+    if (packet.GetOpcode() == SMSG_PARTY_MEMBER_STATS || packet.GetOpcode() == SMSG_PARTY_MEMBER_STATS_FULL)
+    {
+        WorldPacket stats(packet);
+        bool const full = packet.GetOpcode() == SMSG_PARTY_MEMBER_STATS_FULL;
+        if (full)
+            stats.read_skip<uint8>();
+        uint64 member = 0;
+        stats.readPackGUID(member);
+        uint32 const mask = stats.read<uint32>();
+        static constexpr std::array<std::pair<uint32, uint8>, 9> LEADING_FIELDS = {{
+            { GROUP_UPDATE_FLAG_STATUS, 2 }, { GROUP_UPDATE_FLAG_CUR_HP, 4 }, { GROUP_UPDATE_FLAG_MAX_HP, 4 },
+            { GROUP_UPDATE_FLAG_POWER_TYPE, 1 }, { GROUP_UPDATE_FLAG_CUR_POWER, 2 },
+            { GROUP_UPDATE_FLAG_MAX_POWER, 2 }, { GROUP_UPDATE_FLAG_LEVEL, 2 }, { GROUP_UPDATE_FLAG_ZONE, 2 },
+            { GROUP_UPDATE_FLAG_POSITION, 4 } }};
+        for (auto const& [flag, size] : LEADING_FIELDS)
+            if (mask & flag)
+                stats.read_skip(size);
+        if (mask & GROUP_UPDATE_FLAG_AURAS)
+        {
+            auto& seen = actor.seenGroupAuras[member];
+            if (full)
+                seen.clear();
+            uint64 const listed = stats.read<uint64>();
+            for (uint8 slot = 0; slot < MAX_AURAS_GROUP_UPDATE; ++slot)
+            {
+                if (!(listed & (uint64(1) << slot)))
+                    continue;
+                uint32 const spell = stats.read<uint32>();
+                stats.read_skip<uint8>();
+                if (spell)
+                    seen[slot] = spell;
+                else
+                    seen.erase(slot);
+            }
+        }
+    }
+
     constexpr uint16 AscensionAuraAmountOpcode = 0x0673;
     if (packet.GetOpcode() == AscensionAuraAmountOpcode)
     {
@@ -2176,6 +2394,15 @@ void ObservePacket(Actor& actor, WorldPacket const& packet)
         std::string text;
         notice >> text;
         actor.notificationTexts.push_back(text);
+    }
+    if (packet.GetOpcode() == SMSG_AREA_TRIGGER_MESSAGE)
+    {
+        WorldPacket notice(packet);
+        uint32 length = 0;
+        notice >> length;
+        std::string text;
+        notice >> text;
+        actor.areaMessageTexts.push_back(text);
     }
     if (packet.GetOpcode() == SMSG_COA_CHALLENGE_START_RESPONSE)
     {
@@ -2275,7 +2502,10 @@ void ObservePacket(Actor& actor, WorldPacket const& packet)
             ++outcome.avoided;
         outcome.damage += damage;
         if (hitInfo & HITINFO_CRITICALHIT)
+        {
             ++outcome.crits;
+            outcome.critDamage += damage;
+        }
         else if (hitInfo & HITINFO_GLANCING)
             ++outcome.glancing;
         else if (damage)
@@ -2512,8 +2742,7 @@ void ObservePacket(Actor& actor, WorldPacket const& packet)
         actor.clientSpellbookCopies.erase(previous);
         actor.clientSpells.insert(replacement);
         ++actor.clientSpellbookCopies[replacement];
-        auto const notable = actor.clientNotable.find(replacement);
-        if (notable == actor.clientNotable.end() || notable->second)
+        if (IsClientNotable(actor, replacement))
             ++actor.loudSupersedes[replacement];
         if (!isEntry(previous) && !isEntry(replacement) && !flagged(actor.clientSpellHidden, replacement))
             ++actor.chatLines[replacement];
@@ -2791,10 +3020,14 @@ public:
             _highRiskMaterialsGuaranteed.emplace();
         if (_scenario.get<bool>("toggle_xp_disabled", false))
             _toggleXpDisabled.emplace();
+        if (auto fishingEvents = _scenario.get_child_optional("fishing_events"))
+            _fishingEvents.emplace(*fishingEvents);
         if (auto rankCatchUp = _scenario.get_child_optional("battleground_rank_catch_up"))
             _battlegroundRankCatchUp.emplace(*rankCatchUp);
         if (auto followLift = _scenario.get_optional<bool>("battleground_class_tuning_follow_lift"))
             _battlegroundClassTuningLift.emplace(*followLift);
+        if (auto classTuningOverrides = _scenario.get_child_optional("class_tuning_overrides"))
+            _classTuningOverrides.emplace(*classTuningOverrides);
         if (auto statTermParity = _scenario.get_optional<bool>("battleground_stat_term_parity"))
             _battlegroundStatTermParity.emplace(*statTermParity);
         if (_scenario.get<bool>("economy_log", false))
@@ -3176,6 +3409,11 @@ public:
         }
         std::set<ProcCounter::Owner> units;
         RemoveFixtureDescendants(units);
+        for (auto const& [mapId, instanceId, guid] : _fishingPools)
+            if (Map* map = sMapMgr->FindMap(mapId, instanceId))
+                if (GameObject* pool = map->GetGameObject(guid))
+                    pool->Delete();
+        _fishingPools.clear();
         for (auto const& [id, target] : _targets)
         {
             if (!target.bound)
@@ -3203,6 +3441,9 @@ public:
                     player->SpawnCorpseBones();
                 }
                 actor.session->LogoutPlayer(false);
+                actor.clientNotable.clear();
+                actor.clientQuiet.clear();
+                actor.clientNoPlace.clear();
             }
         for (auto& [id, actor] : _actors)
         {
@@ -3730,6 +3971,8 @@ private:
     {
         auto itr = _actors.find(id);
         Require(itr != _actors.end(), "Unknown player: " + id);
+        if (itr->second.session && itr->second.stage == ActorStage::Ready)
+            CompleteTransfer(itr->second);
         Player* player = ObjectAccessor::FindPlayer(itr->second.guid);
         Require(player && player->FindMap() && !player->IsBeingTeleported(), "Player unavailable: " + id);
         return player;
@@ -4372,6 +4615,8 @@ private:
         }
         if (metric == "alive")
             return unit->IsAlive();
+        if (metric == "lootable")
+            return unit->HasDynamicFlag(UNIT_DYNFLAG_LOOTABLE);
         if (metric == "map_id")
             return unit->GetMapId();
         if (metric == "spell_power_cost")
@@ -4704,6 +4949,16 @@ private:
                 return -1;
             return itr->second.find(step.get<std::string>("text")) != std::string::npos ? 1 : 0;
         }
+        if (metric == "quest_query_type")
+        {
+            Actor& actor = _actors.at(step.get<std::string>("actor"));
+            auto itr = actor.questQueryResponse.find(step.get<uint32>("quest"));
+            if (itr == actor.questQueryResponse.end() || itr->second.size() < QuestQueryTypeOffset + sizeof(uint32))
+                return -1;
+            uint32 type = 0;
+            std::memcpy(&type, itr->second.data() + QuestQueryTypeOffset, sizeof(type));
+            return int64(type);
+        }
         if (metric == "creature_query_rank")
         {
             Actor& actor = _actors.at(step.get<std::string>("actor"));
@@ -5028,6 +5283,34 @@ private:
                     ++count;
             return count;
         }
+        if (metric == "aura_seen_icons" || metric == "aura_seen_count" || metric == "aura_seen_group_icons")
+        {
+            Actor const& viewer = _actors.at(step.get<std::string>("target"));
+            uint64 const carrier = unit->GetGUID().GetRawValue();
+            uint32 icons = 0;
+            uint32 count = 0;
+            if (metric == "aura_seen_group_icons")
+            {
+                if (auto const seen = viewer.seenGroupAuras.find(carrier); seen != viewer.seenGroupAuras.end())
+                    for (auto const& [slot, listed] : seen->second)
+                    {
+                        (void)slot;
+                        if (listed == spell)
+                            ++icons;
+                    }
+                return icons;
+            }
+            if (auto const seen = viewer.seenAuras.find(carrier); seen != viewer.seenAuras.end())
+                for (auto const& [slot, icon] : seen->second)
+                {
+                    (void)slot;
+                    if (icon.first != spell)
+                        continue;
+                    ++icons;
+                    count = icon.second;
+                }
+            return metric == "aura_seen_icons" ? icons : count;
+        }
         if (metric.rfind("aura", 0) == 0)
         {
             Require(metric == "aura" || metric == "aura_stacks" || metric == "aura_charges"
@@ -5082,6 +5365,7 @@ private:
         if (metric == "spell_mod_mutants")
             return SpellModMutants::Count(player);
         if (metric == "knows_spell" || metric == "spell_rank" || metric == "first_rank_spell" || metric == "cooldown_ms" || metric == "spell_charges" ||
+            metric == "vehicle_spell_cooldown_ms" ||
             metric == "spell_active" || metric == "global_cooldown_ms" || metric == "has_talent" ||
             metric == "spellbook_offers_spell" || metric == "spellbook_covers_spell" ||
             metric == "trainer_window_state" || metric == "trainer_window_ability" ||
@@ -5304,11 +5588,7 @@ private:
             return hidden == restored ? 1.0 : 0.0;
         }
         if (metric == "spellbook_client_notable")
-        {
-            auto const& notable = _actors.at(step.get<std::string>("actor")).clientNotable;
-            auto const found = notable.find(spell);
-            return found == notable.end() ? -1.0 : double(found->second);
-        }
+            return IsClientNotable(_actors.at(step.get<std::string>("actor")), spell) ? 1.0 : 0.0;
         if (metric == "spellbook_cues_in_last_buy")
             return double(_actors.at(step.get<std::string>("actor")).lastBuyCues);
         if (metric == "spellbook_last_buy_cued")
@@ -5374,6 +5654,23 @@ private:
         }
         if (metric == "loot_received")
             return _actors.at(step.get<std::string>("actor")).lootReceived;
+        if (metric == "loot_source_entry")
+            return player->GetLootGUID().GetEntry();
+        if (metric == "corpse_loot_template" || metric == "corpse_loot_min_gold" || metric == "corpse_loot_max_gold")
+        {
+            ObjectGuid const guid = player->GetLootGUID();
+            Creature const* corpse = guid.IsCreature() ? player->GetMap()->GetCreature(guid) : nullptr;
+            if (!corpse || corpse->IsAlive())
+                return -1;
+            CreatureTemplate const* data = corpse->GetCreatureTemplate();
+            if (metric == "corpse_loot_template")
+                return data->lootid;
+            return metric == "corpse_loot_min_gold" ? data->mingold : data->maxgold;
+        }
+        if (metric == "fishing_event_armed")
+            return CoAFishingEvents::IsArmed(player->GetGUID());
+        if (metric == "fishing_event_misses")
+            return CoAFishingEvents::CatchesWithoutEvent(player->GetGUID());
         if (metric == "voidportal_group")
             return double(Ascension::VoidPortal::ActiveGroupForTest());
         if (metric == "spawn_display")
@@ -5593,25 +5890,39 @@ private:
         if (metric == "item_loot_item_rate")
         {
             uint32 const lootId = step.get<uint32>("entry");
-            uint32 const wanted = step.get<uint32>("item");
+            std::unordered_set<uint32> wanted;
+            if (auto items = step.get_child_optional("items"))
+                for (auto const& [key, entry] : *items)
+                    wanted.insert(entry.get_value<uint32>());
+            else
+                wanted.insert(step.get<uint32>("item"));
             Require(LootTemplates_Item.HaveLootFor(lootId), "Unknown item loot template");
             uint32 constexpr rolls = 10000;
             uint32 hits = 0;
+            ObjectGuid container;
+            if (step.get<bool>("in_container", false))
+            {
+                Item* item = player->GetItemByEntry(lootId);
+                Require(item != nullptr, "in_container needs the container item in the player's bags");
+                container = item->GetGUID();
+            }
             for (uint32 roll = 0; roll < rolls; ++roll)
             {
                 Loot loot;
+                loot.containerGUID = container;
                 loot.FillLoot(lootId, LootTemplates_Item, player, true, true);
-                hits += std::any_of(loot.items.begin(), loot.items.end(), [wanted](LootItem const& item)
+                hits += std::any_of(loot.items.begin(), loot.items.end(), [&wanted](LootItem const& item)
                 {
-                    return item.itemid == wanted;
+                    return wanted.count(item.itemid) > 0;
                 });
             }
             return 100.0 * hits / rolls;
         }
-        if (metric == "gameobject_loot_item_rate")
+        if (metric == "gameobject_loot_item_rate" || metric == "gameobject_loot_visible_item_rate")
         {
             uint32 const lootId = step.get<uint32>("entry");
             uint32 const wanted = step.get<uint32>("item");
+            bool const visibleOnly = metric == "gameobject_loot_visible_item_rate";
             Require(LootTemplates_Gameobject.HaveLootFor(lootId), "Unknown gameobject loot template");
             uint32 constexpr rolls = 10000;
             uint32 hits = 0;
@@ -5619,9 +5930,11 @@ private:
             {
                 Loot loot;
                 loot.FillLoot(lootId, LootTemplates_Gameobject, player, true, true);
-                hits += std::any_of(loot.items.begin(), loot.items.end(), [wanted](LootItem const& item)
+                hits += std::any_of(loot.items.begin(), loot.items.end(),
+                    [wanted, visibleOnly, player](LootItem const& item)
                 {
-                    return item.itemid == wanted;
+                    return item.itemid == wanted &&
+                        (!visibleOnly || item.AllowedForPlayer(player, ObjectGuid::Empty));
                 });
             }
             return 100.0 * hits / rolls;
@@ -5662,6 +5975,8 @@ private:
         }
         if (metric == "map_id")
             return player->GetMapId();
+        if (metric == "area_id")
+            return player->GetAreaId();
         if (metric == "instance_id")
             return player->GetInstanceId();
         if (metric == "battleground_queued")
@@ -5888,7 +6203,7 @@ private:
             }
             return offered;
         }
-        if (metric == "loot_count" || metric == "loot_entry" || metric == "loot_gold" ||
+        if (metric == "loot_count" || metric == "loot_entry" || metric == "loot_gold" || metric == "loot_unlooted_count" ||
             metric == "loot_required_level" || metric == "loot_item_level" || metric == "loot_base_entry" ||
             metric == "loot_item_armor" || metric == "loot_gear_item_level")
         {
@@ -5913,6 +6228,8 @@ private:
                 return 0;
             if (metric == "loot_gold")
                 return window->gold;
+            if (metric == "loot_unlooted_count")
+                return window->unlootedCount;
             uint32 count = 0;
             auto const wanted = step.get_optional<uint32>("item");
             for (LootItem const& item : window->items)
@@ -6094,7 +6411,7 @@ private:
         }
         if (metric == "pet_melee_swings" || metric == "pet_melee_crits" || metric == "pet_melee_glancing" ||
             metric == "pet_melee_plain_count" || metric == "pet_melee_plain_damage" || metric == "pet_melee_damage" ||
-            metric == "pet_melee_hits" || metric == "pet_melee_blocked")
+            metric == "pet_melee_hits" || metric == "pet_melee_blocked" || metric == "pet_melee_crit_damage")
         {
             Require(unit->IsPlayer(), "Pet melee query needs a player");
             Actor const& actor = _actors.at(step.get<std::string>("actor"));
@@ -6111,6 +6428,7 @@ private:
                     sum.plain += outcome.plain;
                     sum.blocked += outcome.blocked;
                     sum.plainDamage += outcome.plainDamage;
+                    sum.critDamage += outcome.critDamage;
                     sum.damage += outcome.damage;
                 }
             if (metric == "pet_melee_swings")
@@ -6127,6 +6445,8 @@ private:
                 return sum.crits + sum.glancing + sum.plain;
             if (metric == "pet_melee_blocked")
                 return sum.blocked;
+            if (metric == "pet_melee_crit_damage")
+                return double(sum.critDamage);
             return double(sum.plainDamage);
         }
         if (metric == "melee_attack_count" || metric == "melee_damage_count" ||
@@ -6484,6 +6804,9 @@ private:
                 sScriptMgr->ModifyMeleeDamage(attacker, dealer, damage);
                 return damage;
             }
+            if (metric == "script_damage_dealt")
+                return sScriptMgr->DealDamage(player, attacker, 1000,
+                    step.get<bool>("periodic", false) ? DOT : DIRECT_DAMAGE, nullptr);
             if (metric == "script_melee_damage_taken")
             {
                 uint32 damage = 1000;
@@ -7230,6 +7553,13 @@ private:
         }
         if (metric == "notifications")
             return double(_actors.at(step.get<std::string>("actor")).notifications);
+        if (metric == "area_message_contains")
+        {
+            std::string const needle = step.get<std::string>("text");
+            auto const& lines = _actors.at(step.get<std::string>("actor")).areaMessageTexts;
+            return std::any_of(lines.begin(), lines.end(), [&needle](std::string const& line)
+                { return line.find(needle) != std::string::npos; }) ? 1.0 : 0.0;
+        }
         if (metric == "notification_contains")
         {
             std::string const needle = step.get<std::string>("text");
@@ -7420,6 +7750,11 @@ private:
         }
         if (metric == "cooldown_ms")
             return player->GetSpellCooldownDelay(spell);
+        if (metric == "vehicle_spell_cooldown_ms")
+        {
+            Creature const* base = player->GetVehicleCreatureBase();
+            return base ? base->GetSpellCooldown(spell) : 0;
+        }
         if (metric == "spell_charges")
             return player->GetSpellCharges(sSpellMgr->GetSpellInfo(spell)).Available;
         if (metric == "global_cooldown_ms")
@@ -7430,6 +7765,15 @@ private:
             Require(slot < EQUIPMENT_SLOT_END, "Equipment observation needs a slot from 0 through 18");
             Item const* item = player->GetItemByPos(INVENTORY_SLOT_BAG_0, uint8(slot));
             return item ? item->GetEntry() : 0;
+        }
+        if (metric == "equip_result")
+        {
+            uint32 slot = step.get<uint32>("slot");
+            Require(slot < EQUIPMENT_SLOT_END, "Equipment observation needs a slot from 0 through 18");
+            Item* item = player->GetItemByEntry(step.get<uint32>("item"));
+            Require(item != nullptr, "Equip result observation requires a carried item");
+            uint16 destination = 0;
+            return double(player->CanEquipItem(uint8(slot), destination, item, true));
         }
         if (metric == "vanity_owned")
             return AscensionVanityOwnership::OwnsItem(player, step.get<uint32>("item")) ? 1.0 : 0.0;
@@ -7614,7 +7958,7 @@ private:
                 Require(false, "The cache has no reward pool to check against");
             return double(retired);
         }
-        if (metric == "pool_row_count" || metric == "pool_item_present")
+        if (metric == "pool_row_count" || metric == "pool_item_present" || metric == "pool_wieldable_item_count")
         {
             uint32 cache = step.get<uint32>("cache");
             std::string table = step.get<std::string>("table", "prestigious");
@@ -7630,20 +7974,29 @@ private:
                     " UNION SELECT `r`.`Item` FROM `reference_loot_template` `r` JOIN `item_loot_template` `i`"
                     " ON `r`.`Entry` = `i`.`Reference` WHERE `r`.`Reference` = 0 AND `i`.`Entry` = " + entry :
                 "SELECT `RewardItemId` FROM `ascension_" + table + "_cache_reward` WHERE `CacheItemId` = " + entry;
+            auto inventoryType = step.get_optional<uint32>("inventory_type");
             uint32 rows = 0;
+            uint32 wieldable = 0;
             bool present = false;
             if (QueryResult result = WorldDatabase.Query(query.c_str()))
                 do
                 {
                     ++rows;
-                    if (wanted && result->Fetch()[0].Get<uint32>() == wanted)
+                    uint32 const itemId = result->Fetch()[0].Get<uint32>();
+                    if (wanted && itemId == wanted)
                         present = true;
+                    ItemTemplate const* proto = sObjectMgr->GetItemTemplate(itemId);
+                    if (proto && (!inventoryType || proto->InventoryType == *inventoryType) &&
+                        AscensionCacheRewards::CanWield(player, proto))
+                        ++wieldable;
                 } while (result->NextRow());
             else
                 Require(false, "The cache has no reward pool to check against");
             Require(rows > 0, "The cache has an empty reward pool");
             if (metric == "pool_row_count")
                 return double(rows);
+            if (metric == "pool_wieldable_item_count")
+                return double(wieldable);
             Require(wanted != 0, "pool_item_present needs an item to look for");
             return present ? 1.0 : 0.0;
         }
@@ -7651,6 +8004,13 @@ private:
             return double(player->GetFreeInventorySpace());
         if (metric == "has_achievement")
             return player->HasAchieved(step.get<uint32>("achievement")) ? 1.0 : 0.0;
+        if (metric == "achievement_criteria_progress")
+        {
+            AchievementCriteriaEntry const* criteria = sAchievementCriteriaStore.LookupEntry(step.get<uint32>("criteria"));
+            Require(criteria != nullptr, "achievement_criteria_progress needs a criteria from Achievement_Criteria.dbc");
+            CriteriaProgress const* progress = player->GetAchievementMgr()->GetCriteriaProgress(criteria);
+            return progress ? double(progress->counter) : 0.0;
+        }
         if (metric == "has_title")
         {
             CharTitlesEntry const* title = sCharTitlesStore.LookupEntry(step.get<uint32>("title"));
@@ -7840,13 +8200,17 @@ private:
                 std::string table = step.get<std::string>("table", "prestigious");
                 Require(table == "callboard" || table == "prestigious" || table == "loot",
                     "Unknown cache reward table");
-                std::string key = table + ":" + std::to_string(cache);
+                uint32 const reference = step.get<uint32>("reference", 0);
+                std::string key = table + ":" + std::to_string(cache) + ":" + std::to_string(reference);
                 auto found = pools.find(key);
                 if (found == pools.end())
                 {
                     std::unordered_set<uint32> ids;
                     std::string const entry = std::to_string(cache);
-                    std::string query = table == "loot"
+                    std::string query = reference
+                        ? "SELECT `Item` FROM `reference_loot_template` WHERE `Reference` = 0 AND `Entry` = " +
+                            std::to_string(reference)
+                        : table == "loot"
                         ? "SELECT `Item` FROM `item_loot_template` WHERE `Reference` = 0 AND `Entry` = " + entry +
                             " UNION SELECT `r`.`Item` FROM `reference_loot_template` `r` JOIN `item_loot_template` `i`"
                             " ON `r`.`Entry` = `i`.`Reference` WHERE `r`.`Reference` = 0 AND `i`.`Entry` = " + entry
@@ -7870,6 +8234,7 @@ private:
             auto quality = step.get_optional<uint32>("quality");
             auto belowArmorClass = step.get_optional<uint32>("below_armor_class");
             bool const unwearable = step.get<bool>("unwearable", false);
+            bool const tankStats = step.get<bool>("tank_stats", false);
             auto strongestAttributes = [](ItemTemplate const* proto)
             {
                 std::array<int32, ITEM_MOD_SPIRIT + 1> attributes{};
@@ -7888,10 +8253,32 @@ private:
             };
             uint32 count = 0;
             auto countItem = [player, pool, &count, &excluded, minRequiredLevel, maxRequiredLevel, &dominantStat,
-                &offStat, &quality, &belowArmorClass, unwearable, &strongestAttributes](Item* item)
+                &offStat, &quality, &belowArmorClass, unwearable, tankStats, &strongestAttributes](Item* item)
             {
                 if (excluded && item->GetEntry() == *excluded)
                     return;
+                if (tankStats)
+                {
+                    ItemTemplate const* proto = item->GetTemplate();
+                    bool tank = false;
+                    for (uint32 index = 0; index < proto->StatsCount && index < MAX_ITEM_PROTO_STATS; ++index)
+                    {
+                        switch (proto->ItemStat[index].ItemStatType)
+                        {
+                            case ITEM_MOD_DEFENSE_SKILL_RATING:
+                            case ITEM_MOD_DODGE_RATING:
+                            case ITEM_MOD_PARRY_RATING:
+                            case ITEM_MOD_BLOCK_RATING:
+                            case ITEM_MOD_BLOCK_VALUE:
+                                tank = tank || proto->ItemStat[index].ItemStatValue > 0;
+                                break;
+                            default:
+                                break;
+                        }
+                    }
+                    if (!tank)
+                        return;
+                }
                 if (unwearable && (!item->GetSkill() || player->GetSkillValue(item->GetSkill())))
                     return;
                 uint32 const requiredLevel = item->GetTemplate()->RequiredLevel;
@@ -8644,6 +9031,9 @@ private:
                 Require(_relogSave->m_future.get(), "Relog save transaction failed");
                 _relogSave.reset();
                 actor.session->LogoutPlayer(false);
+                actor.clientNotable.clear();
+                actor.clientQuiet.clear();
+                actor.clientNoPlace.clear();
                 if (auto race = step.get_optional<uint32>("race"))
                 {
                     CharacterCacheEntry const* cached = sCharacterCache->GetCharacterCacheByGuid(actor.guid);
@@ -8836,6 +9226,29 @@ private:
         return false;
     }
 
+    static void AddFixtureItem(std::string const& action, Player* player, Tree const& step)
+    {
+        uint32 const entry = step.get<uint32>("item");
+        uint32 const count = step.get<uint32>("count", 1);
+        if (action == "add_item")
+        {
+            Require(player->AddItem(entry, count), "Item grant failed");
+            return;
+        }
+        ItemTemplate const* itemTemplate = sObjectMgr->GetItemTemplate(entry);
+        Require(itemTemplate != nullptr, Acore::StringFormat("Unknown bank item {}", entry));
+        Require(count > 0 && count <= itemTemplate->GetMaxStackSize(), "Bank item count must fit in one stack");
+        Item* item = Item::CreateItem(entry, count, player);
+        Require(item != nullptr, "Bank item creation failed");
+        ItemPosCountVec dest;
+        if (player->CanBankItem(NULL_BAG, NULL_SLOT, dest, item, false) != EQUIP_ERR_OK)
+        {
+            delete item;
+            Require(false, "The bank has no room for the item");
+        }
+        player->BankItem(dest, item, true);
+    }
+
     void RunPersonalBankStep(std::string const& action, Player* player, Tree const& step, Tree& record)
     {
         if (action == "personal_bank_store_money")
@@ -8906,6 +9319,33 @@ private:
             sScriptMgr->CanPacketReceive(player->GetSession(), packet);
         }
         record.put("result", "submitted; verify the answer with assertions");
+    }
+
+    void RunSummonGameObjectStep(std::string const& action, Player* player, Tree const& step, Tree& record)
+    {
+        if (action == "summon_gameobject")
+        {
+            uint32 const entry = step.get<uint32>("entry");
+            Require(OwnedGameObjects(player, entry).empty(), "The player already owns this gameobject");
+            float const distance = step.get<float>("distance", 2.0f);
+            float const angle = player->GetOrientation();
+            GameObject* object = player->SummonGameObject(entry, player->GetPositionX() + distance * std::cos(angle),
+                player->GetPositionY() + distance * std::sin(angle), player->GetPositionZ(), angle, 0.0f, 0.0f, 0.0f,
+                0.0f, step.get<uint32>("duration_s", 300));
+            Require(object != nullptr, "Gameobject summon failed");
+            return;
+        }
+        uint32 constexpr FishingBobber = 35591;
+        Require(OwnedGameObjects(player, FishingBobber).empty(), "The player already owns a fishing bobber");
+        float const distance = step.get<float>("distance", 3.0f);
+        float const angle = player->GetOrientation();
+        GameObject* bobber = player->SummonGameObject(FishingBobber,
+            player->GetPositionX() + distance * std::cos(angle), player->GetPositionY() + distance * std::sin(angle),
+            player->GetPositionZ(), angle, 0.0f, 0.0f, 0.0f, 0.0f, 30);
+        Require(bobber != nullptr && bobber->GetGoType() == GAMEOBJECT_TYPE_FISHINGNODE,
+            "Fishing bobber summon failed");
+        bobber->SetLootState(GO_READY);
+        record.put("result", "bobber ready; use_gameobject 35591 runs the catch");
     }
 
     void RunPlacementAudit(Tree const& step, Tree& record)
@@ -9131,6 +9571,14 @@ private:
             Require(handled, "Console command failed: " + output);
             return;
         }
+        if (action == "arena_season")
+        {
+            if (!_arenaSeason)
+                _arenaSeason.emplace();
+
+            _arenaSeason->Set(step.get<bool>("active"));
+            return;
+        }
         if (action == "game_event")
         {
             _gameEvents.Set(step.get<uint16>("event"), step.get<bool>("active"));
@@ -9262,6 +9710,12 @@ private:
         if (action == "learn" || action == "unlearn" || action == "cast" || action == "cast_no_target" ||
             action == "cast_charm")
             Require(sSpellMgr->GetSpellInfo(spell) != nullptr, "Unknown spell: " + std::to_string(spell));
+        if (action == "cast" && step.get<bool>("triggered", false))
+        {
+            Unit* target = step.get_optional<std::string>("target") ? GetUnit(step.get<std::string>("target")) : player;
+            record.put("cast_result", uint32(player->CastSpell(target, spell, TRIGGERED_FULL_MASK)));
+            return;
+        }
         if (action == "set_moving")
         {
             std::string const direction = step.get<std::string>("flag", "forward");
@@ -9356,7 +9810,10 @@ private:
             WorldPacket packet(CMSG_TOGGLE_PVP, 1);
             packet << enabled;
             player->GetSession()->HandleTogglePvP(packet);
-            Require(!enabled || player->IsPvP(), "Native PvP enable request did not flag the player");
+            bool const expectFlag = step.get<bool>("expect_flag", enabled);
+            Require(!enabled || player->IsPvP() == expectFlag,
+                expectFlag ? "Native PvP enable request did not flag the player" :
+                    "Native PvP enable request flagged the player");
             record.put("pvp_active", player->IsPvP());
         }
         else if (action == "group")
@@ -9694,9 +10151,10 @@ private:
                 return !object->IsInWorld() || !player->InSamePhase(object) ||
                     (!owner.IsEmpty() && object->GetOwnerGUID() != owner);
             });
-            Require(objects.size() == 1, "Nearby gameobject use needs exactly one object");
+            GameObject* chosen = ChosenGameObject(player, objects, step.get<bool>("nearest", false),
+                "Nearby gameobject use needs exactly one object");
             WorldPacket packet(CMSG_GAMEOBJ_USE, 8);
-            packet << objects.front()->GetGUID();
+            packet << chosen->GetGUID();
             if (sScriptMgr->CanPacketReceive(player->GetSession(), packet))
                 player->GetSession()->HandleGameObjectUseOpcode(packet);
         }
@@ -9852,6 +10310,8 @@ private:
             creature->loot.clear();
             creature->loot.lootOwnerGUID = player->GetGUID();
             creature->loot.AddItem(LootStoreItem(entry, 0, 100.0f, false, LOOT_MODE_DEFAULT, 0, 1, 1));
+            creature->loot.gold = step.get<uint32>("money", 0);
+            creature->SetDynamicFlag(UNIT_DYNFLAG_LOOTABLE);
             group->GroupLoot(&creature->loot, creature);
         }
         else if (action == "send_mail")
@@ -9887,19 +10347,60 @@ private:
         {
             Item* container = player->GetItemByGuid(player->GetLootGUID());
             Require(container && !container->loot.items.empty(), "No open item loot");
-            LootItem const& loot = container->loot.items.front();
-            Require(!loot.is_looted && loot.count, "First loot slot is unavailable");
-            uint32 entry = loot.itemid;
-            uint32 expected = loot.count;
-            uint32 before = player->GetItemCount(entry);
-            WorldPacket request(CMSG_AUTOSTORE_LOOT_ITEM, 1);
-            request << uint8(0);
-            player->GetSession()->HandleAutostoreLootItemOpcode(request);
-            uint32 after = player->GetItemCount(entry);
-            Require(after == before + expected, "Loot did not reach the player's inventory");
-            _actors.at(id).lootReceived = after - before;
-            record.put("item", entry);
-            record.put("received", after - before);
+            if (step.get<bool>("all", false))
+            {
+                uint32 collected = 0;
+                uint32 received = 0;
+                for (uint8 slot = 0; slot < container->loot.items.size(); ++slot)
+                {
+                    LootItem const& loot = container->loot.items[slot];
+                    bool looted = loot.is_looted;
+                    for (QuestItemMap const* map : { &container->loot.GetPlayerFFAItems(),
+                        &container->loot.GetPlayerNonQuestNonFFAConditionalItems() })
+                        if (auto own = map->find(player->GetGUID()); own != map->end())
+                            for (QuestItem const& item : *own->second)
+                                if (item.index == slot)
+                                    looted = item.is_looted;
+                    if (looted || !loot.count || !loot.AllowedForPlayer(player, container->GetGUID()))
+                        continue;
+                    uint32 const entry = loot.itemid;
+                    uint32 const expected = loot.count;
+                    ItemPosCountVec dest;
+                    if (player->CanStoreNewItem(NULL_BAG, NULL_SLOT, dest, entry, expected) ==
+                        EQUIP_ERR_CANT_CARRY_MORE_OF_THIS)
+                        continue;
+                    uint32 const before = player->GetItemCount(entry);
+                    WorldPacket request(CMSG_AUTOSTORE_LOOT_ITEM, 1);
+                    request << slot;
+                    player->GetSession()->HandleAutostoreLootItemOpcode(request);
+                    Require(player->GetItemCount(entry) == before + expected, "Loot did not reach the player's inventory");
+                    received += expected;
+                    ++collected;
+                    container = player->GetItemByGuid(player->GetLootGUID());
+                    if (!container)
+                        break;
+                }
+                Require(collected > 0, "No loot slot was available");
+                _actors.at(id).lootReceived = received;
+                record.put("collected", collected);
+                record.put("received", received);
+            }
+            else
+            {
+                LootItem const& loot = container->loot.items.front();
+                Require(!loot.is_looted && loot.count, "First loot slot is unavailable");
+                uint32 entry = loot.itemid;
+                uint32 expected = loot.count;
+                uint32 before = player->GetItemCount(entry);
+                WorldPacket request(CMSG_AUTOSTORE_LOOT_ITEM, 1);
+                request << uint8(0);
+                player->GetSession()->HandleAutostoreLootItemOpcode(request);
+                uint32 after = player->GetItemCount(entry);
+                Require(after == before + expected, "Loot did not reach the player's inventory");
+                _actors.at(id).lootReceived = after - before;
+                record.put("item", entry);
+                record.put("received", after - before);
+            }
         }
         else if (action == "area_trigger")
         {
@@ -10353,6 +10854,7 @@ private:
                 record.put("destination_x", unit->GetPositionX());
                 record.put("destination_y", unit->GetPositionY());
             }
+            auto const trajectory = step.get_child_optional("trajectory");
             record.put("spell_active", caster->IsPlayer() ? caster->ToPlayer()->HasActiveSpell(spell) :
                 caster->HasSpell(spell));
             record.put("line_of_sight", caster->IsWithinLOSInMap(target));
@@ -10368,7 +10870,7 @@ private:
             {
                 if (action == "cast_charm")
                     packet << caster->GetGUID();
-                packet << uint8(++_castCount) << spell << uint8(0);
+                packet << uint8(++_castCount) << spell << uint8(trajectory ? 0x02 : 0);
             }
             else
             {
@@ -10378,6 +10880,8 @@ private:
                 packet << item->GetGUID() << uint32(0) << uint8(0);
             }
             targets.Write(packet);
+            if (trajectory && action != "use_item")
+                packet << trajectory->get<float>("elevation") << trajectory->get<float>("speed") << uint8(0);
             if (action == "cast" || action == "cast_no_target")
             {
                 Actor& actor = _actors.at(step.get<std::string>("actor"));
@@ -10403,23 +10907,16 @@ private:
             if (auto id = step.get_optional<std::string>("owner"))
                 owner = GetPlayer(*id);
             std::list<GameObject*> objects = OwnedGameObjects(owner, step.get<uint32>("entry"));
-            Require(objects.size() == 1, "Gameobject use needs exactly one owned object");
+            GameObject* chosen = ChosenGameObject(player, objects, step.get<bool>("nearest", false),
+                "Gameobject use needs exactly one owned object");
             WorldPacket packet(CMSG_GAMEOBJ_USE, 8);
-            packet << objects.front()->GetGUID();
+            packet << chosen->GetGUID();
+            ScopedFishingPoolCapture capture(_fishingPools);
             player->GetSession()->HandleGameObjectUseOpcode(packet);
             record.put("result", "submitted; verify effects with assertions");
         }
-        else if (action == "summon_gameobject")
-        {
-            uint32 const entry = step.get<uint32>("entry");
-            Require(OwnedGameObjects(player, entry).empty(), "The player already owns this gameobject");
-            float const distance = step.get<float>("distance", 2.0f);
-            float const angle = player->GetOrientation();
-            GameObject* object = player->SummonGameObject(entry, player->GetPositionX() + distance * std::cos(angle),
-                player->GetPositionY() + distance * std::sin(angle), player->GetPositionZ(), angle, 0.0f, 0.0f, 0.0f,
-                0.0f, step.get<uint32>("duration_s", 300));
-            Require(object != nullptr, "Gameobject summon failed");
-        }
+        else if (action == "summon_gameobject" || action == "hook_fish")
+            RunSummonGameObjectStep(action, player, step, record);
         else if (action == "loot_gameobject")
         {
             std::list<GameObject*> objects = OwnedGameObjects(player, step.get<uint32>("entry"));
@@ -10428,8 +10925,8 @@ private:
             player->SendLoot(objects.front()->GetGUID(), LOOT_SKINNING);
             Require(player->GetLootGUID() == objects.front()->GetGUID(), "The chest did not open its loot");
         }
-        else if (action == "add_item")
-            Require(player->AddItem(step.get<uint32>("item"), step.get<uint32>("count", 1)), "Item grant failed");
+        else if (action == "add_item" || action == "add_bank_item")
+            AddFixtureItem(action, player, step);
         else if (action == "set_item_random_property")
         {
             Item* item = player->GetItemByEntry(step.get<uint32>("item"));
@@ -10701,7 +11198,10 @@ private:
             float z = step.get<float>("z");
             float o = step.get<float>("o", 0.0f);
             Require(sMapStore.LookupEntry(map) != nullptr, "Unknown map to teleport to");
-            player->TeleportTo(map, x, y, z, o, step.get<bool>("ignore_access", false) ? TELE_TO_GM_MODE : 0);
+            uint32 options = step.get<bool>("ignore_access", false) ? TELE_TO_GM_MODE : 0;
+            if (step.get<bool>("keep_combat", false))
+                options |= TELE_TO_NOT_LEAVE_COMBAT;
+            player->TeleportTo(map, x, y, z, o, options);
             record.put("result", "teleport sent");
         }
         else if (action == "teleport_to_spawn")
@@ -10893,6 +11393,7 @@ private:
         _relogSave.reset();
     }
 
+    std::vector<FishingPoolSpawn> _fishingPools;
     bool _relogging = false;
     std::optional<TransactionCallback> _relogSave;
     bool _targetsCreated = false;
@@ -10947,8 +11448,10 @@ private:
     std::optional<BattlegroundKillXpConfig> _battlegroundKillXp;
     std::optional<HighRiskMaterialsGuaranteedConfig> _highRiskMaterialsGuaranteed;
     std::optional<ToggleXpDisabledConfig> _toggleXpDisabled;
+    std::optional<FishingEventsConfig> _fishingEvents;
     std::optional<BattlegroundRankCatchUpConfig> _battlegroundRankCatchUp;
     std::optional<BattlegroundClassTuningLiftConfig> _battlegroundClassTuningLift;
+    std::optional<ClassTuningOverridesConfig> _classTuningOverrides;
     std::optional<BattlegroundStatTermParityConfig> _battlegroundStatTermParity;
     std::optional<QuestLogSizeConfig> _questLogSize;
     std::optional<MaxPlayerLevelConfig> _maxPlayerLevel;
@@ -10956,6 +11459,7 @@ private:
     std::optional<EconomyLogConfig> _economyLog;
     std::optional<EconomyLogKeepDays> _economyLogKeepDays;
     GameEventStates _gameEvents;
+    std::optional<ArenaSeasonOverride> _arenaSeason;
     ConsoleRestores _consoleRestores;
     std::optional<PlacementAuditTotals> _placementAudit;
 };
@@ -11794,6 +12298,12 @@ public:
                 ObjectGuid::Empty, 0, 0, uint32(newState) });
     }
 };
+}
+
+void CoAFishingEvents::TrackPoolForGameplayTest(GameObject const& pool)
+{
+    if (CapturedFishingPools)
+        CapturedFishingPools->emplace_back(pool.GetMapId(), pool.GetInstanceId(), pool.GetGUID());
 }
 
 void AddCoAGameplayTestScripts()

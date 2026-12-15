@@ -269,7 +269,7 @@ public:
     bool addConditionItem(Condition* cond);
     [[nodiscard]] bool isReference(uint32 id) const;
     // Every item entry this template can drop, references followed (the pool of a boss's guaranteed drop)
-    void CollectItems(std::vector<LootStoreItem const*>& out, uint8 depth = 0) const;
+    void CollectItems(std::vector<LootStoreItem const*>& out, uint8 depth = 0, uint16 lootMode = 0) const;
 
 private:
     LootStoreItemList Entries;                          // not grouped only
@@ -382,6 +382,7 @@ struct Loot
     void NotifyMoneyRemoved();
     void AddLooter(ObjectGuid GUID) { PlayersLooting.insert(GUID); }
     void RemoveLooter(ObjectGuid GUID) { PlayersLooting.erase(GUID); }
+    [[nodiscard]] bool HasLooters() const { return !PlayersLooting.empty(); }
 
     void generateMoneyLoot(uint32 minAmount, uint32 maxAmount);
     bool FillLoot(uint32 lootId, LootStore const& store, Player* lootOwner, bool personal, bool noEmptyError = false, uint16 lootMode = LOOT_MODE_DEFAULT, WorldObject* lootSource = nullptr);

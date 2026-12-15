@@ -161,9 +161,9 @@ MythicPlus.Spoils.MythicDungeonFinderOnly = 1
 #
 #    MythicPlus.ExcludedDungeons
 #        Description: LFG dungeons new keys never point at (space or comma separated).
-#        Default:     "2045 2046" (Blackrock Caverns, not restored yet)
+#        Default:     "2045 2046 263 264" (Blackrock Caverns, The Black Morass, Escape from Durnholde)
 
-MythicPlus.ExcludedDungeons = "2045 2046"
+MythicPlus.ExcludedDungeons = "2045 2046 263 264"
 
 #
 #    MythicPlus.Forces.ClearShare

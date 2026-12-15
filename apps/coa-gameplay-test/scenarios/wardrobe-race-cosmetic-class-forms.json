@@ -242,7 +242,7 @@
           "actor_guid": "mage"
         }
       ],
-      "consumed": false
+      "early": false
     },
     {
       "action": "assert",

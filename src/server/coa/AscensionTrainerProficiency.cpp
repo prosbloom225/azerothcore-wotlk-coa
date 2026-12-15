@@ -9,7 +9,7 @@
 
 namespace
 {
-constexpr std::array<uint32, 2> WithheldProfessionSkills = { SKILL_JEWELCRAFTING, SKILL_INSCRIPTION };
+constexpr std::array<uint32, 1> WithheldProfessionSkills = { SKILL_INSCRIPTION };
 
 bool TeachesSkill(uint32 spellId, uint32 skillId, bool followLearnedSpells)
 {

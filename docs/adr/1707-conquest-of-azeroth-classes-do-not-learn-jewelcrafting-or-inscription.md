@@ -1,6 +1,6 @@
 # ADR 1707 — Conquest of Azeroth classes do not learn Jewelcrafting or Inscription
 
-- **Status:** accepted
+- **Status:** accepted; amended 2026-12-15 for the custom realm (Jewelcrafting restored)
 - **Date:** 2026-12-13
 - **Decided by:** owner card G8 = B (2026-12-13): disable Jewelcrafting and Inscription only for the Conquest of
   Azeroth game mode; other modes (Wildcard, Bronzebeard, ...) may want them; owner card G11 = B (2026-12-13): freeze
@@ -50,4 +50,13 @@
   for a Conquest of Azeroth character, as it already was for one without the skill.
 - The client profession book still shows both professions while the session expansion allows them; hiding them is a
   client change.
-- Regression: gameplay scenario `coa-class-withholds-jewelcrafting-inscription-4587`.
+- Regression: gameplay scenario `coa-class-withholds-inscription-4587`.
+
+## Amendment (2026-12-15, custom realm)
+
+- The realm owner restored Jewelcrafting for every class. `WithheldProfessionSkills` holds only Inscription (773), so
+  a class 12-32 character learns, advances and uses designs for Jewelcrafting like any other character.
+- Inscription stays withheld and frozen as decided above. The Tradesman's Scroll lists 16 of 17 professions for such a
+  character on a Wrath session.
+- The regression scenario was renamed from `coa-class-withholds-jewelcrafting-inscription-4587`; it now proves the
+  Guardian buys Apprentice Jewelcrafter, sees Jewelcrafting on the scroll and learns Amulet of the Moon from its design.

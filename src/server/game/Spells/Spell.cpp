@@ -18,10 +18,13 @@
 #include "Spell.h"
 #include "ArenaSpectator.h"
 #include "AscensionBattlegroundCombat.h"
+#include "AscensionDisplayPatch.h"
+#include "AscensionGlobalCooldown.h"
 #include "AscensionPooledVitality.h"
 #include "BattlefieldMgr.h"
 #include "Battleground.h"
 #include "BossControlTargeting.h"
+#include "ClassDeviceTargeting.h"
 #include "CharmInfo.h"
 #include "CellImpl.h"
 #include "Common.h"
@@ -1319,6 +1322,9 @@ void Spell::SelectImplicitConeTargets(SpellEffIndex effIndex, SpellImplicitTarge
         Acore::WorldObjectListSearcher<Acore::WorldObjectSpellConeTargetCheck> searcher(m_caster, targets, check, containerTypeMask);
         SearchTargets<Acore::WorldObjectListSearcher<Acore::WorldObjectSpellConeTargetCheck> >(searcher, containerTypeMask, m_caster, m_caster, radius);
 
+        if (m_spellValue->MaxAffectedTargets)
+            ClassDevice::RemoveIgnored(m_caster, targets);
+
         CallScriptObjectAreaTargetSelectHandlers(targets, effIndex, targetType);
 
         if (!targets.empty())
@@ -1430,6 +1436,9 @@ void Spell::SelectImplicitAreaTargets(SpellEffIndex effIndex, SpellImplicitTarge
     }
 
     SearchAreaTargets(targets, radius, center, referer, targetType.GetObjectType(), targetType.GetCheckType(), m_spellInfo->Effects[effIndex].ImplicitTargetConditions, Acore::WorldObjectSpellAreaTargetSearchReason::Area, targetType.GetReferenceType());
+
+    if (m_spellValue->MaxAffectedTargets)
+        ClassDevice::RemoveIgnored(m_caster, targets);
 
     CallScriptObjectAreaTargetSelectHandlers(targets, effIndex, targetType);
 
@@ -2282,6 +2291,7 @@ void Spell::SearchChainTargets(std::list<WorldObject*>& targets, uint32 chainTar
     std::list<WorldObject*> tempTargets;
     SearchAreaTargets(tempTargets, searchRadius, chainSource, m_caster, objectType, selectType, condList, Acore::WorldObjectSpellAreaTargetSearchReason::Chain);
     tempTargets.remove(target);
+    ClassDevice::RemoveIgnored(m_caster, tempTargets);
 
     // remove targets which are always invalid for chain spells
     // for some spells allow only chain targets in front of caster (swipe for example)
@@ -2923,6 +2933,7 @@ void Spell::DoAllEffectOnTarget(TargetInfo* target)
         // Fill base damage struct (unitTarget - is real spell target)
         SpellNonMeleeDamage damageInfo(caster, unitTarget, m_spellInfo, m_spellSchoolMask);
         damageInfo.reflected = reflectionSource != nullptr;
+        damageInfo.reflectionSource = reflectionSource;
 
         // Check damage immunity
         if (unitTarget->IsImmunedToDamage(caster, m_spellInfo))
@@ -2961,29 +2972,6 @@ void Spell::DoAllEffectOnTarget(TargetInfo* target)
 
             Unit::DealDamageMods(damageInfo.target, damageInfo.damage, &damageInfo.absorb);
 
-            // xinef: health leech handling
-            if (m_spellInfo->HasEffect(SPELL_EFFECT_HEALTH_LEECH))
-            {
-                uint8 effIndex = EFFECT_0;
-                for (; effIndex < MAX_SPELL_EFFECTS; ++effIndex)
-                    if (m_spellInfo->Effects[effIndex].Effect == SPELL_EFFECT_HEALTH_LEECH)
-                        break;
-
-                float healMultiplier = m_spellInfo->Effects[effIndex].CalcValueMultiplier(m_originalCaster, this);
-
-                // get max possible damage, don't count overkill for heal
-                uint32 healthGain = uint32(-unitTarget->GetHealthGain(-int32(damageInfo.damage)) * healMultiplier);
-
-                if (m_caster->IsAlive())
-                {
-                    healthGain = m_caster->SpellHealingBonusDone(m_caster, m_spellInfo, healthGain, HEAL, effIndex);
-                    healthGain = m_caster->SpellHealingBonusTaken(m_caster, m_spellInfo, healthGain, HEAL);
-
-                    HealInfo healInfo(m_caster, m_caster, healthGain, m_spellInfo, m_spellInfo->GetSchoolMask());
-                    m_caster->HealBySpell(healInfo);
-                }
-            }
-
             // Send log damage message to client
             caster->SendSpellNonMeleeDamageLog(&damageInfo);
             // Xinef: send info to target about reflect
@@ -2996,10 +2984,36 @@ void Spell::DoAllEffectOnTarget(TargetInfo* target)
             // damage result for other scripts, and do not infer damage from
             // later health deltas that can include triggered heals or damage.
             uint32 const healthBeforeDamage = unitTarget->GetHealth();
+            uint32 const preDamageLeechCap = uint32(-unitTarget->GetHealthGain(-int32(damageInfo.damage)));
             std::optional<uint32> damageForHealthLeech;
             caster->DealSpellDamage(&damageInfo, true, this, &scriptDamageResult, &damageForHealthLeech);
             m_scriptHealthLeechDamage = damageForHealthLeech.value_or(
                 std::min(scriptDamageResult, healthBeforeDamage));
+
+            // xinef: health leech handling
+            if (m_spellInfo->HasEffect(SPELL_EFFECT_HEALTH_LEECH))
+            {
+                uint8 effIndex = EFFECT_0;
+                for (; effIndex < MAX_SPELL_EFFECTS; ++effIndex)
+                    if (m_spellInfo->Effects[effIndex].Effect == SPELL_EFFECT_HEALTH_LEECH)
+                        break;
+
+                float healMultiplier = m_spellInfo->Effects[effIndex].CalcValueMultiplier(m_originalCaster, this);
+
+                Creature const* targetCreature = unitTarget->ToCreature();
+                bool const trainingDummy = targetCreature && targetCreature->GetScriptName() == "npc_training_dummy";
+                uint32 const leechDamage = trainingDummy ? preDamageLeechCap : m_scriptHealthLeechDamage;
+                uint32 healthGain = uint32(leechDamage * healMultiplier);
+
+                if (m_caster->IsAlive())
+                {
+                    healthGain = m_caster->SpellHealingBonusDone(m_caster, m_spellInfo, healthGain, HEAL, effIndex);
+                    healthGain = m_caster->SpellHealingBonusTaken(m_caster, m_spellInfo, healthGain, HEAL);
+
+                    HealInfo healInfo(m_caster, m_caster, healthGain, m_spellInfo, m_spellInfo->GetSchoolMask());
+                    m_caster->HealBySpell(healInfo);
+                }
+            }
 
             // do procs after damage, eg healing effects
             // no need to check if target is alive, done in procdamageandspell
@@ -3969,17 +3983,6 @@ void Spell::_cast(bool skipCheck)
         // now that we've done the basic check, now run the scripts
         // should be done before the spell is actually executed
         sScriptMgr->OnPlayerSpellCast(playerCaster, this, skipCheck);
-
-        // As of 3.0.2 pets begin attacking their owner's target immediately
-        // Let any pets know we've attacked something. Check DmgClass for harmful spells only
-        // This prevents spells such as Hunter's Mark from triggering pet attack
-        // xinef: take into account SPELL_ATTR3_SUPPRESS_TARGET_PROCS
-        if ((m_targets.GetTargetMask() & TARGET_FLAG_UNIT) && GetSpellInfo()->DmgClass != SPELL_DAMAGE_CLASS_NONE && !GetSpellInfo()->HasAttribute(SPELL_ATTR3_SUPPRESS_TARGET_PROCS))
-            if (!playerCaster->m_Controlled.empty())
-                for (Unit::ControlSet::iterator itr = playerCaster->m_Controlled.begin(); itr != playerCaster->m_Controlled.end(); ++itr)
-                    if (Unit* pet = *itr)
-                        if (pet->IsAlive() && pet->IsCreature())
-                            pet->ToCreature()->AI()->OwnerAttacked(m_targets.GetUnitTarget());
     }
 
     SetExecutedCurrently(true);
@@ -4045,6 +4048,27 @@ void Spell::_cast(bool skipCheck)
         finish(false);
         SetExecutedCurrently(false);
         return;
+    }
+
+    if (Player* playerCaster = m_caster->ToPlayer())
+    {
+        // As of 3.0.2 pets begin attacking their owner's target immediately
+        // Let any pets know we've attacked something. Check DmgClass for harmful spells only
+        // This prevents spells such as Hunter's Mark from triggering pet attack
+        // xinef: take into account SPELL_ATTR3_SUPPRESS_TARGET_PROCS
+        if (Unit* unitTarget = m_targets.GetUnitTarget())
+            if ((m_targets.GetTargetMask() & TARGET_FLAG_UNIT) &&
+                GetSpellInfo()->DmgClass != SPELL_DAMAGE_CLASS_NONE &&
+                !GetSpellInfo()->HasAttribute(SPELL_ATTR3_SUPPRESS_TARGET_PROCS) &&
+                !playerCaster->m_Controlled.empty())
+            {
+                Unit::ControlSet controlled = playerCaster->m_Controlled;
+                for (Unit* pet : controlled)
+                    if (playerCaster->m_Controlled.find(pet) != playerCaster->m_Controlled.end() &&
+                        pet->IsAlive() && pet->IsCreature())
+                        if (CreatureAI* controlledAI = pet->ToCreature()->AI())
+                            controlledAI->OwnerAttacked(unitTarget);
+            }
     }
 
     if (modOwner)
@@ -5039,7 +5063,8 @@ void Spell::SendSpellGo()
 
     data << realCasterGUID;
     data << uint8(m_cast_count);                            // pending spell cast?
-    data << uint32(m_spellInfo->Id);                        // spellId
+    data << (m_spellInfo->Id == AscensionDisplayPatch::Wand
+        ? AscensionDisplayPatch::WandReleaseSpell(m_caster->ToPlayer()) : m_spellInfo->Id);
     data << uint32(castFlags);                              // cast flags
     data << uint32(GameTime::GetGameTimeMS().count());                 // timestamp
 
@@ -5921,7 +5946,8 @@ SpellCastResult Spell::CheckCast(bool strict, uint32* /*param1*/, uint32* /*para
     }
 
     // Check global cooldown
-    if (strict && !HasTriggeredCastFlag(TRIGGERED_IGNORE_GCD) && HasGlobalCooldown())
+    if (strict && !HasTriggeredCastFlag(TRIGGERED_IGNORE_GCD) && HasGlobalCooldown() &&
+        !AscensionGlobalCooldown::IsUsableDuringGlobalCooldown(m_spellInfo))
         return SPELL_FAILED_NOT_READY;
 
     // only triggered spells can be processed an ended battleground
@@ -9368,7 +9394,12 @@ void Spell::TriggerGlobalCooldown()
         m_globalCooldownGeneration =
             m_caster->GetCharmInfo()->GetGlobalCooldownMgr().AddGlobalCooldown(m_spellInfo, gcd);
     else if (m_caster->IsPlayer())
-        m_globalCooldownGeneration = m_caster->ToPlayer()->GetGlobalCooldownMgr().AddGlobalCooldown(m_spellInfo, gcd);
+    {
+        GlobalCooldownMgr& globalCooldowns = m_caster->ToPlayer()->GetGlobalCooldownMgr();
+        if (AscensionGlobalCooldown::IsUsableDuringGlobalCooldown(m_spellInfo))
+            gcd = std::max<int32>(gcd, globalCooldowns.GetGlobalCooldown(m_spellInfo));
+        m_globalCooldownGeneration = globalCooldowns.AddGlobalCooldown(m_spellInfo, gcd);
+    }
 }
 
 void Spell::CancelGlobalCooldown()

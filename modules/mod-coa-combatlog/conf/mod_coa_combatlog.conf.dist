@@ -79,10 +79,11 @@ CoaCombatLog.QueueCapacity = 32768
 
 #    CoaCombatLog.WorldBossMapIds
 #        Description: Comma separated world boss map ids. Their encounters start when the world boss is
-#                     first engaged and end when it dies (kill) or resets (wipe).
-#        Default:     "880,881,882,883,884,889,890"
+#                     first engaged and end when it dies (kill) or resets (wipe). Map 892 is the virtual
+#                     map id for The Abominable Greench on Kalimdor (ending on surrender or reset).
+#        Default:     "880,881,882,883,884,889,890,892"
 
-CoaCombatLog.WorldBossMapIds = "880,881,882,883,884,889,890"
+CoaCombatLog.WorldBossMapIds = "880,881,882,883,884,889,890,892"
 
 #    CoaCombatLog.RaidMapIds
 #        Description: Comma separated raid map ids that are logged. Empty logs every raid.
@@ -97,3 +98,11 @@ CoaCombatLog.RaidMapIds = "249,309,409,469,509,531,533"
 #        Default:     1
 
 CoaCombatLog.MinSignificantEvents = 1
+
+#    CoaCombatLog.StateSampleIntervalMs
+#        Description: While an encounter is open, health and every power type of the players and engaged
+#                     bosses are sampled at this interval in milliseconds, and written only when they
+#                     changed. 0 disables the samples; other values below 100 are raised to 100.
+#        Default:     500
+
+CoaCombatLog.StateSampleIntervalMs = 500

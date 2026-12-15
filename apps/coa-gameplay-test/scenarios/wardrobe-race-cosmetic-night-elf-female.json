@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "name": "The free Night Elf Female race cosmetic is sent to the wardrobe and can be applied by anyone",
+  "contract": [
+    "coa_race_cosmetic_appearance adds Player Cosmetics rows (AppearanceCategories 56-58) the client's Appearances.dbc lacks. Row 640300 is sent when the client reports its extension is ready (CMSG_EXTENSION_INITIALIZED, 0x561): its preview creature 15866 as SMSG_PATCH_CREATURE (0x567), its token item 9707300 as SMSG_PATCH_ITEM_ADDON (0x569) so the wardrobe can name it, then the row as SMSG_PATCH_APPEARANCES (0x692) with display type APPEARANCE_DISPLAY_TYPE_CREATURE.",
+    "A race cosmetic is free: every account has it collected without a purchase, item or unlock, so a fresh character applies it with CMSG_APPLY_APPEARANCES and gets APPLY_APPEARANCES_OK (SMSG_APPLY_APPEARANCES_RESULT, 0x698)."
+  ],
+  "timeout_ms": 120000,
+  "players": [
+    { "id": "elf", "name": "Racecosmetic", "race": 1, "class": 1, "gender": 1, "level": 10 }
+  ],
+  "steps": [
+    { "action": "wait", "label": "Let login hooks settle", "ms": 3000 },
+    { "action": "client_packet", "label": "The client reports its extension is ready", "actor": "elf", "opcode": 1377 },
+    {
+      "action": "assert", "label": "The preview creature is sent to the client", "actor": "elf",
+      "metric": "server_packets", "opcode": 1383, "min": 1, "within_ms": 2000
+    },
+    {
+      "action": "assert", "label": "The token's name is sent to the client", "actor": "elf",
+      "metric": "server_packets", "opcode": 1385, "min": 1, "within_ms": 2000
+    },
+    {
+      "action": "assert", "label": "The server-added wardrobe row is sent", "actor": "elf",
+      "metric": "server_packets", "opcode": 1682, "min": 1, "within_ms": 2000
+    },
+    {
+      "action": "apply_appearances", "label": "Apply Night Elf Female in the first Player Cosmetics slot",
+      "actor": "elf", "selection": { "56": 640300 }
+    },
+    {
+      "action": "assert", "label": "DISCRIMINATING: the race cosmetic is accepted without any unlock", "actor": "elf",
+      "metric": "server_packet_contains", "opcode": 1688, "text": "APPLY_APPEARANCES_OK", "equals": 1,
+      "within_ms": 2000
+    }
+  ]
+}

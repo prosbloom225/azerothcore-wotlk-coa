@@ -94,6 +94,7 @@
 #include "AscensionTaughtAbilityData.h"
 #include "AscensionPooledVitality.h"
 #include "AscensionCreaturePreset.h"
+#include "AscensionRaceCosmetic.h"
 #include "AscensionItemAppearanceAliases.h"
 #include "AsyncCallbackProcessor.h"
 #include "Bag.h"
@@ -8165,13 +8166,16 @@ private:
     [[nodiscard]] uint32 ActiveRacePresetEntry(Player const* player)
     {
         std::shared_ptr<PlayerCollectionState> state = GetState(player);
-        if (!state)
-            return 0;
+        return state ? RacePresetEntry(*state) : 0;
+    }
+
+    [[nodiscard]] uint32 RacePresetEntry(PlayerCollectionState const& state) const
+    {
         for (uint32 category = 56; category <= 58; ++category)
         {
-            uint32 const id = state->ActiveAppearances[category];
+            uint32 const id = state.ActiveAppearances[category];
             auto const itr = _appearances.find(id);
-            if (itr != _appearances.end() && itr->second.RacePreset && state->CollectedAppearances.contains(id))
+            if (itr != _appearances.end() && itr->second.RacePreset && state.CollectedAppearances.contains(id))
                 return itr->second.RacePreset;
         }
         return 0;
@@ -9653,6 +9657,10 @@ private:
 
     void RefreshCosmetics(Player* player, PlayerCollectionState& state)
     {
+        if (uint32 const racePreset = RacePresetEntry(state))
+            AscensionRaceCosmetic::Apply(player, racePreset);
+        else
+            AscensionRaceCosmetic::Clear(player);
         std::unordered_set<uint32> desired;
         for (uint32 category = 56; category <= 58; ++category)
         {
@@ -10129,6 +10137,15 @@ public:
                     preset = sAscensionPresets->GetPreset(unit->GetEntry(), unitDisplayId);
                 }
             }
+
+            if (guid.IsPlayer())
+                if (Player const* target = ObjectAccessor::GetPlayer(*session->GetPlayer(), guid);
+                    target && AscensionRaceCosmetic::IsActive(target))
+                {
+                    WorldPacket look = AscensionRaceCosmetic::LookPacket(target);
+                    session->SendPacket(&look);
+                    return false;
+                }
 
             if (!preset)
             {
@@ -11099,17 +11116,20 @@ public:
       AscensionCollectionService::Instance().OnPlayerUpdate(player, diff);
       AscensionDisplayPatchService::Instance().OnPlayerUpdate(player, diff);
       EquipNewItems(player);
-      if (sAscensionPresets->GetActivePresetOverride(player->GetGUID()))
+      if (CreatureDisplayPreset const* preset = sAscensionPresets->GetActivePresetOverride(player->GetGUID());
+          preset && player->GetDisplayId() == preset->display_id)
       {
         if (!player->HasUnitFlag2(UNIT_FLAG2_MIRROR_IMAGE))
           player->SetUnitFlag2(UNIT_FLAG2_MIRROR_IMAGE);
       }
+      AscensionRaceCosmetic::FlushGear(player);
     }
   }
 
   void OnPlayerAfterSetVisibleItemSlot(Player *player, uint8 slot,
                                        Item *item) override {
     AscensionCollectionService::Instance().OnVisibleItemSet(player, slot, item);
+    AscensionRaceCosmetic::MarkGearChanged(player);
     if (player->IsInWorld() && ascensionCompatConfig.GetConfigValue<bool>(AscensionCompatConfig::ENABLED))
       SendAverageItemLevel(player, item ? EQUIPMENT_SLOT_END : slot);
     if (slot == EQUIPMENT_SLOT_MAINHAND && ascensionCompatConfig.GetConfigValue<bool>(AscensionCompatConfig::ENABLED))

@@ -1,37 +1,228 @@
 {
   "schema": 1,
-  "name": "The free Night Elf Female race cosmetic is sent to the wardrobe and can be applied by anyone",
+  "name": "The free Night Elf Female race cosmetic is in the wardrobe for everyone and draws the player as a Night Elf Female in their own gear",
   "contract": [
     "coa_race_cosmetic_appearance adds Player Cosmetics rows (AppearanceCategories 56-58) the client's Appearances.dbc lacks. Row 640300 is sent when the client reports its extension is ready (CMSG_EXTENSION_INITIALIZED, 0x561): its preview creature 15866 as SMSG_PATCH_CREATURE (0x567), its token item 9707300 as SMSG_PATCH_ITEM_ADDON (0x569) so the wardrobe can name it, then the row as SMSG_PATCH_APPEARANCES (0x692) with display type APPEARANCE_DISPLAY_TYPE_CREATURE.",
-    "A race cosmetic is free: every account has it collected without a purchase, item or unlock, so a fresh character applies it with CMSG_APPLY_APPEARANCES and gets APPLY_APPEARANCES_OK (SMSG_APPLY_APPEARANCES_RESULT, 0x698)."
+    "A race cosmetic is free: every account has it collected without a purchase, item or unlock, so a fresh character applies it with CMSG_APPLY_APPEARANCES and gets APPLY_APPEARANCES_OK (SMSG_APPLY_APPEARANCES_RESULT, 0x698).",
+    "While it is active the player's native and current display become the preset's display 56 (ChrRaces Night Elf FemaleDisplayId) and the player carries UNIT_FLAG2_MIRROR_IMAGE, so clients draw a character from SMSG_MIRRORIMAGE_DATA (0x402): race 4, gender 1 and preset 449345's skin, face and hair, but the item displays of the player's own visible items. Another client asks with CMSG_GET_MIRRORIMAGE_DATA (0x401) and gets the same look; after Apprentice's Robe (56, ItemDisplayInfo 9651) is equipped its display is in the chest field (byte 36).",
+    "The selection is saved: after a relog the look is back. Clearing the selection restores the character's own display (human male, ChrRaces MaleDisplayId 49): Unit::SetDisplayId rewrote UNIT_FIELD_BYTES_0's gender from the female display, so the character's own gender (PLAYER_BYTES_3 byte 0) must be restored before its display is rebuilt and drops the mirror flag. display_id and mirror_image read server state only; client rendering is checked by hand."
   ],
   "timeout_ms": 120000,
   "players": [
-    { "id": "elf", "name": "Racecosmetic", "race": 1, "class": 1, "gender": 1, "level": 10 }
+    {
+      "id": "elf",
+      "name": "Racecosmetic",
+      "race": 1,
+      "class": 1,
+      "gender": 0,
+      "level": 10
+    },
+    {
+      "id": "watcher",
+      "name": "Racewatcher",
+      "race": 1,
+      "class": 1,
+      "gender": 0,
+      "level": 10
+    }
   ],
   "steps": [
-    { "action": "wait", "label": "Let login hooks settle", "ms": 3000 },
-    { "action": "client_packet", "label": "The client reports its extension is ready", "actor": "elf", "opcode": 1377 },
     {
-      "action": "assert", "label": "The preview creature is sent to the client", "actor": "elf",
-      "metric": "server_packets", "opcode": 1383, "min": 1, "within_ms": 2000
+      "action": "wait",
+      "label": "Let login hooks settle",
+      "ms": 3000
     },
     {
-      "action": "assert", "label": "The token's name is sent to the client", "actor": "elf",
-      "metric": "server_packets", "opcode": 1385, "min": 1, "within_ms": 2000
+      "action": "client_packet",
+      "label": "The client reports its extension is ready",
+      "actor": "elf",
+      "opcode": 1377
     },
     {
-      "action": "assert", "label": "The server-added wardrobe row is sent", "actor": "elf",
-      "metric": "server_packets", "opcode": 1682, "min": 1, "within_ms": 2000
-    },
-    {
-      "action": "apply_appearances", "label": "Apply Night Elf Female in the first Player Cosmetics slot",
-      "actor": "elf", "selection": { "56": 640300 }
-    },
-    {
-      "action": "assert", "label": "DISCRIMINATING: the race cosmetic is accepted without any unlock", "actor": "elf",
-      "metric": "server_packet_contains", "opcode": 1688, "text": "APPLY_APPEARANCES_OK", "equals": 1,
+      "action": "assert",
+      "label": "The preview creature is sent to the client",
+      "actor": "elf",
+      "metric": "server_packets",
+      "opcode": 1383,
+      "min": 1,
       "within_ms": 2000
+    },
+    {
+      "action": "assert",
+      "label": "The token's name is sent to the client",
+      "actor": "elf",
+      "metric": "server_packets",
+      "opcode": 1385,
+      "min": 1,
+      "within_ms": 2000
+    },
+    {
+      "action": "assert",
+      "label": "The server-added wardrobe row is sent",
+      "actor": "elf",
+      "metric": "server_packets",
+      "opcode": 1682,
+      "min": 1,
+      "within_ms": 2000
+    },
+    {
+      "action": "apply_appearances",
+      "label": "Apply Night Elf Female in the first Player Cosmetics slot",
+      "actor": "elf",
+      "selection": {
+        "56": 640300
+      }
+    },
+    {
+      "action": "assert",
+      "label": "DISCRIMINATING: the race cosmetic is accepted without any unlock",
+      "actor": "elf",
+      "metric": "server_packet_contains",
+      "opcode": 1688,
+      "text": "APPLY_APPEARANCES_OK",
+      "equals": 1,
+      "within_ms": 2000
+    },
+    {
+      "action": "assert",
+      "label": "DISCRIMINATING: the player takes the Night Elf Female display",
+      "actor": "elf",
+      "metric": "display_id",
+      "equals": 56,
+      "within_ms": 2000
+    },
+    {
+      "action": "assert",
+      "label": "DISCRIMINATING: the player is drawn as a mirror image",
+      "actor": "elf",
+      "metric": "mirror_image",
+      "equals": 1
+    },
+    {
+      "action": "client_packet",
+      "label": "Another client asks how the player looks",
+      "actor": "watcher",
+      "opcode": 1025,
+      "fields": [
+        {
+          "actor_guid": "elf"
+        }
+      ]
+    },
+    {
+      "action": "assert",
+      "label": "The other client is answered",
+      "actor": "watcher",
+      "metric": "server_packets",
+      "opcode": 1026,
+      "min": 1,
+      "within_ms": 2000
+    },
+    {
+      "action": "assert",
+      "label": "DISCRIMINATING: the look is a Night Elf",
+      "actor": "watcher",
+      "metric": "server_packet_u8",
+      "opcode": 1026,
+      "offset": 12,
+      "equals": 4
+    },
+    {
+      "action": "assert",
+      "label": "DISCRIMINATING: the look is female",
+      "actor": "watcher",
+      "metric": "server_packet_u8",
+      "opcode": 1026,
+      "offset": 13,
+      "equals": 1
+    },
+    {
+      "action": "assert",
+      "label": "The look carries preset 449345's face",
+      "actor": "watcher",
+      "metric": "server_packet_u8",
+      "opcode": 1026,
+      "offset": 16,
+      "equals": 6
+    },
+    {
+      "action": "add_item",
+      "actor": "elf",
+      "item": 56
+    },
+    {
+      "action": "equip",
+      "label": "Equip Apprentice's Robe",
+      "actor": "elf",
+      "item": 56,
+      "slot": 4
+    },
+    {
+      "action": "wait",
+      "label": "Let the next update resend the look",
+      "ms": 1000
+    },
+    {
+      "action": "client_packet",
+      "label": "The other client asks again",
+      "actor": "watcher",
+      "opcode": 1025,
+      "fields": [
+        {
+          "actor_guid": "elf"
+        }
+      ]
+    },
+    {
+      "action": "assert",
+      "label": "DISCRIMINATING: the look wears the player's own robe",
+      "actor": "watcher",
+      "metric": "server_packet_u32",
+      "opcode": 1026,
+      "offset": 36,
+      "equals": 9651,
+      "within_ms": 2000
+    },
+    {
+      "action": "relog",
+      "actor": "elf"
+    },
+    {
+      "action": "assert",
+      "label": "The look is back after logging in again",
+      "actor": "elf",
+      "metric": "display_id",
+      "equals": 56,
+      "within_ms": 3000
+    },
+    {
+      "action": "assert",
+      "label": "The player is a mirror image again after logging in",
+      "actor": "elf",
+      "metric": "mirror_image",
+      "equals": 1,
+      "within_ms": 3000
+    },
+    {
+      "action": "apply_appearances",
+      "label": "Clear the race cosmetic",
+      "actor": "elf",
+      "selection": {}
+    },
+    {
+      "action": "assert",
+      "label": "DISCRIMINATING: the character's own display returns",
+      "actor": "elf",
+      "metric": "display_id",
+      "equals": 49,
+      "within_ms": 2000
+    },
+    {
+      "action": "assert",
+      "label": "The mirror image ends with the cosmetic",
+      "actor": "elf",
+      "metric": "mirror_image",
+      "equals": 0
     }
   ]
 }

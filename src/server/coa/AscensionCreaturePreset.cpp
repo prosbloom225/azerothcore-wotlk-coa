@@ -201,17 +201,20 @@ bool AscensionCreaturePresetMgr::HasPreset(uint32 entry, uint32 displayId) const
 void AscensionCreaturePresetMgr::SetActivePresetOverride(ObjectGuid guid, uint32 entry, uint32 displayId)
 {
     CreatureDisplayPreset const* preset = displayId ? GetPreset(entry, displayId) : GetPreset(entry);
+    std::unique_lock lock(_overrideMutex);
     if (preset)
         _activePresetOverrides[guid] = MakeKey(preset->entry, preset->display_id);
 }
 
 void AscensionCreaturePresetMgr::ClearActivePresetOverride(ObjectGuid guid)
 {
+    std::unique_lock lock(_overrideMutex);
     _activePresetOverrides.erase(guid);
 }
 
 CreatureDisplayPreset const* AscensionCreaturePresetMgr::GetActivePresetOverride(ObjectGuid guid) const
 {
+    std::shared_lock lock(_overrideMutex);
     auto itr = _activePresetOverrides.find(guid);
     if (itr != _activePresetOverrides.end())
     {

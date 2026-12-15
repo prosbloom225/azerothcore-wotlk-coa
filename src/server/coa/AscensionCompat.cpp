@@ -94,6 +94,7 @@
 #include "AscensionTaughtAbilityData.h"
 #include "AscensionPooledVitality.h"
 #include "AscensionCreaturePreset.h"
+#include "AscensionRaceCosmetic.h"
 #include "AscensionItemAppearanceAliases.h"
 #include "AsyncCallbackProcessor.h"
 #include "Bag.h"
@@ -638,6 +639,7 @@ struct AppearanceInfo {
   uint32 CreatureWeapon = 0;
   uint32 IncarnationSpell = 0;
   uint32 TokenItem = 0;
+  uint32 RacePreset = 0;
   std::array<bool, 5> Realms{};
 };
 
@@ -6803,6 +6805,7 @@ public:
     _woodworkingAppearancePatches.clear();
     _woodworkingItemAppearancePatches.clear();
     _serverPetAppearancePatches.clear();
+    _raceCosmeticAppearancePatches.clear();
     _illusionAppearancePatches.clear();
     _itemSetCollisionPatches.clear();
     _incarnationCategories.clear();
@@ -6883,6 +6886,7 @@ public:
     }
 
     LoadServerPetAppearances();
+    LoadRaceCosmeticAppearances();
 
     ClientDBC itemAppearances;
     bool itemAppearancesLoaded =
@@ -8120,6 +8124,63 @@ private:
         LOG_INFO("coa", ">> Loaded {} server cosmetic pet appearances", _serverPetAppearancePatches.size());
     }
 
+    void LoadRaceCosmeticAppearances()
+    {
+        _raceCosmeticAppearancePatches.clear();
+        if (!WorldDatabase.Query("SELECT 1 FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND "
+            "TABLE_NAME = 'coa_race_cosmetic_appearance'"))
+        {
+            LOG_WARN("coa", "coa_race_cosmetic_appearance is missing; apply the world updates to add race cosmetics");
+            return;
+        }
+        QueryResult result = WorldDatabase.Query("SELECT appearance_id, token_item, preset_entry, preview_creature "
+            "FROM coa_race_cosmetic_appearance");
+        if (!result)
+            return;
+        do
+        {
+            Field* fields = result->Fetch();
+            uint32 const appearanceId = fields[0].Get<uint32>();
+            uint32 const token = fields[1].Get<uint32>();
+            uint32 const preset = fields[2].Get<uint32>();
+            uint32 const preview = fields[3].Get<uint32>();
+            if (!appearanceId || _appearances.contains(appearanceId) || !sAscensionPresets->GetPreset(preset) ||
+                !sObjectMgr->GetCreatureTemplate(preview) || !sObjectMgr->GetItemTemplate(token))
+            {
+                LOG_ERROR("coa", "Skipped race cosmetic appearance {} (token {}, preset {}, preview {})",
+                    appearanceId, token, preset, preview);
+                continue;
+            }
+            AppearanceInfo appearance{preview, 56, 57, 58};
+            appearance.TokenItem = token;
+            appearance.RacePreset = preset;
+            appearance.Realms.fill(true);
+            _appearances.emplace(appearanceId, appearance);
+            _allAppearanceIds.push_back(appearanceId);
+            _raceCosmeticAppearancePatches.push_back(
+                {appearanceId, token, 0, preview, 0, 56, 57, 58, preview, 0, 0, 100, 1, 1, 1, 1, 1});
+        } while (result->NextRow());
+        LOG_INFO("coa", ">> Loaded {} race cosmetic appearances", _raceCosmeticAppearancePatches.size());
+    }
+
+    [[nodiscard]] uint32 ActiveRacePresetEntry(Player const* player)
+    {
+        std::shared_ptr<PlayerCollectionState> state = GetState(player);
+        return state ? RacePresetEntry(*state) : 0;
+    }
+
+    [[nodiscard]] uint32 RacePresetEntry(PlayerCollectionState const& state) const
+    {
+        for (uint32 category = 56; category <= 58; ++category)
+        {
+            uint32 const id = state.ActiveAppearances[category];
+            auto const itr = _appearances.find(id);
+            if (itr != _appearances.end() && itr->second.RacePreset && state.CollectedAppearances.contains(id))
+                return itr->second.RacePreset;
+        }
+        return 0;
+    }
+
     bool IsServerPetAppearance(uint32 appearanceId) const
     {
         return std::any_of(_serverPetAppearancePatches.begin(), _serverPetAppearancePatches.end(),
@@ -8190,9 +8251,15 @@ private:
         SendSpecializationEquipmentSet(player, specialization, setGuid);
     }
 
-    void SendServerPetAppearances(Player* player)
+    void SendServerAppearances(Player* player)
     {
-        for (auto const& row : _serverPetAppearancePatches)
+        for (auto const* rows : { &_serverPetAppearancePatches, &_raceCosmeticAppearancePatches })
+            SendServerAppearanceRows(player, *rows);
+    }
+
+    static void SendServerAppearanceRows(Player* player, std::vector<std::array<uint32, 17>> const& rows)
+    {
+        for (auto const& row : rows)
         {
             for (uint32 entry : { row[8], row[3] })
             {
@@ -8221,7 +8288,7 @@ private:
             }
             player->GetSession()->SendPacket(&addon);
         }
-        for (auto const& row : _serverPetAppearancePatches)
+        for (auto const& row : rows)
         {
             WorldPacket packet(SMSG_PATCH_APPEARANCES, 17 * sizeof(uint32) + sizeof("APPEARANCE_DISPLAY_TYPE_CREATURE"));
             for (uint32 field : row)
@@ -8537,6 +8604,8 @@ private:
     auto state = std::make_shared<PlayerCollectionState>();
     state->AccountId = player->GetSession()->GetAccountId();
     LoadPlayerState(player, *state);
+    for (auto const& row : _raceCosmeticAppearancePatches)
+      state->CollectedAppearances.insert(row[0]);
     return state;
   }
 
@@ -8866,7 +8935,7 @@ private:
         player->SendAllSpellChargeStates();
         SendAscensionRunemasterEchoesCooldown(player);
         AscensionDisplayPatchService::Instance().SendPatchStream(player);
-        SendServerPetAppearances(player);
+        SendServerAppearances(player);
         SendSpecializationEquipmentSets(player);
         RefreshAscensionLfgObjectiveDungeon(player);
         LOG_DEBUG("coa", "Resent spell charge state to {} after client world entry",
@@ -8959,7 +9028,7 @@ private:
         SendApplyResult(player, "APPLY_APPEARANCES_INVALID_CATEGORY");
         return;
       }
-      if ((IsCosmeticCategory(categoryId) && !appearance.CosmeticSpell) ||
+      if ((IsCosmeticCategory(categoryId) && !appearance.CosmeticSpell && !appearance.RacePreset) ||
           (categoryId == APPEARANCE_CATEGORY_SHADOWHOUND && !appearance.CreatureDisplay) ||
           (cosmeticPet && !appearance.CreatureEntry) ||
           (_incarnationCategories.contains(categoryId) && !appearance.CreatureDisplay &&
@@ -9588,6 +9657,10 @@ private:
 
     void RefreshCosmetics(Player* player, PlayerCollectionState& state)
     {
+        if (uint32 const racePreset = RacePresetEntry(state))
+            AscensionRaceCosmetic::Apply(player, racePreset);
+        else
+            AscensionRaceCosmetic::Clear(player);
         std::unordered_set<uint32> desired;
         for (uint32 category = 56; category <= 58; ++category)
         {
@@ -9679,6 +9752,7 @@ private:
   std::vector<uint32> _allVanityItemIds;
     std::vector<std::array<uint32, 17>> _woodworkingAppearancePatches;
   std::vector<std::array<uint32, 17>> _serverPetAppearancePatches;
+  std::vector<std::array<uint32, 17>> _raceCosmeticAppearancePatches;
     std::vector<std::array<uint32, 17>> _illusionAppearancePatches;
     std::vector<std::array<uint32, 17>> _itemSetCollisionPatches;
     std::vector<std::array<uint32, 3>> _woodworkingItemAppearancePatches;
@@ -10063,6 +10137,16 @@ public:
                     preset = sAscensionPresets->GetPreset(unit->GetEntry(), unitDisplayId);
                 }
             }
+
+            if (guid.IsPlayer())
+                if (Player const* target = ObjectAccessor::GetPlayer(*session->GetPlayer(), guid);
+                    target && AscensionRaceCosmetic::IsActive(target) &&
+                    target->GetDisplayId() == AscensionRaceCosmetic::ActiveDisplay(target))
+                {
+                    WorldPacket look = AscensionRaceCosmetic::LookPacket(target);
+                    session->SendPacket(&look);
+                    return false;
+                }
 
             if (!preset)
             {
@@ -11033,17 +11117,20 @@ public:
       AscensionCollectionService::Instance().OnPlayerUpdate(player, diff);
       AscensionDisplayPatchService::Instance().OnPlayerUpdate(player, diff);
       EquipNewItems(player);
-      if (sAscensionPresets->GetActivePresetOverride(player->GetGUID()))
+      if (CreatureDisplayPreset const* preset = sAscensionPresets->GetActivePresetOverride(player->GetGUID());
+          preset && player->GetDisplayId() == preset->display_id)
       {
         if (!player->HasUnitFlag2(UNIT_FLAG2_MIRROR_IMAGE))
           player->SetUnitFlag2(UNIT_FLAG2_MIRROR_IMAGE);
       }
+      AscensionRaceCosmetic::FlushGear(player);
     }
   }
 
   void OnPlayerAfterSetVisibleItemSlot(Player *player, uint8 slot,
                                        Item *item) override {
     AscensionCollectionService::Instance().OnVisibleItemSet(player, slot, item);
+    AscensionRaceCosmetic::MarkGearChanged(player);
     if (player->IsInWorld() && ascensionCompatConfig.GetConfigValue<bool>(AscensionCompatConfig::ENABLED))
       SendAverageItemLevel(player, item ? EQUIPMENT_SLOT_END : slot);
     if (slot == EQUIPMENT_SLOT_MAINHAND && ascensionCompatConfig.GetConfigValue<bool>(AscensionCompatConfig::ENABLED))

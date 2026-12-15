@@ -4325,6 +4325,8 @@ private:
             return unit->GetCreatureType();
         if (metric == "display_id")
             return unit->GetDisplayId();
+        if (metric == "mirror_image")
+            return unit->HasUnitFlag2(UNIT_FLAG2_MIRROR_IMAGE) ? 1 : 0;
         if (metric == "display_of_creature")
         {
             CreatureTemplate const* info = sObjectMgr->GetCreatureTemplate(step.get<uint32>("entry"));

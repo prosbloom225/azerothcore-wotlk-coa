@@ -4,6 +4,7 @@
 #include "Common.h"
 #include "ObjectGuid.h"
 #include <array>
+#include <shared_mutex>
 #include <string_view>
 #include <unordered_map>
 #include <vector>
@@ -66,6 +67,7 @@ private:
     std::unordered_map<uint32, std::vector<uint32>> _entryToDisplays;
     std::unordered_map<uint64, CreatureDisplayPresetVariety> _varieties;
     std::unordered_map<ObjectGuid, uint64> _activePresetOverrides;
+    mutable std::shared_mutex _overrideMutex;
 };
 
 #define sAscensionPresets AscensionCreaturePresetMgr::Instance()

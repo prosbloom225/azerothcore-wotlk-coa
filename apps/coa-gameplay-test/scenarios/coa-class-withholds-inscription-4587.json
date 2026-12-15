@@ -1,7 +1,7 @@
 {
   "schema": 1,
-  "name": "Conquest of Azeroth characters cannot learn or advance Jewelcrafting or Inscription (#4587)",
-  "contract": "Owner rulings G8 and G11 (#4587): Jewelcrafting and Inscription are disabled for the Conquest of Azeroth game mode only, and characters that already hold one are frozen. A character of a Conquest of Azeroth class (12-32, here a Guardian) is not offered Apprentice Jewelcrafter 25245 or Apprentice Scribe 45375 by the Book of Artisans or by Margaux Parchley (30711), a purchase request for either is refused, and the Tradesman's Scroll leaves both out (15 of 17 professions on a Wrath session). Once it holds Inscription (skill 75) and knows Scroll of Recall 48248, Margaux still offers it neither Journeyman Scribe 45376 nor Scroll of Strength 58484, both purchases are refused with money in the purse, and the scroll still lists 15 professions. Holding Jewelcrafting at 150, it cannot use Design: Amulet of the Moon 20854 (Jewelcrafting 110) and does not learn Amulet of the Moon 25339; it keeps both skills and the recipe it knew. A Warcraft Reborn character (class 1) and a Wildcard Hero (class 10 with the WildCard mode) on the same server still learn both from the Book of Artisans, class 1 still sees all 17 professions on the scroll, and as a holder class 1 still buys 58484 and 45376 from Margaux and learns 25339 from the design.",
+  "name": "Conquest of Azeroth characters cannot learn or advance Inscription but learn Jewelcrafting (#4587)",
+  "contract": "Owner rulings G8 and G11 (#4587) disable Inscription for the Conquest of Azeroth game mode and freeze characters that already hold it; the custom realm keeps Jewelcrafting available to every class. A character of a Conquest of Azeroth class (12-32, here a Guardian) is not offered Apprentice Scribe 45375 by the Book of Artisans or by Margaux Parchley (30711) and a purchase request for it is refused, but the book offers and sells it Apprentice Jewelcrafter 25245, and the Tradesman's Scroll leaves out only Inscription (16 of 17 professions on a Wrath session). Once it holds Inscription (skill 75) and knows Scroll of Recall 48248, Margaux still offers it neither Journeyman Scribe 45376 nor Scroll of Strength 58484, both purchases are refused with money in the purse, and the scroll still lists 16 professions. Holding Jewelcrafting at 150, it uses Design: Amulet of the Moon 20854 (Jewelcrafting 110) and learns Amulet of the Moon 25339. A Warcraft Reborn character (class 1) and a Wildcard Hero (class 10 with the WildCard mode) on the same server still learn both from the Book of Artisans, class 1 still sees all 17 professions on the scroll, and as a holder class 1 still buys 58484 and 45376 from Margaux and learns 25339 from the design.",
   "timeout_ms": 180000,
   "players": [
     {
@@ -107,8 +107,23 @@
       "actor": "coa",
       "metric": "trainer_window_state",
       "spell": 25245,
-      "equals": -1,
-      "label": "coa: DISCRIMINATING: Apprentice Jewelcrafter is not offered"
+      "equals": 0,
+      "label": "coa: DISCRIMINATING: Apprentice Jewelcrafter is offered"
+    },
+    {
+      "action": "trainer_buy",
+      "actor": "coa",
+      "target": "coa_book",
+      "spell": 25245,
+      "label": "coa: buy Apprentice Jewelcrafter"
+    },
+    {
+      "action": "assert",
+      "actor": "coa",
+      "metric": "spellbook_buy_succeeded",
+      "spell": 25245,
+      "equals": 1,
+      "label": "coa: DISCRIMINATING: the Jewelcrafting purchase succeeds"
     },
     {
       "action": "assert",
@@ -117,21 +132,6 @@
       "spell": 45375,
       "equals": -1,
       "label": "coa: DISCRIMINATING: Apprentice Scribe is not offered"
-    },
-    {
-      "action": "trainer_buy",
-      "actor": "coa",
-      "target": "coa_book",
-      "spell": 25245,
-      "label": "coa: ask the book for Apprentice Jewelcrafter anyway"
-    },
-    {
-      "action": "assert",
-      "actor": "coa",
-      "metric": "spellbook_buy_failed",
-      "spell": 25245,
-      "equals": 1,
-      "label": "coa: DISCRIMINATING: the Jewelcrafting sale is refused"
     },
     {
       "action": "trainer_buy",
@@ -153,8 +153,8 @@
       "actor": "coa",
       "metric": "knows_spell",
       "spell": 25229,
-      "equals": 0,
-      "label": "coa: Jewelcrafting was not learned"
+      "equals": 1,
+      "label": "coa: DISCRIMINATING: Jewelcrafting is learned"
     },
     {
       "action": "assert",
@@ -169,8 +169,8 @@
       "actor": "coa",
       "metric": "skill_maximum",
       "skill": 755,
-      "equals": 0,
-      "label": "coa: no Jewelcrafting skill"
+      "equals": 75,
+      "label": "coa: Jewelcrafting starts capped at 75"
     },
     {
       "action": "assert",
@@ -225,17 +225,26 @@
       "action": "assert",
       "actor": "coa",
       "metric": "gossip_options",
-      "equals": 15,
-      "label": "coa: DISCRIMINATING: the scroll lists 15 professions, without Inscription and Jewelcrafting"
+      "equals": 16,
+      "label": "coa: DISCRIMINATING: the scroll lists 16 professions, without Inscription"
+    },
+    {
+      "action": "assert",
+      "actor": "coa",
+      "metric": "gossip_option_text",
+      "index": 5,
+      "text": "Leatherworking (not learned)",
+      "equals": 1,
+      "label": "coa: Leatherworking directly follows Jewelcrafting"
     },
     {
       "action": "assert",
       "actor": "coa",
       "metric": "gossip_option_text",
       "index": 4,
-      "text": "Leatherworking (not learned)",
+      "text": "Jewelcrafting",
       "equals": 1,
-      "label": "coa: Leatherworking directly follows Engineering"
+      "label": "coa: DISCRIMINATING: Jewelcrafting is listed as a known profession"
     },
     {
       "action": "assert",
@@ -363,17 +372,26 @@
       "action": "assert",
       "actor": "coa",
       "metric": "gossip_options",
-      "equals": 15,
-      "label": "coa: DISCRIMINATING: the scroll still lists 15 professions for a holder"
+      "equals": 16,
+      "label": "coa: DISCRIMINATING: the scroll still lists 16 professions for a holder"
+    },
+    {
+      "action": "assert",
+      "actor": "coa",
+      "metric": "gossip_option_text",
+      "index": 5,
+      "text": "Leatherworking (not learned)",
+      "equals": 1,
+      "label": "coa: Inscription stays hidden for a holder"
     },
     {
       "action": "assert",
       "actor": "coa",
       "metric": "gossip_option_text",
       "index": 4,
-      "text": "Leatherworking (not learned)",
+      "text": "Jewelcrafting",
       "equals": 1,
-      "label": "coa: Inscription stays hidden for a holder"
+      "label": "coa: DISCRIMINATING: Jewelcrafting is listed as a known profession"
     },
     {
       "action": "assert",
@@ -382,12 +400,6 @@
       "item": 777998,
       "equals": 1,
       "label": "coa: the scroll was still not consumed"
-    },
-    {
-      "action": "learn",
-      "actor": "coa",
-      "spell": 25229,
-      "label": "coa: a character that already holds Jewelcrafting"
     },
     {
       "action": "set_skill",
@@ -407,15 +419,15 @@
       "actor": "coa",
       "metric": "item_usable",
       "item": 20854,
-      "equals": 0,
-      "label": "coa: DISCRIMINATING: a holder cannot use a Jewelcrafting design"
+      "equals": 1,
+      "label": "coa: DISCRIMINATING: a jewelcrafter can use a Jewelcrafting design"
     },
     {
       "action": "use_item",
       "actor": "coa",
       "item": 20854,
       "spell": 483,
-      "label": "coa: read the design anyway"
+      "label": "coa: read the design"
     },
     {
       "action": "wait",
@@ -427,16 +439,17 @@
       "actor": "coa",
       "metric": "knows_spell",
       "spell": 25339,
-      "equals": 0,
-      "label": "coa: DISCRIMINATING: Amulet of the Moon was not learned"
+      "equals": 1,
+      "label": "coa: DISCRIMINATING: Amulet of the Moon is learned",
+      "within_ms": 3000
     },
     {
       "action": "assert",
       "actor": "coa",
       "metric": "item_count",
       "item": 20854,
-      "equals": 1,
-      "label": "coa: the design was not consumed"
+      "equals": 0,
+      "label": "coa: the design was consumed"
     },
     {
       "action": "assert",
@@ -460,7 +473,7 @@
       "metric": "knows_spell",
       "spell": 25229,
       "equals": 1,
-      "label": "coa: CONTROL: the holder keeps Jewelcrafting"
+      "label": "coa: CONTROL: Jewelcrafting is still known"
     },
     {
       "action": "assert",
@@ -468,7 +481,7 @@
       "metric": "skill_maximum",
       "skill": 755,
       "equals": 150,
-      "label": "coa: CONTROL: the holder keeps its Jewelcrafting skill"
+      "label": "coa: CONTROL: the Jewelcrafting skill stays at 150"
     },
     {
       "action": "gossip_hello",

@@ -241,7 +241,8 @@
         {
           "actor_guid": "mage"
         }
-      ]
+      ],
+      "consumed": false
     },
     {
       "action": "assert",

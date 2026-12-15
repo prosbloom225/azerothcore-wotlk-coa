@@ -106,7 +106,8 @@
         {
           "actor_guid": "elf"
         }
-      ]
+      ],
+      "consumed": false
     },
     {
       "action": "assert",
@@ -178,7 +179,8 @@
         {
           "actor_guid": "elf"
         }
-      ]
+      ],
+      "consumed": false
     },
     {
       "action": "assert",

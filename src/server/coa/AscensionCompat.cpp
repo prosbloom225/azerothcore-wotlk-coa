@@ -10140,7 +10140,8 @@ public:
 
             if (guid.IsPlayer())
                 if (Player const* target = ObjectAccessor::GetPlayer(*session->GetPlayer(), guid);
-                    target && AscensionRaceCosmetic::IsActive(target))
+                    target && AscensionRaceCosmetic::IsActive(target) &&
+                    target->GetDisplayId() == AscensionRaceCosmetic::ActiveDisplay(target))
                 {
                     WorldPacket look = AscensionRaceCosmetic::LookPacket(target);
                     session->SendPacket(&look);

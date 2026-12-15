@@ -4,6 +4,8 @@
   "contract": [
     "A race cosmetic overrides class forms only. While Night Elf Female (appearance 640300, preset 449345, display 56) is active, a class shapeshift or a positive self-cast class transform keeps display 56 and the mirror flag, and the form itself stays active: Eternal Curse 800157 (Cursed Form, transform to the worgen 56332), Blood Curse 562720 with its Worgen Form Visual 563124, and Cat Form 768.",
     "Crowd control still shows: Polymorph 118 transforms into creature 16372 (display 857); while it lasts the player wears that display without the mirror flag, and the race look returns when it ends.",
+    "Quest disguises keep their model: a transform counts as a class form only when its spell has a class spell family (not generic or potion). The Pale Reach Ealdir Attire 365016 (generic family, self-cast, transform to 164535 with creature_display_preset 164535: display 49, human) shows its preset look, and a look request is answered with the disguise (race byte 1), not the race cosmetic; the race look returns when it ends.",
+    "A class form keeps the player's size auras: with Grow 22788 (SPELL_AURA_MOD_SCALE) active, entering Eternal Curse leaves the object scale unchanged.",
     "The look survives a relog inside Eternal Curse. Clearing the cosmetic inside Eternal Curse gives the form back its own model, the female worgen 142818 (see bloodmage-female-worgen-form). display_id and mirror_image read server state only."
   ],
   "timeout_ms": 120000,
@@ -187,6 +189,145 @@
       "metric": "mirror_image",
       "equals": 1,
       "within_ms": 2000
+    },
+    {
+      "action": "set_aura",
+      "label": "Put on the Ealdir Attire",
+      "actor": "mage",
+      "spell": 365016,
+      "stacks": 1
+    },
+    {
+      "action": "assert",
+      "actor": "mage",
+      "label": "DISCRIMINATING: the quest disguise shows its preset display",
+      "metric": "display_id",
+      "equals": 49,
+      "within_ms": 1000
+    },
+    {
+      "action": "assert",
+      "actor": "mage",
+      "label": "The disguise is drawn as a mirror image",
+      "metric": "mirror_image",
+      "equals": 1,
+      "within_ms": 1000
+    },
+    {
+      "action": "wait",
+      "label": "Let the cosmetic refresh run while the disguise lasts",
+      "ms": 1500
+    },
+    {
+      "action": "assert",
+      "actor": "mage",
+      "label": "DISCRIMINATING: the cosmetic refresh does not take the disguise back",
+      "metric": "display_id",
+      "equals": 49
+    },
+    {
+      "action": "snapshot",
+      "actor": "mage",
+      "metric": "server_packets",
+      "opcode": 1026,
+      "save_as": "disguise_looks"
+    },
+    {
+      "action": "client_packet",
+      "label": "The client asks how the disguised player looks",
+      "actor": "mage",
+      "opcode": 1025,
+      "fields": [
+        {
+          "actor_guid": "mage"
+        }
+      ]
+    },
+    {
+      "action": "assert",
+      "actor": "mage",
+      "label": "SETUP: the request is answered",
+      "metric": "server_packets",
+      "opcode": 1026,
+      "relative_to": "disguise_looks",
+      "min": 1,
+      "within_ms": 2000
+    },
+    {
+      "action": "assert",
+      "actor": "mage",
+      "label": "DISCRIMINATING: the answer is the disguise's human look",
+      "metric": "server_packet_u8",
+      "opcode": 1026,
+      "offset": 12,
+      "equals": 1
+    },
+    {
+      "action": "set_aura",
+      "label": "Take off the Ealdir Attire",
+      "actor": "mage",
+      "spell": 365016,
+      "stacks": 0
+    },
+    {
+      "action": "assert",
+      "actor": "mage",
+      "label": "The race look returns after the disguise",
+      "metric": "display_id",
+      "equals": 56,
+      "within_ms": 2000
+    },
+    {
+      "action": "assert",
+      "actor": "mage",
+      "label": "The race look is a mirror image again after the disguise",
+      "metric": "mirror_image",
+      "equals": 1,
+      "within_ms": 2000
+    },
+    {
+      "action": "set_aura",
+      "label": "Grow",
+      "actor": "mage",
+      "spell": 22788,
+      "stacks": 1
+    },
+    {
+      "action": "snapshot",
+      "actor": "mage",
+      "metric": "unit_scale",
+      "save_as": "grown_scale"
+    },
+    {
+      "action": "set_aura",
+      "label": "Enter Eternal Curse while grown",
+      "actor": "mage",
+      "spell": 800157,
+      "stacks": 1
+    },
+    {
+      "action": "assert",
+      "actor": "mage",
+      "label": "DISCRIMINATING: Eternal Curse keeps the Grow size",
+      "metric": "unit_scale",
+      "relative_to": "grown_scale",
+      "min": -0.01,
+      "max": 0.01,
+      "within_ms": 1000
+    },
+    {
+      "action": "set_aura",
+      "label": "Leave Eternal Curse",
+      "actor": "mage",
+      "spell": 800157,
+      "stacks": 0
+    },
+    {
+      "action": "set_aura",
+      "label": "Shrink back",
+      "actor": "mage",
+      "spell": 22788,
+      "stacks": 0
     },
     {
       "action": "set_aura",

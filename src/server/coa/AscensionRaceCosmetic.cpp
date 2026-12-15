@@ -114,8 +114,9 @@ bool HasForeignModel(Player const* player)
     {
         Aura const* aura = effect->GetBase();
         AuraApplication const* application = aura->GetApplicationOfTarget(player->GetGUID());
-        if (!application || !application->IsPositive() ||
-            aura->GetSpellInfo()->HasAttribute(SPELL_ATTR0_NO_IMMUNITIES) ||
+        uint32 const family = aura->GetSpellInfo()->SpellFamilyName;
+        if (!application || !application->IsPositive() || family == SPELLFAMILY_GENERIC ||
+            family == SPELLFAMILY_POTION || aura->GetSpellInfo()->HasAttribute(SPELL_ATTR0_NO_IMMUNITIES) ||
             aura->GetCasterGUID() != player->GetGUID() || aura->GetCastItemGUID())
             return true;
     }
@@ -206,6 +207,7 @@ public:
             return;
         }
         player->SetDisplayId(raceDisplay);
+        player->RecalculateObjectScale();
     }
 };
 

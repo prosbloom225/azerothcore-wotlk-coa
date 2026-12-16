@@ -457,11 +457,6 @@ class spell_bwl_shadowflame : public SpellScript
     }
 };
 
-enum orb_of_command_misc
-{
-    QUEST_BLACKHANDS_COMMAND = 7761
-};
-
 const Position orbOfCommandTP = { -7672.46f, -1107.19f, 396.65f, 0.59f };
 
 class at_orb_of_command : public AreaTriggerScript
@@ -471,7 +466,7 @@ public:
 
     bool OnTrigger(Player* player, AreaTrigger const* /*trigger*/) override
     {
-        if (!player->IsAlive() && player->GetQuestRewardStatus(QUEST_BLACKHANDS_COMMAND))
+        if (!player->IsAlive())
         {
             player->TeleportTo(MAP_BLACKWING_LAIR, orbOfCommandTP.m_positionX, orbOfCommandTP.m_positionY, orbOfCommandTP.m_positionZ, orbOfCommandTP.m_orientation);
             return true;

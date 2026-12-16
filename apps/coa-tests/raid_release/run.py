@@ -49,9 +49,6 @@ def harness(source):
 #include <unordered_map>
 using uint32 = std::uint32_t;
 constexpr uint32 LANG_INSTANCE_CLOSED = 2010;
-constexpr uint32 DreadCitadelHonored = 9121;
-constexpr uint32 DreadCitadelRevered = 9122;
-constexpr uint32 DreadCitadelExalted = 9123;
 constexpr uint32 KeyToKarazhan = 200837;
 enum Difficulty : uint32 {{ DUNGEON_DIFFICULTY_NORMAL, DUNGEON_DIFFICULTY_HEROIC, DUNGEON_DIFFICULTY_EPIC }};
 uint32 const raidMaps[] = {{{raids}}};
@@ -180,7 +177,7 @@ int main()
         for (auto const& [mapId, raidStage] : expected)
             for (Difficulty selected : {{ DUNGEON_DIFFICULTY_NORMAL, DUNGEON_DIFFICULTY_EPIC }})
             {{
-                uint32 const quest = mapId == 533 ? DreadCitadelHonored : mapId == 532 ? KeyToKarazhan : 0;
+                uint32 const quest = mapId == 532 ? KeyToKarazhan : 0;
                 assert(Enter(hook, mapId, selected, false, quest) == (raidStage <= stage));
                 assert(Enter(hook, mapId, selected, true, quest) == (raidStage <= stage));
             }}
@@ -201,8 +198,8 @@ int main()
     assert(!Enter(hook, 533, DUNGEON_DIFFICULTY_NORMAL, false, 0, true));
 
     g_raidReleaseStage = RaidRelease::StageNaxxramas;
-    assert(!Enter(hook, 533, DUNGEON_DIFFICULTY_NORMAL));
-    assert(!Enter(hook, 533, DUNGEON_DIFFICULTY_NORMAL, false, KeyToKarazhan));
+    assert(Enter(hook, 533, DUNGEON_DIFFICULTY_NORMAL));
+    assert(Enter(hook, 533, DUNGEON_DIFFICULTY_NORMAL, false, KeyToKarazhan));
     assert(!Enter(hook, 532, DUNGEON_DIFFICULTY_NORMAL, false, KeyToKarazhan));
     for (uint32 quest : {{ 9121u, 9122u, 9123u }})
         assert(Enter(hook, 533, DUNGEON_DIFFICULTY_NORMAL, false, quest));
@@ -322,7 +319,7 @@ def main():
     print('PASS: Heroic and Mythic dungeon difficulties and the Classic raids open in release-stage order (Zul\'Gurub '
           'before Molten Core, Setis with Zul\'Gurub, and Lord Kazzak, The Will of Soggoth, Korrim Snowgrave and '
           'Atal\'zul with Molten Core), earlier stages stay open, and closed content refuses entry and login. '
-          'Normal dungeons stay open. Naxxramas requires a Dread Citadel reward or bot exemption. The default opens '
+          'Normal dungeons stay open. Naxxramas opens without attunement. The default opens '
           'through Molten Core, and the stage comes only from the config or .raidphase, never from raid kills')
 
 

@@ -7,6 +7,8 @@ ROOT = Path(__file__).resolve().parents[1]
 MODULE_DIR = ROOT / 'modules/mod-coa-raid-difficulty/data/sql/db-world/base'
 PENDING_DIR = ROOT / 'data/sql/updates/pending_db_world'
 MOLTEN_CORE_MAP_ID = 409
+TEMPLE_OF_AHN_QIRAJ_MAP_ID = 531
+RAID_SPAWN_MASK_RESTORE = 'zzzz_rev_20261216_10_coa_mc_aq40_spawn_masks.sql'
 
 UPDATE_SPAWN_MASK_RE = re.compile(
     r'UPDATE\s+`(creature|gameobject)`\s+SET\s+`spawnMask`\s*=\s*(\d+)\s+WHERE\s+([^;]+);', re.S)
@@ -97,6 +99,15 @@ class MoltenCoreSpawnMaskTests(unittest.TestCase):
         self.assertEqual(gameobject_value, 15,
                           f'gameobject spawnMask for map {MOLTEN_CORE_MAP_ID} ends at '
                           f'{gameobject_value} from {gameobject_source}')
+
+    def test_molten_core_and_aq40_end_on_the_restore_after_the_rexxar_spawns(self):
+        files = ordered_files()
+        for map_id in (MOLTEN_CORE_MAP_ID, TEMPLE_OF_AHN_QIRAJ_MAP_ID):
+            for table in ('creature', 'gameobject'):
+                with self.subTest(map_id=map_id, table=table):
+                    value, source = effective_spawn_mask(files, table, map_id)
+                    self.assertEqual(value, 15)
+                    self.assertEqual(source.name, RAID_SPAWN_MASK_RESTORE)
 
     def test_no_later_file_reintroduces_a_narrower_mask(self):
         files = ordered_files()

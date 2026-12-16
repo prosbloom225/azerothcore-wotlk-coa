@@ -134,6 +134,11 @@ bool IsEligibleCraft(Item const* item)
 
 void AppendRuneLine(std::uint32_t entry, std::string& description)
 {
+    if (Rune const* rune = FindRune(entry))
+    {
+        description = description.substr(0, TagEnd(description)) + "Item Level " + std::to_string(rune->TargetLevel);
+        return;
+    }
     if (!IsEligibleEntry(entry))
         return;
     std::string const line = RuneLine(entry);

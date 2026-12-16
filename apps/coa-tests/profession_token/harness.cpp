@@ -450,8 +450,18 @@ void DescribesRuneTargetsInItemQueries()
     assert(kit.Use() == SPELL_CAST_OK);
     assert(Described(kit.target.entry, "@Refined@") == "@Refined@Reshaped by a profession rune to item level 79.");
 
-    for (uint32 entry : { Unbudgeted, Tabard, Heroic, 99999u })
+    for (uint32 entry : { Unbudgeted, Tabard, 99999u })
         assert(Described(entry, "@Bat@Flavor") == "@Bat@Flavor");
+}
+
+void DescribesTheItemLevelOfEveryRune()
+{
+    Reset();
+    assert(Described(Normal, "0") == "Item Level 65");
+    assert(Described(Heroic, "") == "Item Level 70");
+    assert(Described(Ascended, "@Bat@Flavor") == "@Bat@Item Level 79");
+    assert(Described(7800212, "0") == "Item Level 80");
+    assert(Described(7800243, "0") == "Item Level 104");
 }
 
 void LootsTheRuneOfTheInstanceDifficulty()
@@ -483,5 +493,6 @@ int main()
     FindsEveryRaidRune();
     LootsTheRuneOfTheInstanceDifficulty();
     DescribesRuneTargetsInItemQueries();
+    DescribesTheItemLevelOfEveryRune();
     return 0;
 }

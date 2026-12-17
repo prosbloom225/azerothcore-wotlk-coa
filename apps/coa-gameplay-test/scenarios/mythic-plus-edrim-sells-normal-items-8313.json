@@ -18,7 +18,7 @@
     { "action": "add_item", "actor": "hero", "item": 1656324, "count": 1 },
     { "action": "add_item", "actor": "hero", "item": 400168, "count": 1 },
     { "action": "gossip_hello", "actor": "hero", "target": "edrim" },
-    { "action": "gossip_select", "label": "Open the recycle menu", "actor": "hero", "option": 7 },
+    { "action": "gossip_select", "label": "Open the recycle menu", "actor": "hero", "option": 9 },
     { "action": "gossip_select", "label": "You can MASS recycle items by selling them to me.", "actor": "hero", "option": 3 },
     { "action": "assert", "label": "SETUP: Edrim's merchant window opens", "actor": "hero", "metric": "vendor_list_packets", "min": 1, "within_ms": 2000 },
     { "action": "snapshot", "actor": "hero", "metric": "carried_money", "save_as": "money_start" },

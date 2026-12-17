@@ -22,7 +22,7 @@
     { "action": "add_item", "actor": "hero", "item": 400168, "count": 40 },
     { "action": "assert", "label": "SETUP: forty Mythic 1 robes", "actor": "hero", "metric": "item_count", "item": 400168, "equals": 40 },
     { "action": "gossip_hello", "actor": "hero", "target": "edrim" },
-    { "action": "gossip_select", "label": "Open the recycle menu", "actor": "hero", "option": 7 },
+    { "action": "gossip_select", "label": "Open the recycle menu", "actor": "hero", "option": 9 },
     { "action": "assert", "label": "DISCRIMINATING: the menu is capped at 32 options", "actor": "hero", "metric": "gossip_options", "equals": 32 },
     { "action": "gossip_select", "label": "Recycle the first robe", "actor": "hero", "option": 4 },
     { "action": "assert", "label": "the server is still up and one robe is recycled", "actor": "hero", "metric": "item_count", "item": 400168, "equals": 39, "within_ms": 2000 }

@@ -1,0 +1,207 @@
+{
+  "schema": 1,
+  "name": "Edrim sells TBC and WotLK base gear for expansion coins",
+  "contract": "Each expansion offers 16 slots and Back. Buying a cloak consumes 375 coins of that expansion.",
+  "timeout_ms": 60000,
+  "location": {
+    "map": 0,
+    "x": -8914.0,
+    "y": -133.0,
+    "z": 80.6
+  },
+  "players": [
+    {
+      "id": "buyer",
+      "race": 1,
+      "class": 1,
+      "level": 60
+    }
+  ],
+  "creatures": [
+    {
+      "id": "edrim",
+      "owner": "buyer",
+      "entry": 416000,
+      "distance": 2,
+      "faction": 35
+    }
+  ],
+  "steps": [
+    {
+      "action": "console",
+      "label": "SETUP: Mythic+ released up to +40",
+      "command": "mythic stage 4",
+      "restore": "mythic stage"
+    },
+    {
+      "action": "wait",
+      "ms": 1000
+    },
+    {
+      "action": "add_item",
+      "actor": "buyer",
+      "item": 1414529,
+      "count": 375
+    },
+    {
+      "action": "gossip_hello",
+      "actor": "buyer",
+      "target": "edrim"
+    },
+    {
+      "action": "gossip_select",
+      "actor": "buyer",
+      "option": 4
+    },
+    {
+      "action": "assert",
+      "actor": "buyer",
+      "metric": "gossip_options",
+      "equals": 17
+    },
+    {
+      "action": "gossip_select",
+      "actor": "buyer",
+      "option": 16
+    },
+    {
+      "action": "gossip_select",
+      "actor": "buyer",
+      "option": 4
+    },
+    {
+      "action": "gossip_select",
+      "actor": "buyer",
+      "option": 3
+    },
+    {
+      "action": "assert",
+      "actor": "buyer",
+      "metric": "vendor_extended_cost",
+      "item": 10020578,
+      "equals": 12301,
+      "within_ms": 3000
+    },
+    {
+      "action": "client_packet",
+      "actor": "buyer",
+      "opcode": 418,
+      "consumed": false,
+      "fields": [
+        {
+          "actor_guid": "edrim"
+        },
+        {
+          "u32": 10020578
+        },
+        {
+          "vendor_slot": 10020578
+        },
+        {
+          "u32": 1
+        },
+        {
+          "u8": 0
+        }
+      ]
+    },
+    {
+      "action": "assert",
+      "actor": "buyer",
+      "metric": "item_count",
+      "item": 10020578,
+      "equals": 1,
+      "within_ms": 3000
+    },
+    {
+      "action": "assert",
+      "actor": "buyer",
+      "metric": "item_count",
+      "item": 1414529,
+      "equals": 0
+    },
+    {
+      "action": "add_item",
+      "actor": "buyer",
+      "item": 1414530,
+      "count": 375
+    },
+    {
+      "action": "gossip_hello",
+      "actor": "buyer",
+      "target": "edrim"
+    },
+    {
+      "action": "gossip_select",
+      "actor": "buyer",
+      "option": 5
+    },
+    {
+      "action": "assert",
+      "actor": "buyer",
+      "metric": "gossip_options",
+      "equals": 17
+    },
+    {
+      "action": "gossip_select",
+      "actor": "buyer",
+      "option": 16
+    },
+    {
+      "action": "gossip_select",
+      "actor": "buyer",
+      "option": 5
+    },
+    {
+      "action": "gossip_select",
+      "actor": "buyer",
+      "option": 3
+    },
+    {
+      "action": "assert",
+      "actor": "buyer",
+      "metric": "vendor_extended_cost",
+      "item": 10421474,
+      "equals": 12311,
+      "within_ms": 3000
+    },
+    {
+      "action": "client_packet",
+      "actor": "buyer",
+      "opcode": 418,
+      "consumed": false,
+      "fields": [
+        {
+          "actor_guid": "edrim"
+        },
+        {
+          "u32": 10421474
+        },
+        {
+          "vendor_slot": 10421474
+        },
+        {
+          "u32": 1
+        },
+        {
+          "u8": 0
+        }
+      ]
+    },
+    {
+      "action": "assert",
+      "actor": "buyer",
+      "metric": "item_count",
+      "item": 10421474,
+      "equals": 1,
+      "within_ms": 3000
+    },
+    {
+      "action": "assert",
+      "actor": "buyer",
+      "metric": "item_count",
+      "item": 1414530,
+      "equals": 0
+    }
+  ]
+}

@@ -11,7 +11,7 @@
     { "action": "add_item", "actor": "hero", "item": 400168, "count": 2 },
     { "action": "assert", "label": "SETUP: two Mythic 1 robes", "actor": "hero", "metric": "item_count", "item": 400168, "equals": 2 },
     { "action": "gossip_hello", "actor": "hero", "target": "edrim" },
-    { "action": "gossip_select", "label": "Open the recycle menu", "actor": "hero", "option": 7 },
+    { "action": "gossip_select", "label": "Open the recycle menu", "actor": "hero", "option": 9 },
     { "action": "assert", "label": "SETUP: no merchant window yet", "actor": "hero", "metric": "vendor_list_packets", "equals": 0 },
     { "action": "gossip_select", "label": "You can MASS recycle items by selling them to me.", "actor": "hero", "option": 3 },
     { "action": "assert", "label": "DISCRIMINATING: Edrim's merchant window opens", "actor": "hero", "metric": "vendor_list_packets", "min": 1, "within_ms": 2000 },

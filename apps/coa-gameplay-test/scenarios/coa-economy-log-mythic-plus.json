@@ -778,7 +778,7 @@
       "action": "gossip_select",
       "label": "Upgrade Items",
       "actor": "hero",
-      "option": 4
+      "option": 6
     },
     {
       "action": "gossip_select",
@@ -830,7 +830,7 @@
       "action": "gossip_select",
       "label": "Open the recycle menu",
       "actor": "hero",
-      "option": 7
+      "option": 9
     },
     {
       "action": "gossip_select",

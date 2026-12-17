@@ -1938,41 +1938,8 @@ class spell_item_flask_of_the_north : public SpellScript
     void HandleDummy(SpellEffIndex /*effIndex*/)
     {
         Unit* caster = GetCaster();
-        std::vector<uint32> possibleSpells;
-        switch (caster->getClass())
-        {
-            case CLASS_WARLOCK:
-            case CLASS_MAGE:
-            case CLASS_PRIEST:
-                possibleSpells.push_back(SPELL_FLASK_OF_THE_NORTH_SP);
-                break;
-            case CLASS_DEATH_KNIGHT:
-            case CLASS_WARRIOR:
-                possibleSpells.push_back(SPELL_FLASK_OF_THE_NORTH_STR);
-                break;
-            case CLASS_ROGUE:
-            case CLASS_HUNTER:
-                possibleSpells.push_back(SPELL_FLASK_OF_THE_NORTH_AP);
-                break;
-            case CLASS_DRUID:
-            case CLASS_PALADIN:
-                possibleSpells.push_back(SPELL_FLASK_OF_THE_NORTH_SP);
-                possibleSpells.push_back(SPELL_FLASK_OF_THE_NORTH_STR);
-                break;
-            case CLASS_SHAMAN:
-                possibleSpells.push_back(SPELL_FLASK_OF_THE_NORTH_SP);
-                possibleSpells.push_back(SPELL_FLASK_OF_THE_NORTH_AP);
-                break;
-            default:
-            {
-                bool const spellPower = caster->SpellBaseDamageBonusDone(SPELL_SCHOOL_MASK_MAGIC) >
-                    caster->GetTotalAttackPowerValue(BASE_ATTACK);
-                possibleSpells.push_back(spellPower ? SPELL_FLASK_OF_THE_NORTH_SP : SPELL_FLASK_OF_THE_NORTH_AP);
-                break;
-            }
-        }
-
-        caster->CastSpell(caster, possibleSpells[irand(0, (possibleSpells.size() - 1))], true, nullptr);
+        for (uint32 spellId : { SPELL_FLASK_OF_THE_NORTH_SP, SPELL_FLASK_OF_THE_NORTH_AP, SPELL_FLASK_OF_THE_NORTH_STR })
+            caster->CastSpell(caster, spellId, true);
     }
 
     void Register() override

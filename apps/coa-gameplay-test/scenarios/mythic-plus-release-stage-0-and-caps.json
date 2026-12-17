@@ -172,7 +172,7 @@
     {
       "action": "gossip_select",
       "actor": "hero",
-      "option": 4
+      "option": 6
     },
     {
       "action": "assert",
@@ -254,7 +254,7 @@
     {
       "action": "gossip_select",
       "actor": "hero",
-      "option": 4
+      "option": 6
     },
     {
       "action": "assert",

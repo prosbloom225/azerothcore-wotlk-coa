@@ -30,7 +30,7 @@
     {"action": "add_item", "actor": "hero", "item": 1414529, "count": 200},
     {"action": "add_item", "actor": "hero", "item": 1414500, "count": 200},
     {"action": "gossip_hello", "actor": "hero", "target": "edrim"},
-    {"action": "gossip_select", "actor": "hero", "option": 4},
+    {"action": "gossip_select", "actor": "hero", "option": 6},
     {"action": "assert", "actor": "hero", "metric": "gossip_options", "equals": 5, "within_ms": 1000},
     {"action": "gossip_select", "actor": "hero", "option": 3},
     {"action": "assert", "actor": "hero", "metric": "item_count", "item": 10301001, "equals": 0, "within_ms": 1000},

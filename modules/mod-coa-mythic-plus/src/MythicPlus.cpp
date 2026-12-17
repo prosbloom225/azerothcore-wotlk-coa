@@ -2435,7 +2435,8 @@ public:
 namespace
 {
     constexpr uint32 NPC_EDRIM = 416000;
-    constexpr uint32 EDRIM_VENDOR_BASE = 9416000;     // + slot group, see rev_20261006_40_mythic_vendors_local.sql
+    constexpr uint32 EDRIM_VENDOR_BASE = 9416000;
+    constexpr uint32 EDRIM_EXPANSION_STRIDE = 100;
     constexpr uint32 MARK_VENDOR = 9414500;           // Mark of Triumph items; + slot group: Heroic Dungeon items
     constexpr uint32 TEXT_EDRIM = 9416000;
     constexpr uint32 TEXT_EDRIM_NOT_YET = 9416001;
@@ -2725,7 +2726,7 @@ public:
         std::lock_guard<std::recursive_mutex> guard(g_lock);
         switch (sender)
         {
-            case MENU_PURCHASE:   ShowPurchase(player, creature); return true;
+            case MENU_PURCHASE:   ShowPurchase(player, creature, action); return true;
             case MENU_UPGRADE:    ShowUpgrade(player, creature); return true;
             case MENU_RECYCLE:    ShowRecycle(player, creature); return true;
             case DO_BUY:
@@ -2786,7 +2787,9 @@ private:
     {
         ClearGossipMenuFor(player);
         AddInfo(player, 0);
-        AddGossipItemFor(player, GOSSIP_ICON_VENDOR, Opt("inv__faction_championsofazeroth", "Purchase Items"), MENU_PURCHASE, 0);
+        for (uint32 tier = 0; tier < Expansion::Count; ++tier)
+            AddGossipItemFor(player, GOSSIP_ICON_VENDOR, Opt("inv__faction_championsofazeroth",
+                Acore::StringFormat("Purchase Items ({})", Expansion::Name(tier))), MENU_PURCHASE, tier);
         AddGossipItemFor(player, GOSSIP_ICON_INTERACT_1, Opt("garrison_greenarmorupgrade", "Upgrade Items"), MENU_UPGRADE, 0);
         uint32 const highest = std::min(HighestOwnedClassicLevel(player), UpgradeCap(player, 0));
         uint32 count = 0, cost = 0;
@@ -2821,12 +2824,16 @@ private:
         SendGossipMenuFor(player, TEXT_EDRIM, creature->GetGUID());
     }
 
-    static void ShowPurchase(Player* player, Creature* creature)
+    static void ShowPurchase(Player* player, Creature* creature, uint32 expansion)
     {
         ClearGossipMenuFor(player);
+        uint32 const offset = expansion * EDRIM_EXPANSION_STRIDE;
         for (uint32 slot = 1; slot <= 16; ++slot)
-            if (VendorItemData const* items = sObjectMgr->GetNpcVendorItemList(EDRIM_VENDOR_BASE + slot); items && !items->Empty())
-                AddGossipItemFor(player, GOSSIP_ICON_VENDOR, Opt(SLOT_ICONS[slot], SLOT_NAMES[slot]), DO_BUY, slot);
+        {
+            auto const* items = sObjectMgr->GetNpcVendorItemList(EDRIM_VENDOR_BASE + offset + slot);
+            if (items && !items->Empty())
+                AddGossipItemFor(player, GOSSIP_ICON_VENDOR, Opt(SLOT_ICONS[slot], SLOT_NAMES[slot]), DO_BUY, offset + slot);
+        }
         AddGossipItemFor(player, GOSSIP_ICON_CHAT, Opt("Spell_Shadow_Teleport", "Back"), MENU_MAIN, 0);
         SendGossipMenuFor(player, TEXT_EDRIM, creature->GetGUID());
     }

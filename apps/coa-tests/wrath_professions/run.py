@@ -84,3 +84,15 @@ assert db.execute('SELECT MAX(ReqLevel) FROM trainer_spell').fetchone() == (60,)
 assert db.execute("SELECT MAX(MinLevel) FROM quest_template WHERE ID <> 999990").fetchone() == (60,)
 print(f'PASS: {len(expected)} Wrath item updates, {len(data["enchantment_gates"])} enchantment caps, '
       'trainer and quest caps, generated artifacts, TBC separation and SQL replay')
+
+level_caps = (migration.parent / 'rev_1797514327391940582.sql').read_text()
+with sqlite3.connect(':memory:') as caps:
+    caps.execute('CREATE TABLE item_template (entry INTEGER PRIMARY KEY, RequiredLevel, RequiredSkill)')
+    caps.executemany('INSERT INTO item_template VALUES (?, ?, ?)', [
+        (41166, 70, 0), (42545, 70, 0), (37092, 80, 0), (41432, 70, 0), (35517, 70, 165),
+        (37091, 55, 0), (45991, 60, 356), (22146, 70, 0), (40754, 70, 202)])
+    for _ in range(2):
+        caps.executescript(level_caps)
+        assert caps.execute('SELECT * FROM item_template ORDER BY entry').fetchall() == [
+            (22146, 70, 0), (35517, 60, 165), (37091, 55, 0), (37092, 60, 0), (40754, 70, 202),
+            (41166, 60, 0), (41432, 60, 0), (42545, 60, 0), (45991, 60, 356)]

@@ -44,6 +44,9 @@ struct boss_lavanthor : public BossAI
         BossAI::Reset();
         if (me->GetMap()->IsScriptedPrivateInstance())
         {
+            me->SetHomePosition(BossStartMove4);
+            me->NearTeleportTo(BossStartMove4.GetPositionX(), BossStartMove4.GetPositionY(),
+                BossStartMove4.GetPositionZ(), me->GetOrientation());
             me->RemoveUnitFlag(UNIT_FLAG_NON_ATTACKABLE);
             me->SetImmuneToNPC(false);
             me->SetReactState(REACT_AGGRESSIVE);

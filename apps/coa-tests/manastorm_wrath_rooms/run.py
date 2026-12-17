@@ -11,6 +11,17 @@ parser = argparse.ArgumentParser()
 parser.add_argument('--mysql-bin', type=Path, required=True)
 args = parser.parse_args()
 
+violet = ROOT / 'src/server/scripts/Northrend/VioletHold'
+boss = (violet / 'boss_lavanthor.cpp').read_text()
+reset = boss.split('void Reset() override', 1)[1].split('void JustEngagedWith', 1)[0]
+private = reset.split('if (me->GetMap()->IsScriptedPrivateInstance())', 1)[1].split('}', 1)[0]
+assert 'SetHomePosition(BossStartMove4)' in private
+assert 'NearTeleportTo(' in private and 'BossStartMove4' in private.split('NearTeleportTo(', 1)[1]
+assert 'RemoveUnitFlag(UNIT_FLAG_NON_ATTACKABLE)' in private
+instance = (violet / 'instance_violet_hold.cpp').read_text()
+start = instance.split('case ACTION_START_INSTANCE:', 1)[1].split('_encounterStatus = IN_PROGRESS', 1)[0]
+assert '!instance->IsScriptedPrivateInstance()' in start
+
 
 with tempfile.TemporaryDirectory(prefix='coa-wrath-mysql-') as directory:
     scratch = Path(directory)

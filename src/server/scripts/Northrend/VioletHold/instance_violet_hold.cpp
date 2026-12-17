@@ -103,6 +103,10 @@ public:
 
             switch (creature->GetEntry())
             {
+                case NPC_SINCLARI:
+                    if (instance->IsScriptedPrivateInstance())
+                        creature->RemoveNpcFlag(UNIT_NPC_FLAG_GOSSIP);
+                    break;
                 case NPC_VIOLET_HOLD_GUARD:
                     for (ObjectGuid& guid : _guardGuid)
                         if (!guid)
@@ -208,7 +212,7 @@ public:
             switch (action)
             {
                 case ACTION_START_INSTANCE:
-                    if (_encounterStatus == NOT_STARTED)
+                    if (!instance->IsScriptedPrivateInstance() && _encounterStatus == NOT_STARTED)
                     {
                         _encounterStatus = IN_PROGRESS;
                         if (Creature* sinclari = GetCreature(DATA_SINCLARI))
